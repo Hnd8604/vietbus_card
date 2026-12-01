@@ -61,6 +61,23 @@ public class AdminService {
         return photo == null ? saved : backend.passenger(saved.id());
     }
 
+    /** Links a passenger to a card that has none; the passenger must have the category of the card. */
+    public Card linkPassenger(String cardId, long passengerId) {
+        Card card = backend.card(cardId);
+        if (card == null) {
+            throw new ServiceException("Không tìm thấy thẻ " + cardId);
+        }
+        if (card.passengerId() != null) {
+            throw new ServiceException("Thẻ đã gắn với hành khách " + card.passengerName());
+        }
+        Passenger p = backend.passenger(passengerId);
+        if (p.category() != card.category()) {
+            throw new ServiceException("Đối tượng của hành khách (" + p.category().label + ") không khớp thẻ ("
+                    + card.category().label + ")");
+        }
+        return backend.linkPassenger(cardId, passengerId);
+    }
+
     // ------------------------------------------------------------------ issue
 
     /** The unfinished issuance of the inserted card, or null. */
@@ -96,6 +113,10 @@ public class AdminService {
         if (card.passengerId() != null && card.passengerId() != passengerId) {
             throw new ServiceException("Thẻ đã được đăng ký cho hành khách khác (#" + card.passengerId() + ")");
         }
+        if (card.passengerId() == null) {
+            card = linkPassenger(card.cardId(), passengerId);
+            steps.add("Gắn thẻ với hành khách");
+        }
         return finish(client, card, pin, steps);
     }
 
@@ -119,6 +140,10 @@ public class AdminService {
                         + old.replacedBy() : "đã bị thu hồi"));
             }
             String why = Inputs.reason(reason);
+            if (backend.blacklist().stream().anyMatch(e -> oldCardId.equals(e.cardId())
+                    && "FRAUD".equals(e.source()))) {
+                throw new ServiceException("Thẻ cũ bị đánh dấu gian lận; phải gỡ khỏi danh sách đen trước khi cấp lại");
+            }
             // Move what is still waiting on this machine first: the transferred balance is the reconciled one.
             transactions.syncAll();
             if (!transactions.queue().pendingFor(oldCardId).isEmpty()) {

@@ -131,8 +131,8 @@ public class TransactionService {
         int rejected = 0;
         for (PendingTx tx : queue.pendingFor(cardId)) {
             try {
-                backend.postTransaction(tx.rawBase64(), tx.signatureBase64(), tx.passType(), tx.passRoute(),
-                        tx.passExpiry());
+                backend.postTransaction(tx.cardId(), tx.txCounter(), tx.rawBase64(), tx.signatureBase64(),
+                        tx.passType(), tx.passRoute(), tx.passExpiry());
                 queue.accepted(tx);
                 accepted++;
             } catch (AuthRequiredException e) {

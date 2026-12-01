@@ -59,6 +59,13 @@ public final class LoginPanel extends JPanel {
         user.addActionListener(e -> password.requestFocusInWindow());
     }
 
+    /** Package-private for the screenshot tool. */
+    void submit(String name, String secret) {
+        user.setText(name);
+        password.setText(secret);
+        onSubmit();
+    }
+
     private void onSubmit() {
         String name = user.getText().trim();
         String secret = new String(password.getPassword());
@@ -76,7 +83,7 @@ public final class LoginPanel extends JPanel {
             onLogin.accept(session);
         }, t -> {
             login.setEnabled(true);
-            message.setText(Errors.describe(t));
+            message.setText("<html><body style='width:260px'>" + Errors.describe(t) + "</body></html>");
         });
     }
 }

@@ -21,6 +21,17 @@ class TerminalServiceTest extends DesktopTest {
         return app.terminal.tapIn(card, route(route), station(route, station), NOW);
     }
 
+    private TapResult byWallet(BusCardClient card, String cardId, int route) {
+        return app.terminal.tapInWithWallet(card, cardId, route(route), station(route, 0), NOW);
+    }
+
+    /** Card with a pass on route 32 only. */
+    private BusCardClient withPass32(String cardId, long balance) {
+        BusCardClient card = issued(cardId, Category.NORMAL, balance);
+        app.kiosk.buyPass(card, app.kiosk.planPass(card, PassType.SINGLE_ROUTE, 32, TODAY), false, PIN, NOW);
+        return card;
+    }
+
     private TapResult out(BusCardClient card, int route, int station) {
         return app.terminal.tapOut(card, route(route), station(route, station), NOW.plusMinutes(30));
     }
@@ -199,7 +210,7 @@ class TerminalServiceTest extends DesktopTest {
                 PIN, NOW);
         long left = info().balance();
         drain(card, 7_000);
-        TapResult wrongRoute = in(card, 1, 0);
+        TapResult wrongRoute = byWallet(card, "BC01", 1);
         assertEquals("Vé tháng không áp dụng cho tuyến này", wrongRoute.message());
         assertEquals(info().balance(), wrongRoute.balance());
         assertTrue(left > info().balance());
@@ -212,7 +223,7 @@ class TerminalServiceTest extends DesktopTest {
 
     private void drain(BusCardClient card, long below) {
         while (card.getInfo().balance() >= below) {
-            assertTrue(in(card, 1, 0).accepted());
+            assertTrue(byWallet(card, "BC01", 1).accepted());
         }
     }
 
@@ -224,13 +235,84 @@ class TerminalServiceTest extends DesktopTest {
     }
 
     @Test
-    void monthlyPassCoversItsRouteAndSaysSoOnOthers() {
+    void passForAnotherRouteIsRefusedBeforeAnyChipChange() {
+        BusCardClient card = withPass32("BC01", 400_000);
+        login("terminal");
+        for (int route : new int[] {1, 86}) {
+            TapResult tap = in(card, route, 0);
+            assertFalse(tap.accepted());
+            assertFalse(tap.alert());
+            assertEquals("Vé tháng không áp dụng cho tuyến này", tap.message());
+            assertEquals(240_000, tap.balance());
+            assertEquals("BC01", tap.walletCardId());
+        }
+        assertEquals(2, info().txCounter(), "only top-up and pass purchase");
+        assertFalse(info().onBoard());
+        server.setDown(true);
+        assertFalse(in(card, 1, 0).accepted(), "offline too");
+        assertEquals(2, info().txCounter());
+    }
+
+    @Test
+    void walletChoiceRunsTheFullVerificationAgain() {
+        BusCardClient card = withPass32("BC01", 400_000);
+        assertEquals("BC01", in(card, 1, 0).walletCardId());
+        server.block("BC01", "gian lận", "MANUAL");
+        TapResult blocked = byWallet(card, "BC01", 1);
+        assertFalse(blocked.accepted());
+        assertTrue(blocked.alert());
+        assertEquals(2, info().txCounter());
+
+        withPass32("BC02", 400_000);
+        BusCardClient clone = clone("BC02");
+        TapResult cloned = byWallet(clone, "BC02", 1);
+        assertFalse(cloned.accepted());
+        assertTrue(cloned.alert());
+        assertEquals(50_000, info().balance());
+    }
+
+    @Test
+    void walletChoiceIsOnlyForTheCardThatMadeIt() {
+        withPass32("BC01", 400_000);
+        BusCardClient other = issued("BC02", Category.NORMAL, 100_000);
+        TapResult tap = byWallet(other, "BC01", 1);
+        assertFalse(tap.accepted());
+        assertEquals(100_000, info().balance());
+    }
+
+    @Test
+    void expiredPassAndInterlinePassAreNotAffected() {
+        BusCardClient expired = withPass32("BC01", 400_000);
+        TapResult later = app.terminal.tapIn(expired, route(1), station(1, 0), NOW.plusDays(31));
+        assertTrue(later.accepted());
+        assertEquals(7_000, later.charged());
+
+        BusCardClient interline = issued("BC02", Category.NORMAL, 400_000);
+        app.kiosk.buyPass(interline, app.kiosk.planPass(interline, PassType.INTERLINE, null, TODAY), false, PIN, NOW);
+        TapResult free = in(interline, 1, 0);
+        assertTrue(free.accepted());
+        assertEquals(0, free.charged());
+        assertEquals(null, free.walletCardId());
+    }
+
+    @Test
+    void openTripOnAnotherRouteCanStillBeClosed() {
         BusCardClient card = issued("BC01", Category.NORMAL, 400_000);
+        assertTrue(in(card, 86, 0).accepted());
         app.kiosk.buyPass(card, app.kiosk.planPass(card, PassType.SINGLE_ROUTE, 32, TODAY), false, PIN, NOW);
+        TapResult closed = out(card, 86, 1);
+        assertTrue(closed.accepted());
+        assertEquals(7_500, closed.charged());
+    }
+
+    @Test
+    void monthlyPassCoversItsRouteAndWalletPaysOthersOnChoice() {
+        BusCardClient card = withPass32("BC01", 400_000);
         TapResult covered = in(card, 32, 0);
         assertTrue(covered.passUsed());
         assertEquals(0, covered.charged());
-        TapResult other = in(card, 1, 0);
+        TapResult other = byWallet(card, "BC01", 1);
+        assertTrue(other.accepted());
         assertFalse(other.passUsed());
         assertEquals(7_000, other.charged());
         assertTrue(other.notes().stream().anyMatch(n -> n.contains("Vé tháng chỉ dùng cho tuyến 32")));

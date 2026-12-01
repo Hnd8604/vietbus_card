@@ -2,6 +2,7 @@ package com.buscard.desktop.service;
 
 import com.buscard.common.BusCardClient;
 import com.buscard.common.CardConstants.CardState;
+import com.buscard.common.CardConstants.PassType;
 import com.buscard.common.CardConstants.RouteMode;
 import com.buscard.common.CardInfo;
 import com.buscard.common.CardStatusException;
@@ -25,11 +26,13 @@ public class TerminalService {
 
     /**
      * What the validator displays. {@code balance} is null only if the card could not be read at all.
-     * {@code alert} marks cards that must be stopped (cloned, blacklisted, unknown).
+     * {@code alert} marks cards that must be stopped (cloned, blacklisted, unknown). {@code walletCardId}: the card
+     * was refused only because its monthly pass is for another route, so its holder may choose
+     * {@link #tapInWithWallet}; null otherwise.
      */
     public record TapResult(boolean accepted, boolean tapIn, boolean alert, String message, Long balance,
                             long charged, boolean passUsed, boolean penalty, boolean lowBalance, boolean online,
-                            Outcome outcome, List<String> notes) {
+                            Outcome outcome, List<String> notes, String walletCardId) {
     }
 
     private final BackendClient backend;
@@ -46,14 +49,24 @@ public class TerminalService {
     }
 
     public TapResult tapIn(BusCardClient client, Route route, Station station, LocalDateTime now) {
-        return tap(client, true, route, station, now);
+        return tap(client, true, null, route, station, now);
+    }
+
+    /**
+     * Boards with the wallet although the card holds a pass for another route, after the passenger chose so for
+     * {@code cardId}. The whole verification runs again; any other card is refused.
+     */
+    public TapResult tapInWithWallet(BusCardClient client, String cardId, Route route, Station station,
+                                     LocalDateTime now) {
+        return tap(client, true, cardId, route, station, now);
     }
 
     public TapResult tapOut(BusCardClient client, Route route, Station station, LocalDateTime now) {
-        return tap(client, false, route, station, now);
+        return tap(client, false, null, route, station, now);
     }
 
-    private TapResult tap(BusCardClient client, boolean tapIn, Route route, Station station, LocalDateTime now) {
+    private TapResult tap(BusCardClient client, boolean tapIn, String walletCardId, Route route, Station station,
+                          LocalDateTime now) {
         CardInfo info;
         try {
             info = client.getInfo();
@@ -65,6 +78,9 @@ public class TerminalService {
                 return denied(tapIn, info, false, false, info.state() == CardState.INSTALLED
                         ? "Thẻ trắng, chưa được phát hành" : "Thẻ không hoạt động: "
                         + Labels.state(info, now.toLocalDate()), List.of());
+            }
+            if (walletCardId != null && !walletCardId.equals(info.cardId())) {
+                return denied(tapIn, info, false, false, "Thẻ đã đổi, vui lòng quẹt lại", List.of());
             }
             if (!tapIn) {
                 String problem = tapOutProblem(info, route);
@@ -88,6 +104,9 @@ public class TerminalService {
                     // Reconciliation is retried on the next online contact; it must not stop the passenger.
                 }
             }
+            if (tapIn && walletCardId == null && passForOtherRoute(info, route, now)) {
+                return refuseOtherRoute(info, check, route, now);
+            }
             return tapIn ? boardCard(client, info, check, route, station, now)
                     : closeTrip(client, info, check, route, station, now);
         } catch (CardStatusException e) {
@@ -95,6 +114,21 @@ public class TerminalService {
         } catch (RuntimeException e) {
             return denied(tapIn, info, false, false, Errors.describe(e), List.of());
         }
+    }
+
+    private static boolean passForOtherRoute(CardInfo info, Route route, LocalDateTime now) {
+        return info.passType() == PassType.SINGLE_ROUTE && info.hasValidPass(now.toLocalDate())
+                && info.passRoute() != route.routeId();
+    }
+
+    /** Nothing is sent to the chip: the passenger decides first. */
+    private static TapResult refuseOtherRoute(CardInfo info, Check check, Route route, LocalDateTime now) {
+        TapResult r = denied(true, info, false, check.online(), "Vé tháng không áp dụng cho tuyến này", List.of(
+                "Vé tháng của thẻ: " + Labels.pass(info.passType(), info.passRoute(), info.passExpiry()),
+                "Giá lượt tuyến " + route.code() + ": " + Money.format(FareCalculator.boarding(route,
+                        info.category())) + (route.mode() == RouteMode.DISTANCE ? " trở lên, theo chặng" : "")));
+        return new TapResult(false, true, false, r.message(), r.balance(), 0, false, false, r.lowBalance(), r.online(),
+                null, r.notes(), info.cardId());
     }
 
     private static String tapOutProblem(CardInfo info, Route route) {
@@ -139,8 +173,8 @@ public class TerminalService {
             notes.add("Đã thu phí quên quẹt xuống chuyến trước (tuyến " + info.tripRoute() + "): "
                     + Money.format(penalty));
         }
-        if (!info.passCoversRoute(route.routeId(), now.toLocalDate()) && info.hasValidPass(now.toLocalDate())) {
-            notes.add("Vé tháng chỉ dùng cho tuyến " + info.passRoute() + ", tuyến này tính theo lượt");
+        if (passForOtherRoute(info, route, now)) {
+            notes.add("Vé tháng chỉ dùng cho tuyến " + info.passRoute() + ", lượt này trả bằng số dư");
         }
         if (route.mode() == RouteMode.DISTANCE) {
             notes.add("Nhớ quẹt thẻ khi xuống xe");
@@ -169,7 +203,7 @@ public class TerminalService {
             notes.add(outcome.message());
         }
         return new TapResult(true, tapIn, false, check.message(), tx.balanceAfter(), tx.amount(), passUsed,
-                tx.penaltyApplied(), tx.balanceAfter() < LOW_BALANCE, check.online(), outcome, List.copyOf(notes));
+                tx.penaltyApplied(), tx.balanceAfter() < LOW_BALANCE, check.online(), outcome, List.copyOf(notes), null);
     }
 
     private TapResult refuse(BusCardClient client, CardInfo info, boolean tapIn, Check check) {
@@ -193,6 +227,6 @@ public class TerminalService {
                                     List<String> notes) {
         Long balance = info == null || info.state() == CardState.INSTALLED ? null : info.balance();
         return new TapResult(false, tapIn, alert, message, balance, 0, false, false,
-                balance != null && balance < LOW_BALANCE, online, null, List.copyOf(notes));
+                balance != null && balance < LOW_BALANCE, online, null, List.copyOf(notes), null);
     }
 }

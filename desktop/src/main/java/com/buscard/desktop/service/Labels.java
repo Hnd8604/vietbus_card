@@ -23,6 +23,7 @@ public final class Labels {
             Map.entry("UNCLOSED", "Quên quẹt xuống"),
             Map.entry("BALANCE_MISMATCH", "Lệch số dư"), Map.entry("COUNTER_GAP", "Thiếu giao dịch trước"),
             Map.entry("BLACKLISTED_CARD", "Thẻ trong danh sách đen"), Map.entry("FUTURE_TIME", "Thời gian tương lai"),
+            Map.entry("UNAUTHORIZED_TOP_UP", "Nạp tiền không được cấp phép"),
             Map.entry("PASS_PRICE_MISMATCH", "Sai giá vé tháng"));
 
     private Labels() {

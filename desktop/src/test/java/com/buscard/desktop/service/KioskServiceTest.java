@@ -67,6 +67,42 @@ class KioskServiceTest extends DesktopTest {
     }
 
     @Test
+    void everyTopUpAttemptIsSignedForItsOwnTimeAndTheRecordMatchesThatTicket() {
+        BusCardClient card = issued("BC01", Category.NORMAL, 0);
+        server.failNext("POST /api/issuer/sign", 500);
+        assertThrows(com.buscard.desktop.net.BackendException.class,
+                () -> app.kiosk.topUp(card, "50000", PIN, NOW.minusMinutes(5)));
+        server.signRequests.clear();
+        app.kiosk.topUp(card, "20000", PIN, NOW.minusMinutes(2));
+        WalletResult second = app.kiosk.topUp(card, "20000", PIN, NOW);
+        assertEquals(2, server.signRequests.size());
+        assertFalse(server.signRequests.get(0).path("payloadBase64").equals(
+                server.signRequests.get(1).path("payloadBase64")), "payload of the earlier attempt is not reused");
+        assertEquals(NOW, second.tx().time());
+        assertTrue(server.tickets.isEmpty());
+        assertTrue(server.anomalies.isEmpty());
+        assertEquals(Status.ACCEPTED, second.outcome().status());
+    }
+
+    @Test
+    void queuedTopUpIsResentUnchangedAndStillMatchesItsTicket() {
+        BusCardClient card = issued("BC01", Category.NORMAL, 0);
+        server.failNext("POST /api/transactions", 503);
+        WalletResult r = app.kiosk.topUp(card, "50000", PIN, NOW.minusMinutes(3));
+        assertEquals(Status.QUEUED, r.outcome().status());
+        assertEquals(1, app.transactions.syncAll().accepted());
+        assertEquals(NOW.minusMinutes(3), server.accepted.get("BC01#1").time());
+        assertTrue(server.anomalies.isEmpty());
+        assertTrue(server.tickets.isEmpty());
+    }
+
+    @Test
+    void unauthorizedTopUpHasALabel() {
+        assertEquals("Nạp tiền không được cấp phép, Lệch số dư",
+                Labels.anomaly("UNAUTHORIZED_TOP_UP,BALANCE_MISMATCH"));
+    }
+
+    @Test
     void walletNeedsBackendAndAUsableCard() {
         BusCardClient card = issued("BC01", Category.NORMAL, 0);
         server.setDown(true);

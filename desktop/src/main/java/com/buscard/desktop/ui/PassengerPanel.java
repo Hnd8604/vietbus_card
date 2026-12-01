@@ -25,6 +25,7 @@ import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
@@ -131,7 +132,8 @@ public final class PassengerPanel extends JPanel {
                 UiTheme.danger("Báo mất", () -> onAction("Báo mất thẻ", app.admin::reportLost)),
                 UiTheme.button("Hủy báo mất", () -> onAction("Hủy báo mất thẻ", app.admin::cancelLost)),
                 UiTheme.danger("Thu hồi", () -> onAction("Thu hồi vĩnh viễn thẻ", app.admin::revoke)),
-                UiTheme.button("Cấp lại...", this::onReissueClicked)), BorderLayout.SOUTH);
+                UiTheme.button("Cấp lại...", this::onReissueClicked),
+                UiTheme.button("Gắn hành khách...", this::onLink)), BorderLayout.SOUTH);
         JPanel tab = new JPanel(new BorderLayout());
         tab.setBorder(BorderFactory.createEmptyBorder(12, 4, 4, 4));
         tab.add(UiTheme.createSectionCard("Thẻ (không cần cắm thẻ để thao tác)", body), BorderLayout.CENTER);
@@ -237,6 +239,41 @@ public final class PassengerPanel extends JPanel {
             loadCards();
             Dialogs.info(this, message);
         });
+    }
+
+    private void onLink() {
+        Card c = cards.selected();
+        if (c == null) {
+            Dialogs.error(this, "Hãy chọn một thẻ trong danh sách");
+            return;
+        }
+        if (c.passengerId() != null) {
+            Dialogs.error(this, "Thẻ đã gắn với hành khách " + c.passengerName());
+            return;
+        }
+        String q = Dialogs.text(this, "Gắn hành khách cho thẻ " + c.cardId() + ". Nhập tên hoặc số điện thoại", "");
+        if (q != null) {
+            Async.net(this, () -> app.backend.passengers(q.trim(), 0, DataTable.PAGE_SIZE).items().stream()
+                    .filter(p -> p.category() == c.category()).toList(), found -> chooseAndLink(c, found));
+        }
+    }
+
+    private void chooseAndLink(Card c, List<Passenger> found) {
+        if (found.isEmpty()) {
+            Dialogs.error(this, "Không có hành khách phù hợp với đối tượng của thẻ (" + c.category().label + ")");
+            return;
+        }
+        JComboBox<Passenger> box = new JComboBox<>(found.toArray(Passenger[]::new));
+        Object[] options = {"Gắn", "Hủy"};
+        if (JOptionPane.showOptionDialog(this, box, "Hành khách của thẻ " + c.cardId(), JOptionPane.DEFAULT_OPTION,
+                JOptionPane.QUESTION_MESSAGE, null, options, options[0]) == 0) {
+            Passenger p = (Passenger) box.getSelectedItem();
+            Async.net(this, () -> app.admin.linkPassenger(c.cardId(), p.id()), card -> {
+                loadCards();
+                Dialogs.info(this, "Đã gắn thẻ " + card.cardId() + " với " + p.fullName()
+                        + ". Khi có thẻ, dùng 'Ghi lại hồ sơ từ Backend' để ghi hồ sơ lên chip.");
+            });
+        }
     }
 
     private void onReissueClicked() {

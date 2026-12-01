@@ -47,6 +47,20 @@ class BackendClientTest {
     }
 
     @Test
+    void lockedAccountIsNotReportedAsUnreachableBackend() {
+        for (int i = 0; i < 5; i++) {
+            assertEquals(401, assertThrows(BackendRejectedException.class, () -> client.login("kiosk", "x")).status());
+        }
+        BackendRejectedException e = assertThrows(BackendRejectedException.class,
+                () -> client.login("kiosk", "kiosk123"));
+        assertEquals(429, e.status());
+        assertTrue(e.getMessage().contains("tạm khóa"), e.getMessage());
+        assertFalse(client.isLoggedIn());
+        server.failNext("GET /api/health", 429);
+        assertTrue(client.isOnline());
+    }
+
+    @Test
     void expiredTokenAsksForLoginExactlyOnce() {
         AtomicInteger asked = new AtomicInteger();
         client.setOnAuthRequired(asked::incrementAndGet);

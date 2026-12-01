@@ -114,6 +114,9 @@ public class BackendClient {
             return login;
         } catch (AuthRequiredException e) {
             throw new BackendRejectedException(401, "Sai tên đăng nhập hoặc mật khẩu");
+        } catch (RateLimitedException e) {
+            throw new BackendRejectedException(429, "Tài khoản tạm khóa do đăng nhập sai nhiều lần, "
+                    + "vui lòng thử lại sau 5 phút");
         }
     }
 
@@ -134,7 +137,7 @@ public class BackendClient {
         try {
             send("GET", "/api/health", null, false);
             return true;
-        } catch (BackendRejectedException e) {
+        } catch (BackendRejectedException | RateLimitedException e) {
             return true;
         } catch (BackendException e) {
             return false;
@@ -248,6 +251,12 @@ public class BackendClient {
                 type(Card.class));
     }
 
+    /** Only for a card without passenger; categories must match. */
+    public Card linkPassenger(String cardId, long passengerId) {
+        return parse(send("PUT", "/api/cards/" + enc(cardId) + "/passenger", Map.of("passengerId", passengerId), true),
+                type(Card.class));
+    }
+
     /** Reports chip state. Balance, counter and pass are never sent: they only follow signed transactions. */
     public Card syncCard(CardInfo info) {
         Map<String, Object> body = new LinkedHashMap<>();
@@ -275,8 +284,9 @@ public class BackendClient {
 
     // ------------------------------------------------------------------ transactions
 
-    public void postTransaction(String rawBase64, String signatureBase64, PassType passType, Integer passRoute,
-                                LocalDate passExpiry) {
+    /** Returns only if the backend confirmed it stored exactly this record. */
+    public void postTransaction(String cardId, long counter, String rawBase64, String signatureBase64,
+                                PassType passType, Integer passRoute, LocalDate passExpiry) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("rawBase64", rawBase64);
         body.put("signatureBase64", signatureBase64);
@@ -289,7 +299,10 @@ public class BackendClient {
         if (passExpiry != null) {
             body.put("passExpiry", passExpiry.toString());
         }
-        send("POST", "/api/transactions", body, true);
+        Tx stored = parse(send("POST", "/api/transactions", body, true), type(Tx.class));
+        if (stored == null || !cardId.equals(stored.cardId()) || stored.txCounter() != counter) {
+            throw new BackendUnavailableException("Backend không xác nhận đúng giao dịch vừa gửi", null);
+        }
     }
 
     public Page<Tx> transactions(String cardId, String txType, LocalDate from, LocalDate to, boolean anomaliesOnly,
@@ -401,7 +414,7 @@ public class BackendClient {
             throw new BackendUnavailableException("Không kết nối được Backend (" + baseUrl + ")", e);
         }
         int status = resp.statusCode();
-        if (status < 400) {
+        if (status >= 200 && status < 300) {
             return resp.body();
         }
         String error = errorText(resp.body());
@@ -412,7 +425,11 @@ public class BackendClient {
             }
             throw new AuthRequiredException("Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại");
         }
-        if (status >= 500 || status == 408 || status == 429) {
+        if (status == 429) {
+            throw new RateLimitedException("Backend đang từ chối tạm thời: " + error);
+        }
+        // A redirect or the like does not come from our backend: nothing was decided about the request.
+        if (status < 400 || status >= 500 || status == 408) {
             throw new BackendUnavailableException("Backend tạm thời lỗi (HTTP " + status + "): " + error, null);
         }
         throw new BackendRejectedException(status, status == 403 && error.isBlank()

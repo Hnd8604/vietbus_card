@@ -30,10 +30,10 @@
 - [x] D9. Tách tab Admin khỏi Máy bán vé theo vai trò
 
 ## Sửa sau rà soát
-- [ ] S1. Backend: không ký TRANSFER lần hai khi lần trước chưa có kết quả; phát hiện nạp tiền trên chip không khớp lệnh đã ký
+- [ ] S1. Backend: mọi TOP_UP phải khớp một phiếu đã ký chưa dùng; TRANSFER chỉ có hiệu lực một lần
 - [ ] S2. Backend + Desktop: gắn hành khách cho thẻ chưa có hành khách (`PUT /api/cards/{id}/passenger`)
-- [ ] S3. Máy quẹt: vé tháng còn hạn nhưng sai tuyến thì từ chối kèm thông báo; chỉ trừ ví khi hành khách chọn trả bằng số dư
-- [ ] S4. Desktop: 429 báo đúng là tài khoản tạm khóa
+- [x] S3. Máy quẹt: vé tháng còn hạn nhưng sai tuyến thì từ chối kèm thông báo; chỉ trừ ví khi hành khách chọn trả bằng số dư
+- [x] S4. Desktop: 429 báo đúng là tài khoản tạm khóa
 
 ## Kiểm thử (agent test-writer, viết theo đặc tả)
 - [ ] T1. Applet + common: biên, đường từ chối, tính nguyên tử, an toàn giao thức

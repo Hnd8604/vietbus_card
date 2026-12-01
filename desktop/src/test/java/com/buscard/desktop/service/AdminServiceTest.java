@@ -83,6 +83,29 @@ class AdminServiceTest extends DesktopTest {
         assertEquals(CardState.INSTALLED, info().state());
     }
 
+    // ------------------------------------------------------------------ linking a passenger
+
+    @Test
+    void passengerIsLinkedToACardThatHasNone() {
+        BusCardClient card = issued("BC01", Category.STUDENT, 0);
+        server.cards.get("BC01").passengerId = null;
+        long normal = server.addPassenger("Sai đối tượng", Category.NORMAL, null);
+        long student = server.addPassenger("Đúng đối tượng", Category.STUDENT, PHOTO);
+        assertThrows(ServiceException.class, () -> app.admin.linkPassenger("BC01", normal));
+        assertThrows(ServiceException.class, () -> app.admin.linkPassenger("NOPE", student));
+        assertNull(server.cards.get("BC01").passengerId);
+
+        assertEquals(student, app.admin.linkPassenger("BC01", student).passengerId());
+        assertThrows(ServiceException.class, () -> app.admin.linkPassenger("BC01", student), "already linked");
+        // Functions that need the record work now.
+        app.admin.resetPin(card, NEW_PIN);
+        card.verifyPin(NEW_PIN);
+        assertEquals("Đúng đối tượng", card.readProfile().fullName());
+        login("kiosk");
+        assertEquals(403, assertThrows(com.buscard.desktop.net.BackendRejectedException.class,
+                () -> app.backend.linkPassenger("BC01", student)).status());
+    }
+
     // ------------------------------------------------------------------ life cycle
 
     @Test
@@ -250,6 +273,16 @@ class AdminServiceTest extends DesktopTest {
         app.queue.retry(app.queue.rejected().get(0));
         app.admin.resume(fresh, NEW_PIN, NOW);
         assertTransferred(fresh);
+    }
+
+    @Test
+    void reissueOfAFraudCardStopsBeforeTheNewChipIsPersonalized() {
+        oldCardWithPass();
+        server.block("BC01", "Lệch số dư", "FRAUD");
+        BusCardClient fresh = blank("slot_2");
+        assertThrows(ServiceException.class,
+                () -> app.admin.reissue(fresh, "BC01", "BC02", EXPIRY, "x", NEW_PIN, NOW));
+        assertEquals(CardState.INSTALLED, info().state());
     }
 
     @Test

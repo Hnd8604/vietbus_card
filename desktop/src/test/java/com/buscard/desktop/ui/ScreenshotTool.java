@@ -54,9 +54,17 @@ public final class ScreenshotTool {
 
             onEdt(() -> install(new LoginPanel(app, " ", l -> { }, () -> { })));
             shot("01-dang-nhap");
+            server.loginFailures.put("kiosk", 5);
+            onEdt(() -> {
+                LoginPanel locked = new LoginPanel(app, " ", l -> { }, () -> { });
+                install(locked);
+                locked.submit("kiosk", "sai-mat-khau");
+            });
+            shot("01b-tai-khoan-tam-khoa");
+            server.loginFailures.clear();
 
             MainPanel admin = open(app, Role.ADMIN, "admin");
-            BusCardClient blank = insert(app, "slot_3");
+            BusCardClient blank = insert(app, "slot_4");
             String[] names = {"02-quan-tri-the", "03-hanh-khach", "04-danh-sach-den", "05-bao-cao", "06-chuyen-di",
                 "07-nhat-ky", "08-canh-bao-gian-lan", "09-tuyen-va-gia"};
             for (int i = 0; i < names.length; i++) {
@@ -108,6 +116,16 @@ public final class ScreenshotTool {
                 terminal.terminal().tap(true);
             });
             shot("16-len-xe-ngoai-tuyen");
+            server.setDown(false);
+            insert(app, "slot_3");
+            onEdt(() -> {
+                terminal.terminal().choose(0, 1);
+                terminal.terminal().tap(true);
+            });
+            shot("18-ve-thang-sai-tuyen");
+            onEdt(() -> terminal.terminal().onPayWallet());
+            shot("19-tra-bang-so-du");
+            server.setDown(true);
             onEdt(() -> terminal.tabs().setSelectedIndex(1));
             app.sync.runOnce();
             shot("17-hang-doi-va-apdu");
@@ -134,6 +152,13 @@ public final class ScreenshotTool {
         server.failNext("POST /api/transactions", 409);
         app.transactions.submit(b.tapIn(1, 101, now, 7_000, 0, RouteMode.FLAT), true);
 
+        app.slots.insertSavedSimulatedCard("slot_3");
+        BusCardClient c = app.slots.getClient();
+        app.admin.issue(c, "BC2026000003", expiry, normal, PIN);
+        app.kiosk.topUp(c, "300000", PIN, now);
+        app.kiosk.buyPass(c, app.kiosk.planPass(c, PassType.SINGLE_ROUTE, 32, LocalDate.now()), false, PIN, now);
+        server.cards.get("BC2026000003").passengerId = null;
+
         app.slots.insertSavedSimulatedCard("slot_1");
         BusCardClient a = app.slots.getClient();
         app.admin.issue(a, "BC2026000001", expiry, student, PIN);
@@ -141,6 +166,7 @@ public final class ScreenshotTool {
         app.terminal.tapIn(a, app.routes.find(1), app.routes.find(1).stations().get(0), now);
         app.terminal.tapIn(a, app.routes.find(86), app.routes.find(86).stations().get(0), now);
         server.anomalies.put("BC2026000001#2", "COUNTER_GAP");
+        server.anomalies.put("BC2026000001#1", "UNAUTHORIZED_TOP_UP");
         server.block("BC2025009999", "Thẻ giả mạo phát hiện trên tuyến 32", "FRAUD");
         app.slots.eject();
     }

@@ -19,6 +19,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -41,6 +42,9 @@ public final class FakeBackend implements AutoCloseable {
             super(message);
             this.status = status;
         }
+    }
+
+    public record Ticket(String cardId, long amount, LocalDateTime time, boolean transfer) {
     }
 
     public static final class CardRow {
@@ -78,6 +82,8 @@ public final class FakeBackend implements AutoCloseable {
     public final List<JsonNode> signRequests = Collections.synchronizedList(new ArrayList<>());
     public final List<JsonNode> syncBodies = Collections.synchronizedList(new ArrayList<>());
     public final Map<String, String> tokens = new HashMap<>();
+    /** Signed TOP_UPs not used by a record yet. */
+    public final List<Ticket> tickets = Collections.synchronizedList(new ArrayList<>());
     public long interlinePrice = 280_000;
 
     private final Map<String, Integer> failures = new HashMap<>();
@@ -115,6 +121,9 @@ public final class FakeBackend implements AutoCloseable {
     public void setDown(boolean down) {
         this.down = down;
     }
+
+    /** The next request never reaches the backend: something in between answers 200 with this body. */
+    public volatile String intercept;
 
     /** The next request "METHOD path" (path prefix) answers with {@code status}. */
     public void failNext(String methodAndPathPrefix, int status) {
@@ -170,6 +179,14 @@ public final class FakeBackend implements AutoCloseable {
                 return; // closing without a response breaks the connection
             }
             requests.add(call);
+            String foreign = intercept;
+            if (foreign != null) {
+                intercept = null;
+                byte[] page = foreign.getBytes(StandardCharsets.UTF_8);
+                ex.sendResponseHeaders(200, page.length);
+                ex.getResponseBody().write(page);
+                return;
+            }
             int status = 200;
             Object body;
             try {
@@ -190,6 +207,7 @@ public final class FakeBackend implements AutoCloseable {
                 body = Map.of("error", String.valueOf(e));
             }
             byte[] out = json.writeValueAsBytes(body);
+
             ex.getResponseHeaders().set("Content-Type", "application/json");
             ex.sendResponseHeaders(status, out.length);
             ex.getResponseBody().write(out);
@@ -257,12 +275,19 @@ public final class FakeBackend implements AutoCloseable {
         return samples.getOrDefault(name, List.of());
     }
 
+    public final Map<String, Integer> loginFailures = new HashMap<>();
+
     private Object login(JsonNode in) {
         String user = in.path("username").asText();
+        if (loginFailures.getOrDefault(user, 0) >= 5) {
+            throw new HttpError(429, "Tài khoản tạm khóa");
+        }
         if (!List.of("admin", "kiosk", "terminal").contains(user)
                 || !in.path("password").asText().equals(user + "123")) {
+            loginFailures.merge(user, 1, Integer::sum);
             throw new HttpError(401, "Sai tài khoản");
         }
+        loginFailures.remove(user);
         String token = "t-" + user + "-" + ids++;
         tokens.put(token, user.toUpperCase());
         return Map.of("token", token, "username", user, "role", user.toUpperCase(), "expiresAt",
@@ -295,8 +320,9 @@ public final class FakeBackend implements AutoCloseable {
                 throw new HttpError(409, "Thẻ không hoạt động");
             }
             if (transfer ? amount != card.pendingTransfer || amount == 0 : amount < 1_000 || amount > 5_000_000) {
-                throw new HttpError(409, "Số tiền không hợp lệ");
+                throw new HttpError(transfer ? 409 : 400, "Số tiền không hợp lệ");
             }
+            tickets.add(new Ticket(cardId, amount, CardCodec.readDateTime(payload, 4), transfer));
         }
         byte[] sig = RsaKeys.sign(issuerKeys.getPrivate(),
                 Base64.getDecoder().decode(in.path("challengeBase64").asText()), CardIds.toBytes(cardId),
@@ -433,6 +459,19 @@ public final class FakeBackend implements AutoCloseable {
         if (p.length == 2) {
             return dto(c, role);
         }
+        if (p[2].equals("passenger")) {
+            require(role, "ADMIN");
+            Map<String, Object> passenger = passengers.get(in.path("passengerId").asLong());
+            if (passenger == null) {
+                throw new HttpError(404, "Không có hành khách");
+            }
+            if (c.passengerId != null || !passenger.get("category").equals(c.category)
+                    || c.adminStatus.equals("REVOKED") || c.adminStatus.equals("REPLACED")) {
+                throw new HttpError(409, "Không gắn được hành khách");
+            }
+            c.passengerId = in.path("passengerId").asLong();
+            return dto(c, role);
+        }
         if (p[2].equals("sync")) {
             require(role, "ADMIN", "KIOSK");
             syncBodies.add(in);
@@ -467,6 +506,9 @@ public final class FakeBackend implements AutoCloseable {
             case "reissue" -> {
                 if (c.passengerId == null) {
                     throw new HttpError(400, "Thẻ cũ chưa có hành khách");
+                }
+                if (blacklist.containsKey(c.cardId) && "FRAUD".equals(blacklist.get(c.cardId).get("source"))) {
+                    throw new HttpError(409, "Thẻ bị đánh dấu gian lận");
                 }
                 CardRow n = register(in.path("newCardId").asText(), in, c.passengerId, c.category);
                 n.replaces = c.cardId;
@@ -539,8 +581,17 @@ public final class FakeBackend implements AutoCloseable {
         }
         switch (tx.type()) {
             case TOP_UP -> {
-                if (tx.amount() == c.pendingTransfer) {
-                    c.pendingTransfer = 0;
+                Ticket used = tickets.stream().filter(k -> k.cardId().equals(tx.cardId())
+                        && k.amount() == tx.amount() && k.time().equals(tx.time())).findFirst().orElse(null);
+                if (used == null) {
+                    anomalies.put(tx.cardId() + "#" + tx.counter(), "UNAUTHORIZED_TOP_UP");
+                    block(tx.cardId(), "Nạp tiền không có phiếu", "FRAUD");
+                } else {
+                    tickets.remove(used);
+                    if (used.transfer()) {
+                        c.pendingTransfer = 0;
+                        tickets.removeIf(k -> k.cardId().equals(tx.cardId()) && k.transfer());
+                    }
                 }
             }
             case BUY_PASS -> {

@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class TransactionServiceTest extends DesktopTest {
 
@@ -93,12 +95,28 @@ class TransactionServiceTest extends DesktopTest {
         assertEquals(0, app.queue.size());
     }
 
-    @Test
-    void serverErrorKeepsTransactionPending() {
+    @ParameterizedTest
+    @ValueSource(ints = {408, 429, 500, 501, 502, 503, 504, 302})
+    void temporaryErrorsNeverRejectQueuedTransactions(int status) {
         BusCardClient card = issued("BC01", Category.NORMAL, 100_000);
-        server.failNext("POST /api/transactions", 500);
+        server.failNext("POST /api/transactions", status);
+        assertEquals(Status.QUEUED, app.transactions.submit(chipTap(card), true).status());
+        server.failNext("POST /api/transactions", status);
+        assertEquals(new SyncReport(0, 0, 1), app.transactions.syncAll());
+        assertEquals(0, app.queue.rejected().size());
+        assertEquals(new SyncReport(1, 0, 0), app.transactions.syncAll());
+        assertTrue(server.accepted.containsKey("BC01#2"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"<html>Wi-Fi login</html>", "", "{}",
+        "{\"cardId\":\"BC01\",\"txCounter\":1}"})
+    void answerThatDoesNotConfirmTheRecordDoesNotDropIt(String body) {
+        BusCardClient card = issued("BC01", Category.NORMAL, 100_000);
+        server.intercept = body;
         assertEquals(Status.QUEUED, app.transactions.submit(chipTap(card), true).status());
         assertEquals(1, app.queue.size());
+        assertEquals(1, app.transactions.syncAll().accepted());
     }
 
     @Test

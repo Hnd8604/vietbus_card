@@ -22,6 +22,7 @@ import java.awt.GridLayout;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.function.Function;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -46,7 +47,14 @@ public final class TerminalPanel extends CardPanel {
     private final JLabel balance = line(Font.BOLD, 34);
     private final JLabel warning = line(Font.BOLD, 16);
     private final JLabel notes = line(Font.PLAIN, 14);
+    private final JButton payWallet = UiTheme.primary("Trả bằng số dư", this::onPayWallet);
+    /** The refusal the passenger may override; null when there is nothing to choose. */
+    private Choice choice;
     private boolean busy;
+
+    /** A refused tap, frozen: the choice is only valid for this card at this place. */
+    private record Choice(String cardId, Route route, Station station) {
+    }
 
     public TerminalPanel(AppContext app) {
         super(app);
@@ -54,6 +62,7 @@ public final class TerminalPanel extends CardPanel {
         add(UiTheme.createSectionCard("Cấu hình máy quẹt", UiTheme.form("Tuyến xe buýt:", routeBox, "Trạm hiện tại:",
                 stationBox, "Giá vé:", mode)), BorderLayout.NORTH);
         routeBox.addActionListener(e -> onRoute());
+        stationBox.addActionListener(e -> choose(null));
 
         JPanel buttons = new JPanel(new GridLayout(1, 2, 16, 0));
         buttons.setOpaque(false);
@@ -71,6 +80,10 @@ public final class TerminalPanel extends CardPanel {
             screen.add(l);
             screen.add(Box.createVerticalStrut(10));
         }
+        payWallet.setFont(UiTheme.font(Font.BOLD, 18));
+        payWallet.setAlignmentX(CENTER_ALIGNMENT);
+        payWallet.setVisible(false);
+        screen.add(payWallet);
         screen.add(Box.createVerticalGlue());
 
         JPanel center = new JPanel(new BorderLayout(0, 14));
@@ -145,19 +158,40 @@ public final class TerminalPanel extends CardPanel {
         if (busy || r == null || s == null) {
             return;
         }
+        run(r, s, c -> in ? app.terminal.tapIn(c, r, s, LocalDateTime.now())
+                : app.terminal.tapOut(c, r, s, LocalDateTime.now()));
+    }
+
+    void onPayWallet() {
+        Choice chosen = choice;
+        if (busy || chosen == null) {
+            return;
+        }
+        run(chosen.route(), chosen.station(), c -> app.terminal.tapInWithWallet(c, chosen.cardId(), chosen.route(),
+                chosen.station(), LocalDateTime.now()));
+    }
+
+    private void run(Route r, Station s, Function<BusCardClient, TapResult> work) {
         busy = true;
+        choose(null);
         updateButtons();
-        Async.card(this, () -> callCard((BusCardClient c) -> in
-                ? app.terminal.tapIn(c, r, s, LocalDateTime.now())
-                : app.terminal.tapOut(c, r, s, LocalDateTime.now())), result -> {
+        Async.card(this, () -> callCard(work), result -> {
             busy = false;
             updateButtons();
             showResult(result);
+            if (card != null && card.cardId().equals(result.walletCardId())) {
+                choose(new Choice(result.walletCardId(), r, s));
+            }
         }, t -> {
             busy = false;
             updateButtons();
             paint(UiTheme.DANGER_BG, UiTheme.DANGER, "TỪ CHỐI", Errors.describe(t), " ", " ", List.of());
         });
+    }
+
+    private void choose(Choice offered) {
+        choice = offered;
+        payWallet.setVisible(offered != null);
     }
 
     private void showResult(TapResult r) {
@@ -205,6 +239,9 @@ public final class TerminalPanel extends CardPanel {
     @Override
     protected void cardChanged(boolean newCard) {
         updateButtons();
+        if (newCard) {
+            choose(null);
+        }
         if (!newCard) {
             return; // keep the result of the last tap on screen
         }
