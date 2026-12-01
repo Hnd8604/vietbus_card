@@ -4,6 +4,8 @@ import com.buscard.common.CardConstants.CardState;
 import com.buscard.common.CardConstants.PassType;
 import com.buscard.common.CardInfo;
 import com.buscard.common.PassengerProfile;
+import com.buscard.desktop.service.Labels;
+import com.buscard.desktop.service.Money;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -14,13 +16,11 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.geom.Arc2D;
 import java.awt.geom.RoundRectangle2D;
-import java.text.DecimalFormat;
+import java.time.LocalDate;
 import javax.swing.JPanel;
 
 /** Live custom-drawn visual preview of the inserted VietBus Java Card. */
 public class SmartCardVisualPanel extends JPanel {
-
-    private static final DecimalFormat MONEY_FMT = new DecimalFormat("#,### đ");
 
     private CardInfo info;
     private PassengerProfile unlockedProfile;
@@ -35,11 +35,6 @@ public class SmartCardVisualPanel extends JPanel {
     public void setCardData(String slotLabel, CardInfo info, PassengerProfile profile) {
         this.slotLabel = slotLabel;
         this.info = info;
-        this.unlockedProfile = profile;
-        repaint();
-    }
-
-    public void setUnlockedProfile(PassengerProfile profile) {
         this.unlockedProfile = profile;
         repaint();
     }
@@ -73,10 +68,10 @@ public class SmartCardVisualPanel extends JPanel {
             g2.setColor(new Color(0x94A3B8));
             g2.draw(new RoundRectangle2D.Double(x + 1, y + 1, w - 2, h - 2, 20, 20));
 
-            g2.setFont(new Font("Segoe UI", Font.BOLD, 14));
+            g2.setFont(UiTheme.font(Font.BOLD, 14));
             g2.setColor(new Color(0x64748B));
             drawCentered(g2, "CHƯA CẮM THẺ", x, y + h / 2 - 8, w);
-            g2.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+            g2.setFont(UiTheme.font(Font.PLAIN, 12));
             drawCentered(g2, "Chọn khe cắm phía trên và nhấn Cắm thẻ", x, y + h / 2 + 16, w);
             g2.dispose();
             return;
@@ -125,16 +120,16 @@ public class SmartCardVisualPanel extends JPanel {
 
         // Header branding
         g2.setColor(Color.WHITE);
-        g2.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        g2.setFont(UiTheme.font(Font.BOLD, 15));
         g2.drawString("VIETBUS PASS", x + 20, y + 30);
 
-        g2.setFont(new Font("Segoe UI", Font.PLAIN, 10));
+        g2.setFont(UiTheme.font(Font.PLAIN, 10));
         g2.setColor(new Color(255, 255, 255, 200));
         g2.drawString("JAVA CARD 3.0.5  •  AES-128  •  RSA-1024", x + 20, y + 45);
 
         // State pill top-right
-        String stateText = info.state().name();
-        g2.setFont(new Font("Segoe UI", Font.BOLD, 11));
+        String stateText = Labels.state(info, LocalDate.now()).toUpperCase();
+        g2.setFont(UiTheme.font(Font.BOLD, 11));
         int pillW = g2.getFontMetrics().stringWidth(stateText) + 18;
         g2.setColor(new Color(255, 255, 255, 45));
         g2.fill(new RoundRectangle2D.Double(x + w - pillW - 18, y + 16, pillW, 22, 12, 12));
@@ -165,21 +160,21 @@ public class SmartCardVisualPanel extends JPanel {
 
         // Balance on right side
         if (info.state() != CardState.INSTALLED) {
-            g2.setFont(new Font("Segoe UI", Font.PLAIN, 10));
+            g2.setFont(UiTheme.font(Font.PLAIN, 10));
             g2.setColor(new Color(255, 255, 255, 190));
             String balLabel = "SỐ DƯ VÍ THẺ";
             int blW = g2.getFontMetrics().stringWidth(balLabel);
             g2.drawString(balLabel, x + w - blW - 20, y + 68);
 
-            g2.setFont(new Font("Segoe UI", Font.BOLD, 19));
+            g2.setFont(UiTheme.font(Font.BOLD, 19));
             g2.setColor(Color.WHITE);
-            String balStr = MONEY_FMT.format(info.balance());
+            String balStr = Money.format(info.balance());
             int bsW = g2.getFontMetrics().stringWidth(balStr);
             g2.drawString(balStr, x + w - bsW - 20, y + 90);
         }
 
         // Card ID
-        g2.setFont(new Font("Consolas", Font.BOLD, 16));
+        g2.setFont(info.state() == CardState.INSTALLED ? UiTheme.font(Font.BOLD, 15) : UiTheme.mono(Font.BOLD, 16));
         g2.setColor(Color.WHITE);
         String idDisplay = (info.cardId() != null && !info.cardId().isEmpty())
                 ? info.cardId()
@@ -187,26 +182,26 @@ public class SmartCardVisualPanel extends JPanel {
         g2.drawString(idDisplay, x + 20, y + 128);
 
         // Owner & Category bottom area
-        g2.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        g2.setFont(UiTheme.font(Font.BOLD, 12));
         String ownerText = unlockedProfile != null
                 ? unlockedProfile.fullName().toUpperCase()
                 : (info.state() == CardState.INSTALLED ? "CHƯA CÁ NHÂN HÓA" : "HỒ SƠ ĐANG MÃ HÓA AES");
         g2.setColor(new Color(255, 255, 255, 235));
         g2.drawString(ownerText, x + 20, y + h - 34);
 
-        g2.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+        g2.setFont(UiTheme.font(Font.PLAIN, 11));
         g2.setColor(new Color(255, 255, 255, 200));
         String metaLeft = info.state() == CardState.INSTALLED
                 ? "Sẵn sàng phát hành"
-                : info.category().name() + "  •  Hạn: " + info.cardExpiry();
+                : info.category().label + "  •  Hạn: " + info.cardExpiry();
         g2.drawString(metaLeft, x + 20, y + h - 16);
 
         // Monthly pass tag bottom-right
-        if (info.passType() != PassType.NONE && info.passExpiry() != null) {
+        if (info.hasValidPass(LocalDate.now())) {
             String passStr = info.passType() == PassType.INTERLINE
                     ? "VÉ LIÊN TUYẾN"
                     : "VÉ TUYẾN " + info.passRoute();
-            g2.setFont(new Font("Segoe UI", Font.BOLD, 10));
+            g2.setFont(UiTheme.font(Font.BOLD, 10));
             int pw = g2.getFontMetrics().stringWidth(passStr) + 14;
             g2.setColor(new Color(16, 185, 129, 220));
             g2.fill(new RoundRectangle2D.Double(x + w - pw - 18, y + h - 32, pw, 20, 8, 8));

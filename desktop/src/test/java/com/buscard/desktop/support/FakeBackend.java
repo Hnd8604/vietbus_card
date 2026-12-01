@@ -1,0 +1,628 @@
+package com.buscard.desktop.support;
+
+import com.buscard.common.CardCodec;
+import com.buscard.common.CardConstants;
+import com.buscard.common.CardConstants.CardState;
+import com.buscard.common.CardConstants.Category;
+import com.buscard.common.CardConstants.PassType;
+import com.buscard.common.CardIds;
+import com.buscard.common.RsaKeys;
+import com.buscard.common.TxRecord;
+import com.buscard.desktop.net.BackendClient;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.Executors;
+import java.util.function.Predicate;
+
+/** In-memory backend that answers according to docs/API.md, with switches to fail on purpose. */
+public final class FakeBackend implements AutoCloseable {
+
+    public static final class HttpError extends RuntimeException {
+        final int status;
+
+        public HttpError(int status, String message) {
+            super(message);
+            this.status = status;
+        }
+    }
+
+    public static final class CardRow {
+        public String cardId;
+        public Long passengerId;
+        public String key;
+        public String state = "PERSONALIZED";
+        public String lockReason = "NONE";
+        public String adminStatus = "NORMAL";
+        public String category;
+        public LocalDate cardExpiry;
+        public long balance;
+        public String passType = "NONE";
+        public int passRoute;
+        public String passExpiry;
+        public long lastTxCounter;
+        public String replacedBy;
+        public String replaces;
+        public long pendingTransfer;
+        public Map<String, Object> transferPass;
+    }
+
+    public final ObjectMapper json = BackendClient.newMapper();
+    public final KeyPair issuerKeys = RsaKeys.generate1024();
+    public final Map<Long, Map<String, Object>> passengers = new TreeMap<>();
+    public final Map<Long, byte[]> photos = new HashMap<>();
+    public final Map<String, CardRow> cards = new TreeMap<>();
+    public final Map<String, Map<String, Object>> blacklist = new TreeMap<>();
+    /** Accepted records by "cardId#counter", in arrival order. */
+    public final Map<String, TxRecord> accepted = new LinkedHashMap<>();
+    /** Every transaction POST received, accepted or not. */
+    public final List<TxRecord> received = Collections.synchronizedList(new ArrayList<>());
+    public final List<Map<String, Object>> routes = new ArrayList<>();
+    public final List<String> requests = Collections.synchronizedList(new ArrayList<>());
+    public final List<JsonNode> signRequests = Collections.synchronizedList(new ArrayList<>());
+    public final List<JsonNode> syncBodies = Collections.synchronizedList(new ArrayList<>());
+    public final Map<String, String> tokens = new HashMap<>();
+    public long interlinePrice = 280_000;
+
+    private final Map<String, Integer> failures = new HashMap<>();
+    private final HttpServer server;
+    private volatile boolean down;
+    private long ids = 1;
+    private long passengerIds = 1;
+
+    public FakeBackend() {
+        routes.add(route(1, "01", "Tuyến 01: Gia Lâm - Yên Nghĩa", "FLAT", 7_000, 0, 7_000, 140_000,
+                List.of("Bến xe Gia Lâm", "Cầu Chương Dương", "Bến xe Yên Nghĩa")));
+        routes.add(route(32, "32", "Tuyến 32: Giáp Bát - Nhổn", "FLAT", 8_000, 0, 8_000, 160_000,
+                List.of("Bến xe Giáp Bát", "Cầu Giấy", "Nhổn")));
+        routes.add(route(86, "86", "Tuyến 86: Ga Hà Nội - Nội Bài", "DISTANCE", 5_000, 2_500, 20_000, 250_000,
+                List.of("Ga Hà Nội", "Bờ Hồ", "Long Biên", "Âu Cơ", "Cầu Nhật Tân", "Nhà ga T1", "Nhà ga T2")));
+        try {
+            server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        server.createContext("/", this::handle);
+        server.setExecutor(Executors.newCachedThreadPool(r -> {
+            Thread t = new Thread(r, "fake-backend");
+            t.setDaemon(true);
+            return t;
+        }));
+        server.start();
+    }
+
+    public String url() {
+        return "http://127.0.0.1:" + server.getAddress().getPort();
+    }
+
+    /** While down, connections are dropped without an answer. */
+    public void setDown(boolean down) {
+        this.down = down;
+    }
+
+    /** The next request "METHOD path" (path prefix) answers with {@code status}. */
+    public void failNext(String methodAndPathPrefix, int status) {
+        failures.put(methodAndPathPrefix, status);
+    }
+
+    public void expireTokens() {
+        tokens.clear();
+    }
+
+    public long addPassenger(String name, Category category, byte[] photo) {
+        long id = passengerIds++;
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("id", id);
+        p.put("fullName", name);
+        p.put("dateOfBirth", "2003-05-15");
+        p.put("phone", "0912345678");
+        p.put("category", category.name());
+        p.put("createdAt", "2026-11-21T08:00:00");
+        p.put("updatedAt", "2026-11-21T08:00:00");
+        passengers.put(id, p);
+        if (photo != null) {
+            photos.put(id, photo);
+        }
+        return id;
+    }
+
+    private Map<String, Object> route(int id, String code, String name, String mode, long base, long perStation,
+                                      long max, long pass, List<String> stations) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("routeId", id);
+        r.put("code", code);
+        r.put("name", name);
+        r.put("mode", mode);
+        r.put("baseFare", base);
+        r.put("farePerStation", perStation);
+        r.put("maxFare", max);
+        r.put("monthlyPassPrice", pass);
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (int i = 0; i < stations.size(); i++) {
+            list.add(Map.of("stationId", id * 100 + i + 1, "sequenceOrder", i + 1, "name", stations.get(i)));
+        }
+        r.put("stations", list);
+        return r;
+    }
+
+    private void handle(HttpExchange ex) {
+        try (ex) {
+            String path = ex.getRequestURI().getPath();
+            String call = ex.getRequestMethod() + " " + path;
+            byte[] in = ex.getRequestBody().readAllBytes();
+            if (down) {
+                return; // closing without a response breaks the connection
+            }
+            requests.add(call);
+            int status = 200;
+            Object body;
+            try {
+                synchronized (this) {
+                    String failing = failures.keySet().stream().filter(call::startsWith).findFirst().orElse(null);
+                    if (failing != null) {
+                        throw new HttpError(failures.remove(failing), "Lỗi giả lập");
+                    }
+                    JsonNode node = in.length == 0 ? json.createObjectNode() : json.readTree(in);
+                    body = route(ex, ex.getRequestMethod(), path, query(ex), node);
+                }
+            } catch (HttpError e) {
+                status = e.status;
+                body = Map.of("error", e.getMessage());
+            } catch (RuntimeException e) {
+                e.printStackTrace();
+                status = 500;
+                body = Map.of("error", String.valueOf(e));
+            }
+            byte[] out = json.writeValueAsBytes(body);
+            ex.getResponseHeaders().set("Content-Type", "application/json");
+            ex.sendResponseHeaders(status, out.length);
+            ex.getResponseBody().write(out);
+        } catch (IOException ignored) {
+            // client went away
+        }
+    }
+
+    private static Map<String, String> query(HttpExchange ex) {
+        Map<String, String> q = new HashMap<>();
+        String raw = ex.getRequestURI().getRawQuery();
+        if (raw != null) {
+            for (String part : raw.split("&")) {
+                String[] kv = part.split("=", 2);
+                q.put(kv[0], URLDecoder.decode(kv[1], StandardCharsets.UTF_8));
+            }
+        }
+        return q;
+    }
+
+    private Object route(HttpExchange ex, String method, String path, Map<String, String> q, JsonNode in) {
+        if (path.equals("/api/health")) {
+            return Map.of("status", "UP");
+        }
+        if (path.equals("/api/auth/login")) {
+            return login(in);
+        }
+        String auth = ex.getRequestHeaders().getFirst("Authorization");
+        String token = auth == null ? "" : auth.replace("Bearer ", "");
+        String role = tokens.get(token);
+        if (role == null) {
+            throw new HttpError(401, "Chưa đăng nhập");
+        }
+        String[] p = path.substring("/api/".length()).split("/");
+        return switch (p[0]) {
+            case "auth" -> {
+                tokens.remove(token);
+                yield Map.of();
+            }
+            case "issuer" -> p[1].equals("sign") ? sign(role, in) : publicKey(role);
+            case "passengers" -> passengers(role, method, p, q, in);
+            case "cards" -> cards(role, method, p, q, in);
+            case "blacklist" -> blacklist(role, method, p, in);
+            case "transactions" -> transactions(role, method, p, q, in);
+            case "trips" -> Map.of("items", sample("trips"), "total", sample("trips").size());
+            case "reports" -> {
+                require(role, "ADMIN");
+                yield sample(p[1]) instanceof List<?> l && p[1].equals("summary") && !l.isEmpty() ? l.get(0)
+                        : sample(p[1]);
+            }
+            case "audit-logs" -> {
+                require(role, "ADMIN");
+                yield Map.of("items", sample("audit"), "total", sample("audit").size());
+            }
+            case "routes" -> routes(role, method, p, in);
+            case "passes" -> quote(q);
+            default -> throw new HttpError(404, "Không có " + path);
+        };
+    }
+
+    /** Canned answers for reports, trips and audit. */
+    public final Map<String, List<Map<String, Object>>> samples = new HashMap<>();
+
+    private List<Map<String, Object>> sample(String name) {
+        return samples.getOrDefault(name, List.of());
+    }
+
+    private Object login(JsonNode in) {
+        String user = in.path("username").asText();
+        if (!List.of("admin", "kiosk", "terminal").contains(user)
+                || !in.path("password").asText().equals(user + "123")) {
+            throw new HttpError(401, "Sai tài khoản");
+        }
+        String token = "t-" + user + "-" + ids++;
+        tokens.put(token, user.toUpperCase());
+        return Map.of("token", token, "username", user, "role", user.toUpperCase(), "expiresAt",
+                "2099-01-01T00:00:00");
+    }
+
+    private Object publicKey(String role) {
+        require(role, "ADMIN", "KIOSK");
+        return Map.of("publicKeyBase64", RsaKeys.toBase64(issuerKeys.getPublic()));
+    }
+
+    private Object sign(String role, JsonNode in) {
+        signRequests.add(in);
+        String cardId = in.path("cardId").asText();
+        int ins = in.path("ins").asInt();
+        byte[] payload = Base64.getDecoder().decode(in.path("payloadBase64").asText());
+        CardRow card = cards.get(cardId);
+        if (card == null) {
+            throw new HttpError(404, "Thẻ không tồn tại");
+        }
+        boolean transfer = "TRANSFER".equals(in.path("purpose").asText(""));
+        if (role.equals("KIOSK") && (ins != CardConstants.INS_TOP_UP || transfer)
+                || role.equals("TERMINAL") && (ins != CardConstants.INS_SET_STATUS
+                        || payload[0] != CardState.LOCKED.code || !blacklist.containsKey(cardId))) {
+            throw new HttpError(403, "Không đủ quyền");
+        }
+        if (ins == CardConstants.INS_TOP_UP) {
+            long amount = CardCodec.readAmount(payload, 0);
+            if (!status(card).equals("ACTIVE") || blacklist.containsKey(cardId)) {
+                throw new HttpError(409, "Thẻ không hoạt động");
+            }
+            if (transfer ? amount != card.pendingTransfer || amount == 0 : amount < 1_000 || amount > 5_000_000) {
+                throw new HttpError(409, "Số tiền không hợp lệ");
+            }
+        }
+        byte[] sig = RsaKeys.sign(issuerKeys.getPrivate(),
+                Base64.getDecoder().decode(in.path("challengeBase64").asText()), CardIds.toBytes(cardId),
+                new byte[] {(byte) ins}, payload);
+        return Map.of("signatureBase64", Base64.getEncoder().encodeToString(sig));
+    }
+
+    private Object passengers(String role, String method, String[] p, Map<String, String> q, JsonNode in) {
+        require(role, "ADMIN", "KIOSK");
+        if (p.length == 1) {
+            if (method.equals("POST")) {
+                require(role, "ADMIN");
+                long id = addPassenger("", Category.NORMAL, null);
+                fill(passengers.get(id), in);
+                return passenger(id);
+            }
+            String text = q.getOrDefault("q", "");
+            List<Object> items = passengers.keySet().stream().map(this::passenger)
+                    .filter(x -> x.toString().contains(text)).map(Object.class::cast).toList();
+            return Map.of("items", items, "total", items.size());
+        }
+        long id = Long.parseLong(p[1]);
+        if (!passengers.containsKey(id)) {
+            throw new HttpError(404, "Không có hành khách");
+        }
+        if (p.length == 3) {
+            if (method.equals("PUT")) {
+                photos.put(id, Base64.getDecoder().decode(in.path("photoBase64").asText()));
+                return Map.of();
+            }
+            if (!photos.containsKey(id)) {
+                throw new HttpError(404, "Không có ảnh");
+            }
+            return Map.of("photoBase64", Base64.getEncoder().encodeToString(photos.get(id)));
+        }
+        if (method.equals("PUT")) {
+            if (!role.equals("ADMIN") && !passengers.get(id).get("category").equals(in.path("category").asText())) {
+                throw new HttpError(403, "Chỉ ADMIN đổi đối tượng");
+            }
+            fill(passengers.get(id), in);
+        }
+        return passenger(id);
+    }
+
+    private static void fill(Map<String, Object> row, JsonNode in) {
+        for (String f : List.of("fullName", "dateOfBirth", "phone", "category")) {
+            row.put(f, in.path(f).asText());
+        }
+    }
+
+    private Map<String, Object> passenger(long id) {
+        Map<String, Object> m = new LinkedHashMap<>(passengers.get(id));
+        m.put("hasPhoto", photos.containsKey(id));
+        return m;
+    }
+
+    public String status(CardRow c) {
+        if (!c.adminStatus.equals("NORMAL")) {
+            return c.adminStatus;
+        }
+        return switch (c.state) {
+            case "PERSONALIZED" -> "NOT_ACTIVATED";
+            case "LOCKED", "REVOKED" -> c.state;
+            default -> c.cardExpiry.isBefore(LocalDate.now()) ? "EXPIRED" : "ACTIVE";
+        };
+    }
+
+    private Map<String, Object> dto(CardRow c, String role) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("cardId", c.cardId);
+        if (!role.equals("TERMINAL")) {
+            m.put("passengerId", c.passengerId);
+            m.put("passengerName", c.passengerId == null ? null : passengers.get(c.passengerId).get("fullName"));
+        }
+        m.put("publicKeyX509", c.key);
+        m.put("state", c.state);
+        m.put("lockReason", c.lockReason);
+        m.put("adminStatus", c.adminStatus);
+        m.put("status", status(c));
+        m.put("category", c.category);
+        m.put("cardExpiry", c.cardExpiry);
+        m.put("balance", c.balance);
+        m.put("passType", c.passType);
+        m.put("passRoute", c.passRoute);
+        m.put("passExpiry", c.passExpiry);
+        m.put("lastTxCounter", c.lastTxCounter);
+        m.put("blacklisted", blacklist.containsKey(c.cardId));
+        m.put("replacedBy", c.replacedBy);
+        m.put("replaces", c.replaces);
+        m.put("pendingTransfer", c.pendingTransfer);
+        m.put("transferPass", c.transferPass);
+        m.put("issuedAt", "2026-11-21T08:00:00");
+        m.put("updatedAt", "2026-11-21T08:00:00");
+        return m;
+    }
+
+    private CardRow register(String cardId, JsonNode in, Long passengerId, String category) {
+        String key = in.path("publicKeyBase64").asText();
+        if (cards.containsKey(cardId) || cards.values().stream().anyMatch(c -> c.key.equals(key))) {
+            throw new HttpError(409, "Trùng mã thẻ hoặc khóa công khai");
+        }
+        CardRow c = new CardRow();
+        c.cardId = cardId;
+        c.key = key;
+        c.passengerId = passengerId;
+        c.category = category;
+        c.cardExpiry = LocalDate.parse(in.path("cardExpiry").asText());
+        cards.put(cardId, c);
+        return c;
+    }
+
+    private Object cards(String role, String method, String[] p, Map<String, String> q, JsonNode in) {
+        if (p.length == 1) {
+            if (method.equals("POST")) {
+                require(role, "ADMIN");
+                long pid = in.path("passengerId").asLong();
+                if (!passengers.containsKey(pid)
+                        || !passengers.get(pid).get("category").equals(in.path("category").asText())) {
+                    throw new HttpError(400, "Đối tượng không khớp hành khách");
+                }
+                return dto(register(in.path("cardId").asText(), in, pid, in.path("category").asText()), role);
+            }
+            require(role, "ADMIN", "KIOSK");
+            List<Object> items = cards.values().stream()
+                    .filter(c -> c.cardId.contains(q.getOrDefault("q", "")))
+                    .filter(c -> q.getOrDefault("status", status(c)).equals(status(c)))
+                    .map(c -> (Object) dto(c, role)).toList();
+            return Map.of("items", items, "total", items.size());
+        }
+        CardRow c = cards.get(p[1]);
+        if (c == null) {
+            throw new HttpError(404, "Thẻ không tồn tại");
+        }
+        if (p.length == 2) {
+            return dto(c, role);
+        }
+        if (p[2].equals("sync")) {
+            require(role, "ADMIN", "KIOSK");
+            syncBodies.add(in);
+            c.state = in.path("state").asText();
+            c.lockReason = in.path("lockReason").asText();
+            if (role.equals("ADMIN")) {
+                c.category = in.path("category").asText();
+                c.cardExpiry = LocalDate.parse(in.path("cardExpiry").asText());
+            }
+            return dto(c, role);
+        }
+        require(role, "ADMIN");
+        if (c.adminStatus.equals("REVOKED") || c.adminStatus.equals("REPLACED")) {
+            throw new HttpError(409, "Thẻ đã thu hồi hoặc đã cấp lại");
+        }
+        String reason = in.path("reason").asText();
+        switch (p[2]) {
+            case "lock" -> c.adminStatus = "LOCKED";
+            case "unlock" -> c.adminStatus = "NORMAL";
+            case "report-lost" -> {
+                c.adminStatus = "LOST";
+                block(c.cardId, reason, "LOST");
+            }
+            case "cancel-lost" -> {
+                c.adminStatus = "NORMAL";
+                blacklist.remove(c.cardId);
+            }
+            case "revoke" -> {
+                c.adminStatus = "REVOKED";
+                block(c.cardId, reason, "REVOKED");
+            }
+            case "reissue" -> {
+                if (c.passengerId == null) {
+                    throw new HttpError(400, "Thẻ cũ chưa có hành khách");
+                }
+                CardRow n = register(in.path("newCardId").asText(), in, c.passengerId, c.category);
+                n.replaces = c.cardId;
+                n.pendingTransfer = c.balance;
+                if (!c.passType.equals("NONE") && !LocalDate.parse(c.passExpiry).isBefore(LocalDate.now())) {
+                    n.transferPass = new LinkedHashMap<>();
+                    n.transferPass.put("passType", c.passType);
+                    n.transferPass.put("passRoute", c.passRoute);
+                    n.transferPass.put("passExpiry", c.passExpiry);
+                }
+                c.replacedBy = n.cardId;
+                c.adminStatus = "REPLACED";
+                block(c.cardId, reason, "REPLACED");
+                return dto(n, role);
+            }
+            default -> throw new HttpError(404, p[2]);
+        }
+        return dto(c, role);
+    }
+
+    public void block(String cardId, String reason, String source) {
+        blacklist.put(cardId, Map.of("cardId", cardId, "reason", reason, "source", source, "createdBy", "admin",
+                "createdAt", "2026-11-21T08:00:00"));
+    }
+
+    private Object blacklist(String role, String method, String[] p, JsonNode in) {
+        if (method.equals("GET")) {
+            return new ArrayList<>(blacklist.values());
+        }
+        require(role, "ADMIN");
+        if (method.equals("DELETE")) {
+            blacklist.remove(p[1]);
+            return Map.of();
+        }
+        block(in.path("cardId").asText(), in.path("reason").asText(), "MANUAL");
+        return blacklist.get(in.path("cardId").asText());
+    }
+
+    private Object transactions(String role, String method, String[] p, Map<String, String> q, JsonNode in) {
+        if (method.equals("GET")) {
+            require(role, p.length > 1 ? new String[] {"ADMIN", "KIOSK"} : new String[] {"ADMIN"});
+            Predicate<TxRecord> mine = t -> p.length < 3 || t.cardId().equals(p[2]);
+            List<Object> items = new ArrayList<>();
+            accepted.values().stream().filter(mine).filter(t -> !"true".equals(q.get("anomaly"))
+                    || anomalies.containsKey(t.cardId() + "#" + t.counter())).forEach(t -> items.add(txDto(t)));
+            return p.length > 1 ? items : Map.of("items", items, "total", items.size());
+        }
+        TxRecord tx = TxRecord.fromRaw(Base64.getDecoder().decode(in.path("rawBase64").asText()),
+                Base64.getDecoder().decode(in.path("signatureBase64").asText()));
+        received.add(tx);
+        CardRow c = cards.get(tx.cardId());
+        if (c == null) {
+            throw new HttpError(404, "Thẻ không tồn tại");
+        }
+        if (!tx.verify(RsaKeys.fromBase64(c.key))) {
+            throw new HttpError(403, "Chữ ký sai");
+        }
+        TxRecord known = accepted.get(tx.cardId() + "#" + tx.counter());
+        if (known != null) {
+            if (!Arrays.equals(known.raw(), tx.raw())) {
+                block(tx.cardId(), "Trùng bộ đếm", "FRAUD");
+                throw new HttpError(409, "Trùng bộ đếm khác nội dung");
+            }
+            return txDto(known);
+        }
+        accepted.put(tx.cardId() + "#" + tx.counter(), tx);
+        if (tx.counter() > c.lastTxCounter) {
+            c.lastTxCounter = tx.counter();
+            c.balance = tx.balanceAfter();
+        }
+        switch (tx.type()) {
+            case TOP_UP -> {
+                if (tx.amount() == c.pendingTransfer) {
+                    c.pendingTransfer = 0;
+                }
+            }
+            case BUY_PASS -> {
+                c.passType = PassType.of(tx.flags()).name();
+                c.passRoute = tx.route();
+                c.passExpiry = in.path("passExpiry").asText();
+                if (c.transferPass != null && tx.amount() == 0
+                        && c.passType.equals(c.transferPass.get("passType"))
+                        && c.passExpiry.equals(c.transferPass.get("passExpiry"))) {
+                    c.transferPass = null;
+                }
+            }
+            default -> { }
+        }
+        return txDto(tx);
+    }
+
+    /** Anomaly code by "cardId#counter". */
+    public final Map<String, String> anomalies = new HashMap<>();
+
+    private Map<String, Object> txDto(TxRecord t) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", t.counter());
+        m.put("cardId", t.cardId());
+        m.put("txCounter", t.counter());
+        m.put("txType", t.type().name());
+        m.put("amount", t.amount());
+        m.put("balanceAfter", t.balanceAfter());
+        m.put("routeId", t.route());
+        m.put("stationId", t.station());
+        m.put("txTime", t.time() + ":00");
+        m.put("flags", t.flags());
+        m.put("verified", true);
+        m.put("anomaly", anomalies.get(t.cardId() + "#" + t.counter()));
+        m.put("recordedAt", t.time() + ":05");
+        return m;
+    }
+
+    private Object routes(String role, String method, String[] p, JsonNode in) {
+        if (method.equals("GET")) {
+            return routes;
+        }
+        require(role, "ADMIN");
+        int id = p.length > 1 ? Integer.parseInt(p[1]) : in.path("routeId").asInt();
+        if (method.equals("DELETE")
+                && accepted.values().stream().anyMatch(t -> t.route() == id)) {
+            throw new HttpError(409, "Tuyến đã có giao dịch");
+        }
+        routes.removeIf(r -> r.get("routeId").equals(id));
+        if (method.equals("DELETE")) {
+            return Map.of();
+        }
+        @SuppressWarnings("unchecked")
+        Map<String, Object> row = json.convertValue(in, Map.class);
+        routes.add(row);
+        return row;
+    }
+
+    private Object quote(Map<String, String> q) {
+        long base = interlinePrice;
+        if (q.get("type").equals("SINGLE_ROUTE")) {
+            int id = Integer.parseInt(q.get("routeId"));
+            base = ((Number) routes.stream().filter(r -> r.get("routeId").equals(id)).findFirst()
+                    .orElseThrow(() -> new HttpError(404, "Không có tuyến")).get("monthlyPassPrice")).longValue();
+        }
+        long price = q.get("category").equals("NORMAL") ? base : base / 2;
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("type", q.get("type"));
+        m.put("routeId", q.get("routeId") == null ? null : Integer.valueOf(q.get("routeId")));
+        m.put("category", q.get("category"));
+        m.put("price", price);
+        return m;
+    }
+
+    private static void require(String role, String... allowed) {
+        if (!List.of(allowed).contains(role)) {
+            throw new HttpError(403, "Không đủ quyền");
+        }
+    }
+
+    @Override
+    public void close() {
+        server.stop(0);
+    }
+}

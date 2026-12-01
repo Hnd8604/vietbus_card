@@ -1,0 +1,198 @@
+package com.buscard.desktop.service;
+
+import com.buscard.common.BusCardClient;
+import com.buscard.common.CardConstants.CardState;
+import com.buscard.common.CardConstants.RouteMode;
+import com.buscard.common.CardInfo;
+import com.buscard.common.CardStatusException;
+import com.buscard.common.TxRecord;
+import com.buscard.desktop.net.Api.Route;
+import com.buscard.desktop.net.Api.Station;
+import com.buscard.desktop.net.BackendClient;
+import com.buscard.desktop.net.BackendException;
+import com.buscard.desktop.service.CardVerifier.Check;
+import com.buscard.desktop.service.CardVerifier.Verdict;
+import com.buscard.desktop.service.TransactionService.Outcome;
+import com.buscard.desktop.service.TransactionService.Status;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+/** On-bus validator: tap in, tap out. */
+public class TerminalService {
+
+    public static final long LOW_BALANCE = 20_000;
+
+    /**
+     * What the validator displays. {@code balance} is null only if the card could not be read at all.
+     * {@code alert} marks cards that must be stopped (cloned, blacklisted, unknown).
+     */
+    public record TapResult(boolean accepted, boolean tapIn, boolean alert, String message, Long balance,
+                            long charged, boolean passUsed, boolean penalty, boolean lowBalance, boolean online,
+                            Outcome outcome, List<String> notes) {
+    }
+
+    private final BackendClient backend;
+    private final CardVerifier verifier;
+    private final TransactionService transactions;
+    private final RouteService routes;
+
+    public TerminalService(BackendClient backend, CardVerifier verifier, TransactionService transactions,
+                           RouteService routes) {
+        this.backend = backend;
+        this.verifier = verifier;
+        this.transactions = transactions;
+        this.routes = routes;
+    }
+
+    public TapResult tapIn(BusCardClient client, Route route, Station station, LocalDateTime now) {
+        return tap(client, true, route, station, now);
+    }
+
+    public TapResult tapOut(BusCardClient client, Route route, Station station, LocalDateTime now) {
+        return tap(client, false, route, station, now);
+    }
+
+    private TapResult tap(BusCardClient client, boolean tapIn, Route route, Station station, LocalDateTime now) {
+        CardInfo info;
+        try {
+            info = client.getInfo();
+        } catch (RuntimeException e) {
+            return denied(tapIn, null, false, false, Errors.describe(e), List.of());
+        }
+        try {
+            if (info.state() != CardState.ACTIVE) {
+                return denied(tapIn, info, false, false, info.state() == CardState.INSTALLED
+                        ? "Thẻ trắng, chưa được phát hành" : "Thẻ không hoạt động: "
+                        + Labels.state(info, now.toLocalDate()), List.of());
+            }
+            if (!tapIn) {
+                String problem = tapOutProblem(info, route);
+                if (problem != null) {
+                    return denied(false, info, false, false, problem, List.of());
+                }
+            }
+            Check check = verifier.check(client, info);
+            // An expired card may still close the trip it is on; it cannot start a new one.
+            boolean expiredButClosing = !tapIn && check.verdict() == Verdict.EXPIRED;
+            if (!check.ok() && !expiredButClosing) {
+                return refuse(client, info, tapIn, check);
+            }
+            if (tapIn && info.isExpiredOn(now.toLocalDate())) {
+                return denied(true, info, false, check.online(), "Thẻ đã hết hạn từ " + info.cardExpiry(), List.of());
+            }
+            if (check.online()) {
+                try {
+                    transactions.recoverLast(client, info, check.card().lastTxCounter());
+                } catch (RuntimeException ignored) {
+                    // Reconciliation is retried on the next online contact; it must not stop the passenger.
+                }
+            }
+            return tapIn ? boardCard(client, info, check, route, station, now)
+                    : closeTrip(client, info, check, route, station, now);
+        } catch (CardStatusException e) {
+            return denied(tapIn, info, false, false, e.userMessage(), List.of());
+        } catch (RuntimeException e) {
+            return denied(tapIn, info, false, false, Errors.describe(e), List.of());
+        }
+    }
+
+    private static String tapOutProblem(CardInfo info, Route route) {
+        if (route.mode() == RouteMode.FLAT) {
+            return "Tuyến " + route.code() + " đồng giá, không cần quẹt khi xuống xe";
+        }
+        if (!info.onBoard()) {
+            return "Thẻ chưa quẹt lên xe";
+        }
+        if (info.tripRoute() != route.routeId()) {
+            return "Thẻ đang đi tuyến " + info.tripRoute() + ", không khớp tuyến " + route.code();
+        }
+        return null;
+    }
+
+    private TapResult boardCard(BusCardClient client, CardInfo info, Check check, Route route, Station station,
+                                LocalDateTime now) {
+        long fare = FareCalculator.boarding(route, info.category());
+        long penalty = 0;
+        if (info.onBoard()) {
+            Route previous = routes.find(info.tripRoute());
+            if (previous == null) {
+                return denied(true, info, false, check.online(), "Chuyến trước (tuyến " + info.tripRoute()
+                        + ") chưa quẹt xuống và máy chưa có bảng giá tuyến đó", List.of());
+            }
+            penalty = FareCalculator.penalty(previous, info.category());
+        }
+        TxRecord tx;
+        try {
+            tx = client.tapIn(route.routeId(), station.stationId(), now, fare, penalty, route.mode());
+        } catch (CardStatusException e) {
+            List<String> notes = new ArrayList<>();
+            notes.add("Cần tối thiểu " + Money.format(fare));
+            if (penalty > 0) {
+                notes.add("Phí quên quẹt xuống chuyến trước: " + Money.format(penalty));
+            }
+            return denied(true, info, false, check.online(), e.userMessage(), notes);
+        }
+        List<String> notes = new ArrayList<>();
+        notes.add("Tuyến " + route.code() + ", trạm " + station.name());
+        if (tx.penaltyApplied()) {
+            notes.add("Đã thu phí quên quẹt xuống chuyến trước (tuyến " + info.tripRoute() + "): "
+                    + Money.format(penalty));
+        }
+        if (!info.passCoversRoute(route.routeId(), now.toLocalDate()) && info.hasValidPass(now.toLocalDate())) {
+            notes.add("Vé tháng chỉ dùng cho tuyến " + info.passRoute() + ", tuyến này tính theo lượt");
+        }
+        if (route.mode() == RouteMode.DISTANCE) {
+            notes.add("Nhớ quẹt thẻ khi xuống xe");
+        }
+        return accepted(true, tx, info.passCoversRoute(route.routeId(), now.toLocalDate()), check, notes);
+    }
+
+    private TapResult closeTrip(BusCardClient client, CardInfo info, Check check, Route route, Station station,
+                                LocalDateTime now) {
+        long fare = FareCalculator.distance(route, route.station(info.tripStation()), station, info.category());
+        TxRecord tx;
+        try {
+            tx = client.tapOut(route.routeId(), station.stationId(), now, fare);
+        } catch (CardStatusException e) {
+            return denied(false, info, false, check.online(), e.userMessage(),
+                    List.of("Cước chuyến đi: " + Money.format(fare)));
+        }
+        List<String> notes = new ArrayList<>();
+        notes.add("Tuyến " + route.code() + ", trạm xuống " + station.name());
+        return accepted(false, tx, tx.passUsed(), check, notes);
+    }
+
+    private TapResult accepted(boolean tapIn, TxRecord tx, boolean passUsed, Check check, List<String> notes) {
+        Outcome outcome = transactions.submit(tx, check.online());
+        if (outcome.status() != Status.ACCEPTED) {
+            notes.add(outcome.message());
+        }
+        return new TapResult(true, tapIn, false, check.message(), tx.balanceAfter(), tx.amount(), passUsed,
+                tx.penaltyApplied(), tx.balanceAfter() < LOW_BALANCE, check.online(), outcome, List.copyOf(notes));
+    }
+
+    private TapResult refuse(BusCardClient client, CardInfo info, boolean tapIn, Check check) {
+        boolean alert = switch (check.verdict()) {
+            case UNKNOWN, CLONE, BLACKLISTED -> true;
+            default -> false;
+        };
+        List<String> notes = new ArrayList<>();
+        if (check.verdict() == Verdict.BLACKLISTED && check.online()) {
+            try {
+                client.setStatus(backend.issuer(), CardState.LOCKED);
+                notes.add("Đã khóa chip của thẻ theo lệnh nhà phát hành");
+            } catch (BackendException | CardStatusException e) {
+                notes.add("Chưa khóa được chip: " + Errors.describe(e));
+            }
+        }
+        return denied(tapIn, info, alert, check.online(), check.message(), notes);
+    }
+
+    private static TapResult denied(boolean tapIn, CardInfo info, boolean alert, boolean online, String message,
+                                    List<String> notes) {
+        Long balance = info == null || info.state() == CardState.INSTALLED ? null : info.balance();
+        return new TapResult(false, tapIn, alert, message, balance, 0, false, false,
+                balance != null && balance < LOW_BALANCE, online, null, List.copyOf(notes));
+    }
+}

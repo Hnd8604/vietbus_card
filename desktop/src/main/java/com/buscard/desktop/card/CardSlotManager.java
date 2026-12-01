@@ -4,27 +4,34 @@ import com.buscard.applet.BusCardApplet;
 import com.buscard.common.ApduTransport;
 import com.buscard.common.BusCardClient;
 import com.buscard.common.CardConstants;
+import com.buscard.common.CardConstants.CardState;
 import com.buscard.common.CardInfo;
+import com.buscard.desktop.service.ApduLogMasker;
+import com.buscard.desktop.service.Labels;
+import com.buscard.desktop.service.Money;
 import com.licel.jcardsim.base.PersistentSimulatorRuntime;
 import com.licel.jcardsim.smartcardio.CardSimulator;
 import com.licel.jcardsim.utils.AIDUtil;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import javacard.framework.AID;
 import javax.smartcardio.Card;
 import javax.smartcardio.CardChannel;
 import javax.smartcardio.CardTerminal;
+import javax.smartcardio.ResponseAPDU;
 import javax.smartcardio.TerminalFactory;
 
 /**
@@ -34,14 +41,10 @@ import javax.smartcardio.TerminalFactory;
 public class CardSlotManager {
 
     public static final AID AID_BUSCARD = AIDUtil.create(CardConstants.AID_HEX);
-    private static final Path CARDS_DIR = resolveCardsDir();
-    private static final DecimalFormat MONEY_FMT = new DecimalFormat("#,### đ");
+    public static final String TRANSIENT_SLOT = "transient";
 
-    public static Path getCardsDir() {
-        return CARDS_DIR;
-    }
-
-    private static Path resolveCardsDir() {
+    /** Default data directory; tests pass their own. */
+    public static Path defaultCardsDir() {
         if (Files.exists(Paths.get("backend")) && Files.exists(Paths.get("desktop"))) {
             return Paths.get("cards");
         }
@@ -70,26 +73,52 @@ public class CardSlotManager {
         }
     }
 
+    /** Commands after which the simulated EEPROM image on disk must be refreshed. */
+    private static final Set<Integer> CHANGES_EEPROM = Set.of(CardConstants.INS_VERIFY_PIN,
+            CardConstants.INS_CHANGE_PIN, CardConstants.INS_UNBLOCK_PIN, CardConstants.INS_UPDATE_PROFILE,
+            CardConstants.INS_WRITE_PHOTO, CardConstants.INS_TOP_UP, CardConstants.INS_TAP_IN,
+            CardConstants.INS_TAP_OUT, CardConstants.INS_BUY_PASS, CardConstants.INS_SET_STATUS,
+            CardConstants.INS_UPDATE_PARAMS, CardConstants.INS_PERSONALIZE, CardConstants.INS_ACTIVATE);
+
+    /**
+     * jcardsim writes the card image only on reset. A real EEPROM keeps every commit, so save after each changing
+     * command: otherwise a killed app would roll the card back and reuse transaction counters.
+     */
+    private static final class SavingRuntime extends PersistentSimulatorRuntime {
+
+        void save() {
+            try {
+                Method update = PersistentSimulatorRuntime.class.getDeclaredMethod("updateAppletFiles");
+                update.setAccessible(true);
+                update.invoke(this);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("Không lưu được ảnh thẻ mô phỏng: " + e.getMessage(), e);
+            }
+        }
+    }
+
     public interface CardSlotListener {
         void onCardInserted(String cardName, CardInfo info);
         void onCardEjected();
         void onCardUpdated(CardInfo info);
     }
 
-    private final List<CardSlotListener> listeners = new ArrayList<>();
-    private Consumer<String> apduLogger = s -> { };
+    private final Path cardsDir;
+    private final List<CardSlotListener> listeners = new CopyOnWriteArrayList<>();
+    private volatile Consumer<String> apduLogger = s -> { };
 
-    private BusCardClient activeClient;
-    private CardSimulator activeSimulator;
-    private Card activePhysicalCard;
-    private String activeSlotId;
-    private boolean isPersistentActive = false;
+    private volatile BusCardClient activeClient;
+    private volatile CardSimulator activeSimulator;
+    private volatile Card activePhysicalCard;
+    private volatile String activeSlotId;
+    private volatile boolean isPersistentActive = false;
 
-    public CardSlotManager() {
+    public CardSlotManager(Path cardsDir) {
+        this.cardsDir = cardsDir;
         try {
-            Files.createDirectories(CARDS_DIR);
+            Files.createDirectories(cardsDir);
             for (String defaultSlot : List.of("slot_1", "slot_2", "slot_3")) {
-                Files.createDirectories(CARDS_DIR.resolve(defaultSlot));
+                Files.createDirectories(cardsDir.resolve(defaultSlot));
             }
         } catch (Exception ignored) {
         }
@@ -99,11 +128,18 @@ public class CardSlotManager {
         listeners.add(listener);
     }
 
+    /** Drops all listeners (the screens of another role are about to be built). */
+    public void clearListeners() {
+        listeners.clear();
+    }
+
     public void setApduLogger(Consumer<String> logger) {
         this.apduLogger = logger;
-        if (activeClient != null) {
-            activeClient.onApdu(logger);
-        }
+    }
+
+    /** The only way APDU traffic leaves this class: secrets are masked here. */
+    private void log(String entry) {
+        apduLogger.accept(ApduLogMasker.mask(entry));
     }
 
     public boolean isCardInserted() {
@@ -122,16 +158,6 @@ public class CardSlotManager {
         return activeSlotId != null ? activeSlotId : "Chưa cắm thẻ";
     }
 
-    public void persistActiveCardAs(String cardId) {
-        if (activeSlotId != null) {
-            refreshCardInfo();
-        }
-    }
-
-    public boolean isActiveSlotPersistent() {
-        return isPersistentActive;
-    }
-
     /** Lists all selectable slots (persistent slots, extra saved slots, RAM slot, physical readers). */
     public List<CardSlotInfo> listAvailableSlots() {
         List<CardSlotInfo> list = new ArrayList<>();
@@ -143,7 +169,7 @@ public class CardSlotManager {
         }
 
         // 2. Any additional custom folders in ./cards
-        File dir = CARDS_DIR.toFile();
+        File dir = cardsDir.toFile();
         if (dir.exists() && dir.isDirectory()) {
             File[] files = dir.listFiles(File::isDirectory);
             if (files != null) {
@@ -167,7 +193,7 @@ public class CardSlotManager {
     }
 
     private CardSlotInfo buildSlotInfo(String slotId, String prefix) {
-        Path slotDir = CARDS_DIR.resolve(slotId);
+        Path slotDir = cardsDir.resolve(slotId);
         Path metaFile = slotDir.resolve("card_meta.properties");
         if (Files.exists(metaFile)) {
             try (FileInputStream in = new FileInputStream(metaFile.toFile())) {
@@ -177,13 +203,13 @@ public class CardSlotManager {
                 String balanceStr = p.getProperty("balance", "0");
                 String state = p.getProperty("state", "ACTIVE");
                 long balance = Long.parseLong(balanceStr);
-                String label = prefix + " [" + cardId + " | " + MONEY_FMT.format(balance) + " | " + state + "]";
+                String label = cardId.isEmpty() ? prefix + " (Thẻ trắng)" : prefix + " [" + cardId + " | " + Money.format(balance) + " | " + Labels.state(CardState.valueOf(state)) + "]";
                 return new CardSlotInfo(slotId, label, false, false);
             } catch (Exception ignored) {
             }
         }
 
-        File appletImg = slotDir.resolve(SimulatorAtr()).resolve(AIDUtil.toString(AID_BUSCARD)).toFile();
+        File appletImg = slotDir.resolve(simulatorAtr()).resolve(AIDUtil.toString(AID_BUSCARD)).toFile();
         if (appletImg.exists()) {
             return new CardSlotInfo(slotId, prefix + " (Đã có dữ liệu thẻ)", false, false);
         } else {
@@ -205,26 +231,37 @@ public class CardSlotManager {
     /** Inserts a persistent simulated card saved under ./cards/{slotId}. */
     public CardInfo insertSavedSimulatedCard(String slotId) {
         eject();
-        Path slotDir = CARDS_DIR.resolve(slotId);
+        Path slotDir = cardsDir.resolve(slotId);
         try {
             Files.createDirectories(slotDir);
         } catch (Exception ignored) {
         }
 
         System.setProperty(PersistentSimulatorRuntime.PERSISTENT_BASE_DIR, slotDir.toAbsolutePath().toString());
-        PersistentSimulatorRuntime runtime = new PersistentSimulatorRuntime();
+        SavingRuntime runtime = new SavingRuntime();
         CardSimulator sim = new CardSimulator(runtime);
 
         // Check if applet image already exists in this folder
-        File appletImg = slotDir.resolve(SimulatorAtr()).resolve(AIDUtil.toString(AID_BUSCARD)).toFile();
+        File appletImg = slotDir.resolve(simulatorAtr()).resolve(AIDUtil.toString(AID_BUSCARD)).toFile();
         if (appletImg.exists()) {
             sim.loadApplet(AID_BUSCARD, BusCardApplet.class);
         } else {
             sim.installApplet(AID_BUSCARD, BusCardApplet.class);
         }
 
-        BusCardClient client = new BusCardClient(sim::transmitCommand);
-        client.onApdu(apduLogger);
+        BusCardClient client = new BusCardClient(cmd -> {
+            ResponseAPDU response = sim.transmitCommand(cmd);
+            if (CHANGES_EEPROM.contains(cmd.getINS())) {
+                try {
+                    runtime.save();
+                } catch (RuntimeException e) {
+                    // The command did execute: its response must still reach the caller.
+                    apduLogger.accept("LỖI LƯU THẺ    !! " + e.getMessage());
+                }
+            }
+            return response;
+        });
+        client.onApdu(this::log);
         client.select();
 
         this.activeSimulator = sim;
@@ -244,7 +281,7 @@ public class CardSlotManager {
         CardSimulator sim = new CardSimulator();
         sim.installApplet(AID_BUSCARD, BusCardApplet.class);
         BusCardClient client = new BusCardClient(sim::transmitCommand);
-        client.onApdu(apduLogger);
+        client.onApdu(this::log);
         client.select();
 
         this.activeSimulator = sim;
@@ -260,7 +297,7 @@ public class CardSlotManager {
     /** Saves metadata for a slot so it can be previewed in UI before insertion. */
     public void saveSlotMetadata(String slotId, CardInfo info) {
         if (slotId == null || "transient".equals(slotId)) return;
-        Path slotDir = CARDS_DIR.resolve(slotId);
+        Path slotDir = cardsDir.resolve(slotId);
         Path metaFile = slotDir.resolve("card_meta.properties");
         try {
             Properties p = new Properties();
@@ -283,7 +320,7 @@ public class CardSlotManager {
         if (slotId.equals(activeSlotId)) {
             eject();
         }
-        Path slotDir = CARDS_DIR.resolve(slotId);
+        Path slotDir = cardsDir.resolve(slotId);
         if (Files.exists(slotDir)) {
             try {
                 Files.walk(slotDir)
@@ -315,7 +352,7 @@ public class CardSlotManager {
         };
 
         BusCardClient client = new BusCardClient(transport);
-        client.onApdu(apduLogger);
+        client.onApdu(this::log);
         client.select();
 
         this.activePhysicalCard = card;
@@ -373,7 +410,7 @@ public class CardSlotManager {
         }
     }
 
-    private static String SimulatorAtr() {
+    private static String simulatorAtr() {
         return System.getProperty(com.licel.jcardsim.base.Simulator.ATR_SYSTEM_PROPERTY,
                 com.licel.jcardsim.base.Simulator.DEFAULT_ATR);
     }

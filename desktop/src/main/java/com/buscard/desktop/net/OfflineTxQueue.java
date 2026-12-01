@@ -1,148 +1,152 @@
 package com.buscard.desktop.net;
 
 import com.buscard.common.CardConstants.PassType;
-import com.buscard.desktop.card.CardSlotManager;
-import com.buscard.desktop.net.BackendClient.CardSummary;
-import com.buscard.desktop.net.BackendClient.RouteInfo;
+import com.buscard.common.TxRecord;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
+import java.util.Base64;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Local Store-and-Forward persistence for offline bus terminal operation:
- * stores pending card-signed transactions, cached bus routes, and cached card registry keys.
+ * Durable store of card-signed transactions the backend has not accepted yet. A transaction leaves the pending list
+ * only when it was accepted, or moves to the rejected list; nothing is ever deleted otherwise.
  */
 public class OfflineTxQueue {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record PendingTx(
-            String cardId,
-            long txCounter,
-            String txType,
-            long amount,
-            int routeId,
-            int stationId,
-            String rawBase64,
-            String signatureBase64,
-            PassType passType,
-            Integer passRoute,
-            LocalDate passExpiry,
-            LocalDateTime queuedAt) {
-    }
+    public record PendingTx(String cardId, long txCounter, String txType, long amount, int routeId, int stationId,
+                            String rawBase64, String signatureBase64, PassType passType, Integer passRoute,
+                            LocalDate passExpiry, LocalDateTime queuedAt) {
 
-    private final Path queueFile;
-    private final Path routesCacheFile;
-    private final Path cardsCacheFile;
-    private final ObjectMapper json;
-
-    public OfflineTxQueue() {
-        Path dir = CardSlotManager.getCardsDir();
-        try {
-            Files.createDirectories(dir);
-        } catch (Exception ignored) {
+        public static PendingTx of(TxRecord tx, PassType passType, Integer passRoute, LocalDate passExpiry) {
+            Base64.Encoder b64 = Base64.getEncoder();
+            return new PendingTx(tx.cardId(), tx.counter(), tx.type().name(), tx.amount(), tx.route(), tx.station(),
+                    b64.encodeToString(tx.raw()), b64.encodeToString(tx.signature()), passType, passRoute, passExpiry,
+                    LocalDateTime.now());
         }
-        this.queueFile = dir.resolve("pending_tx_queue.json");
-        this.routesCacheFile = dir.resolve("routes_cache.json");
-        this.cardsCacheFile = dir.resolve("cards_cache.json");
-        this.json = new ObjectMapper()
-                .registerModule(new JavaTimeModule())
-                .enable(SerializationFeature.INDENT_OUTPUT);
+
+        /** Same card record. Two records sharing a counter but not their content are both kept (cloned card). */
+        boolean sameRecord(PendingTx other) {
+            return rawBase64.equals(other.rawBase64);
+        }
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record RejectedTx(PendingTx tx, int status, String reason, LocalDateTime rejectedAt) {
+    }
+
+    private final JsonFile<List<PendingTx>> pendingFile;
+    private final JsonFile<List<RejectedTx>> rejectedFile;
+    /** Transactions whose write to disk failed; retried with every later write. */
+    private final List<PendingTx> unsaved = new ArrayList<>();
+    private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
+    private final List<String> warnings = new CopyOnWriteArrayList<>();
+
+    public OfflineTxQueue(Path dir) {
+        pendingFile = new JsonFile<>(dir.resolve("pending_tx_queue.json"),
+                t -> t.constructCollectionType(List.class, PendingTx.class), List::of, warnings::add);
+        rejectedFile = new JsonFile<>(dir.resolve("rejected_tx.json"),
+                t -> t.constructCollectionType(List.class, RejectedTx.class), List::of, warnings::add);
+    }
+
+    public void addListener(Runnable listener) {
+        listeners.add(listener);
+    }
+
+    /** Problems the operator must know about (e.g. a corrupt file that was set aside). */
+    public List<String> warnings() {
+        return List.copyOf(warnings);
+    }
+
+    /** @throws LocalStorageException if it is only held in memory; it is still part of {@link #pending()}. */
     public synchronized void enqueue(PendingTx tx) {
-        List<PendingTx> list = new ArrayList<>(loadQueue());
-        boolean exists = list.stream().anyMatch(p ->
-                p.cardId().equals(tx.cardId()) && p.txCounter() == tx.txCounter());
-        if (!exists) {
-            list.add(tx);
-            saveJson(queueFile, list);
-        }
-    }
-
-    public synchronized List<PendingTx> loadQueue() {
-        if (!Files.exists(queueFile)) {
-            return Collections.emptyList();
+        if (unsaved.stream().noneMatch(tx::sameRecord)) {
+            unsaved.add(tx);
         }
         try {
-            return json.readerForListOf(PendingTx.class).readValue(queueFile.toFile());
-        } catch (Exception e) {
-            return Collections.emptyList();
+            writePending(null);
+        } finally {
+            changed();
         }
     }
 
-    public synchronized void replaceQueue(List<PendingTx> remaining) {
-        saveJson(queueFile, remaining);
-    }
-
-    public synchronized int size() {
-        return loadQueue().size();
-    }
-
-    public synchronized void cacheRoutes(List<RouteInfo> routes) {
-        if (routes != null && !routes.isEmpty()) {
-            saveJson(routesCacheFile, routes);
-        }
-    }
-
-    public synchronized List<RouteInfo> loadCachedRoutes() {
-        if (!Files.exists(routesCacheFile)) {
-            return Collections.emptyList();
-        }
-        try {
-            return json.readerForListOf(RouteInfo.class).readValue(routesCacheFile.toFile());
-        } catch (Exception e) {
-            return Collections.emptyList();
-        }
-    }
-
-    public synchronized void cacheCard(CardSummary card) {
-        if (card == null || card.cardId() == null) return;
-        Map<String, CardSummary> map = new HashMap<>(loadCachedCards());
-        map.put(card.cardId(), card);
-        saveJson(cardsCacheFile, map);
-    }
-
-    public synchronized void cacheCards(List<CardSummary> cards) {
-        if (cards == null) return;
-        Map<String, CardSummary> map = new HashMap<>(loadCachedCards());
-        for (CardSummary c : cards) {
-            if (c.cardId() != null) {
-                map.put(c.cardId(), c);
+    public synchronized List<PendingTx> pending() {
+        List<PendingTx> all = new ArrayList<>(pendingFile.read());
+        for (PendingTx tx : unsaved) {
+            if (all.stream().noneMatch(tx::sameRecord)) {
+                all.add(tx);
             }
         }
-        saveJson(cardsCacheFile, map);
+        return all;
     }
 
-    public synchronized CardSummary getCachedCard(String cardId) {
-        return loadCachedCards().get(cardId);
+    /** Pending transactions of one card in counter order. */
+    public List<PendingTx> pendingFor(String cardId) {
+        return pending().stream().filter(t -> t.cardId().equals(cardId))
+                .sorted(Comparator.comparingLong(PendingTx::txCounter)).toList();
     }
 
-    private Map<String, CardSummary> loadCachedCards() {
-        if (!Files.exists(cardsCacheFile)) {
-            return Collections.emptyMap();
-        }
-        try {
-            return json.readValue(cardsCacheFile.toFile(),
-                    json.getTypeFactory().constructMapType(HashMap.class, String.class, CardSummary.class));
-        } catch (Exception e) {
-            return Collections.emptyMap();
-        }
+    public int size() {
+        return pending().size();
     }
 
-    private void saveJson(Path path, Object value) {
-        try {
-            json.writeValue(path.toFile(), value);
-        } catch (Exception ignored) {
-        }
+    /** The backend accepted {@code tx}. */
+    public synchronized void accepted(PendingTx tx) {
+        unsaved.removeIf(tx::sameRecord);
+        writePending(tx);
+        changed();
+    }
+
+    /** The backend refused {@code tx}: keep it, visibly, in the rejected list. */
+    public synchronized void rejected(PendingTx tx, int status, String reason) {
+        rejectedFile.update(list -> {
+            List<RejectedTx> out = new ArrayList<>(list);
+            out.removeIf(r -> r.tx().sameRecord(tx));
+            out.add(new RejectedTx(tx, status, reason, LocalDateTime.now()));
+            return out;
+        });
+        unsaved.removeIf(tx::sameRecord);
+        writePending(tx);
+        changed();
+    }
+
+    public List<RejectedTx> rejected() {
+        return rejectedFile.read();
+    }
+
+    /** Puts a rejected transaction back into the pending list (e.g. after the card has been registered). */
+    public synchronized void retry(RejectedTx rejected) {
+        enqueue(rejected.tx());
+        rejectedFile.update(list -> {
+            List<RejectedTx> out = new ArrayList<>(list);
+            out.removeIf(r -> r.tx().sameRecord(rejected.tx()));
+            return out;
+        });
+        changed();
+    }
+
+    private void writePending(PendingTx removed) {
+        pendingFile.update(list -> {
+            List<PendingTx> out = new ArrayList<>(list);
+            if (removed != null) {
+                out.removeIf(removed::sameRecord);
+            }
+            for (PendingTx tx : unsaved) {
+                if (out.stream().noneMatch(tx::sameRecord)) {
+                    out.add(tx);
+                }
+            }
+            return out;
+        });
+        unsaved.clear();
+    }
+
+    private void changed() {
+        listeners.forEach(Runnable::run);
     }
 }
