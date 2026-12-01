@@ -29,6 +29,12 @@
 - [ ] D8. Màn hình thống kê, chuyến đi, nhật ký, cảnh báo gian lận, quản lý tuyến giá
 - [ ] D9. Tách tab Admin khỏi Máy bán vé theo vai trò
 
+## Kiểm thử (agent test-writer, viết theo đặc tả)
+- [ ] T1. Applet + common: biên, đường từ chối, tính nguyên tử, an toàn giao thức
+- [ ] T2. Backend: ma trận phân quyền, đối soát, vòng đời thẻ, báo cáo
+- [ ] T3. Desktop: service với JCardSim, mất mạng, gián đoạn giữa chừng
+- [ ] T4. Mọi tính năng 1-10 có test; bảng truy vết ở `docs/TEST_MATRIX.md`
+
 ## Hoàn thiện
 - [ ] H1. Test E2E: Backend thật + JCardSim chạy kịch bản đầy đủ (`scripts/e2e.sh`)
 - [ ] H2. Ứng dụng desktop khởi động được, có ảnh chụp từng màn hình

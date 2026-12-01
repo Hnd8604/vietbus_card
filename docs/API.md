@@ -17,12 +17,12 @@ Tài khoản dev được tạo khi CSDL trống: `admin`, `kiosk`, `terminal`; 
 - `PUT|GET /api/passengers/{id}/photo` `{photoBase64}` (JPEG tối đa 8 KB)
 
 ## Thẻ
-`Card = {cardId, passengerId, passengerName, publicKeyX509, state, lockReason, adminStatus, status, statusReason, category, cardExpiry, balance, passType, passRoute, passExpiry, lastTxCounter, blacklisted, replacedBy, replaces, pendingTransfer, issuedAt, updatedAt}`
+`Card = {cardId, passengerId, passengerName, publicKeyX509, state, lockReason, adminStatus, status, statusReason, category, cardExpiry, balance, passType, passRoute, passExpiry, lastTxCounter, blacklisted, replacedBy, replaces, pendingTransfer, transferPass, issuedAt, updatedAt}`
 - `state`: trạng thái trên chip. `adminStatus`: `NORMAL|LOCKED|LOST|REVOKED|REPLACED`. `status` (tính ra): `NOT_ACTIVATED|ACTIVE|EXPIRED|LOCKED|LOST|REVOKED|REPLACED`.
 - `POST /api/cards` (ADMIN) `{cardId,publicKeyBase64,category,cardExpiry,passengerId}`; trùng cardId hoặc **trùng khóa công khai**: 409. Category phải khớp hành khách.
 - `GET /api/cards?q=&status=&page=&size=` (ADMIN, KIOSK); `GET /api/cards/{id}` (mọi vai trò; TERMINAL không nhận tên/hành khách)
 - `POST /api/cards/{id}/lock|unlock|report-lost|cancel-lost|revoke` (ADMIN) `{reason}` → Card. `report-lost` và `revoke` tự thêm vào danh sách đen; `cancel-lost` gỡ mục do báo mất. Thẻ REVOKED/REPLACED không đổi được nữa (409).
-- `POST /api/cards/{id}/reissue` (ADMIN) `{newCardId,publicKeyBase64,cardExpiry,reason}` → Card mới. Thẻ cũ phải có hành khách, thành `REPLACED` và vào danh sách đen; thẻ mới có `pendingTransfer` = số dư thẻ cũ đã đối soát, vé tháng còn hạn trả về trong `transferPass {passType,passRoute,passExpiry}` hoặc null. Chuyển tiền trên chip bằng lệnh TOP_UP do issuer ký với `purpose":"TRANSFER"`.
+- `POST /api/cards/{id}/reissue` (ADMIN) `{newCardId,publicKeyBase64,cardExpiry,reason}` → Card mới. Thẻ cũ phải có hành khách, thành `REPLACED` và vào danh sách đen; thẻ mới có `pendingTransfer` = số dư thẻ cũ đã đối soát, vé tháng còn hạn trả về trong `transferPass {passType,passRoute,passExpiry}` hoặc null. `transferPass` được lưu kèm thẻ mới và cũng có trong Card cho tới khi dùng: một bản ghi BUY_PASS giá 0 khớp đúng loại/tuyến/hạn sẽ được chấp nhận không gắn cờ và xóa `transferPass`; `pendingTransfer` về 0 khi nhận bản ghi TOP_UP đúng số tiền. Chuyển tiền trên chip bằng lệnh TOP_UP do issuer ký với `"purpose":"TRANSFER"`.
 - `PUT /api/cards/{id}/sync` (ADMIN, KIOSK) `{state,lockReason,category,cardExpiry}`: **không** nhận số dư, bộ đếm, vé tháng; KIOSK chỉ đổi được state/lockReason; không đổi `adminStatus`.
 
 ## Danh sách đen
