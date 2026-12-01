@@ -20,8 +20,8 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>21</maven.compiler.release>
-        <!-- jcardsim 3.0.5 is not on Maven Central: build it from source (see README.md) -->
-        <jcardsim.version>3.0.5-SNAPSHOT</jcardsim.version>
+        <!-- patched jcardsim, installed by scripts/setup-jcardsim.sh -->
+        <jcardsim.version>3.0.5-vietbus</jcardsim.version>
         <junit.version>5.11.4</junit.version>
         <spring-boot.version>3.4.3</spring-boot.version>
     </properties>
