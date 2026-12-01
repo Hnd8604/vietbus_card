@@ -18,6 +18,7 @@ public class IssuerKeyEntity {
     @Column(name = "public_key_x509", nullable = false, columnDefinition = "TEXT")
     private String publicKeyX509;
 
+    /** AES-GCM sealed PKCS#8 (see KeyVault). */
     @Column(name = "private_key_pkcs8", nullable = false, columnDefinition = "TEXT")
     private String privateKeyPkcs8;
 
@@ -44,6 +45,10 @@ public class IssuerKeyEntity {
 
     public String getPrivateKeyPkcs8() {
         return privateKeyPkcs8;
+    }
+
+    public void setPrivateKeyPkcs8(String privateKeyPkcs8) {
+        this.privateKeyPkcs8 = privateKeyPkcs8;
     }
 
     public Instant getCreatedAt() {

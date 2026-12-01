@@ -13,4 +13,6 @@ public interface BusRouteRepository extends JpaRepository<BusRouteEntity, Intege
 
     @EntityGraph(attributePaths = "stations")
     Optional<BusRouteEntity> findWithStationsByRouteId(int routeId);
+
+    boolean existsByCodeAndRouteIdNot(String code, int routeId);
 }

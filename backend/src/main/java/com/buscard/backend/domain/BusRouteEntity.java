@@ -67,6 +67,20 @@ public class BusRouteEntity {
         stations.add(new RouteStationEntity(this, stationId, sequenceOrder, stationName));
     }
 
+    /** Replaces everything but the id. */
+    public void update(String newCode, String newName, RouteMode newMode, long newBaseFare, long newFarePerStation,
+                       long newMaxFare, long newMonthlyPassPrice, List<RouteStationEntity> newStations) {
+        this.code = newCode;
+        this.name = newName;
+        this.mode = newMode;
+        this.baseFare = newBaseFare;
+        this.farePerStation = newFarePerStation;
+        this.maxFare = newMaxFare;
+        this.monthlyPassPrice = newMonthlyPassPrice;
+        this.stations.clear();
+        this.stations.addAll(newStations);
+    }
+
     public int getRouteId() {
         return routeId;
     }

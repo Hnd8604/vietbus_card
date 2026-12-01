@@ -4,15 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.buscard.backend.domain.CardEntity;
-import com.buscard.backend.domain.TransactionEntity;
-import com.buscard.backend.service.CardService;
 import com.buscard.backend.service.FareService;
 import com.buscard.backend.service.IssuerService;
-import com.buscard.backend.service.TransactionService;
-import com.buscard.common.CardCodec;
 import com.buscard.common.CardConstants;
-import com.buscard.common.CardConstants.CardState;
 import com.buscard.common.CardConstants.Category;
 import com.buscard.common.CardConstants.PassType;
 import com.buscard.common.CardConstants.RouteMode;
@@ -20,46 +14,37 @@ import com.buscard.common.CardConstants.TxType;
 import com.buscard.common.CardIds;
 import com.buscard.common.RsaKeys;
 import com.buscard.common.TxRecord;
-import java.security.KeyPair;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest
-class BusCardBackendApplicationTests {
+class BusCardBackendApplicationTests extends ApiTestSupport {
 
     @Autowired
     private IssuerService issuerService;
 
     @Autowired
-    private CardService cardService;
-
-    @Autowired
     private FareService fareService;
 
-    @Autowired
-    private TransactionService transactionService;
-
     @Test
-    void issuerKeysInitializeAndSignValidChallenge() {
+    void issuerKeysInitializeAndSignValidChallenge() throws Exception {
         assertNotNull(issuerService.getPublicKey());
         assertNotNull(issuerService.getPublicKeyBase64());
 
-        String cardId = "BC2026TEST01";
-        cardService.registerCard(cardId, issuerService.getPublicKeyBase64(), Category.NORMAL, LocalDate.of(2030, 1, 1));
-
+        Card card = activeCard();
         byte[] challenge = new byte[16];
-        byte[] payload = new byte[] {0x01, 0x02};
-        byte[] sig = issuerService.signCommand(cardId, CardConstants.INS_TOP_UP, challenge, payload);
+        byte[] payload = topUpPayload(50_000);
+        Reply reply = sign(ADMIN, card.id(), CardConstants.INS_TOP_UP, payload, null).expect(200);
+        byte[] sig = Base64.getDecoder().decode(reply.text("signatureBase64"));
         assertNotNull(sig);
         assertEquals(128, sig.length);
 
-        boolean ok = RsaKeys.verify(issuerService.getPublicKey(), sig, challenge, CardIds.toBytes(cardId),
+        boolean ok = RsaKeys.verify(issuerService.getPublicKey(), sig, challenge, CardIds.toBytes(card.id()),
                 new byte[] {(byte) CardConstants.INS_TOP_UP}, payload);
         assertTrue(ok, "Issuer signature must verify with issuer public key");
+        assertEquals(issuerService.getPublicKeyBase64(),
+                get(KIOSK, "/api/issuer/public-key").expect(200).text("publicKeyBase64"));
     }
 
     @Test
@@ -85,40 +70,24 @@ class BusCardBackendApplicationTests {
     }
 
     @Test
-    void cardRegistrationAndTransactionSignatureVerification() {
-        String cardId = "BC2026TEST02";
-        KeyPair cardKeys = RsaKeys.generate1024();
-        String pubBase64 = RsaKeys.toBase64(cardKeys.getPublic());
+    void cardRegistrationAndTransactionSignatureVerification() throws Exception {
+        Card card = newCard(Category.NORMAL);
+        Reply registered = card(card.id());
+        assertEquals("PERSONALIZED", registered.text("state"));
+        assertEquals(0, registered.num("balance"));
 
-        CardEntity card = cardService.registerCard(cardId, pubBase64, Category.NORMAL, LocalDate.of(2030, 1, 1));
-        assertEquals(CardState.PERSONALIZED, card.getState());
-        assertEquals(0, card.getBalance());
-
-        // Construct raw 40-byte tx record and sign with card's private key
-        byte[] raw = CardCodec.concat(
-                CardIds.toBytes(cardId),
-                CardCodec.amount(1), // counter
-                new byte[] {(byte) TxType.TOP_UP.code},
-                CardCodec.amount(50_000), // amount
-                CardCodec.amount(50_000), // balanceAfter
-                CardCodec.u16(0), // route
-                CardCodec.u16(0), // station
-                CardCodec.dateTime(LocalDateTime.of(2026, 11, 26, 10, 0)),
-                new byte[] {0} // flags
-        );
+        byte[] raw = raw(card, 1, TxType.TOP_UP, 50_000, 50_000, 0, 0, LocalDateTime.of(2026, 11, 26, 10, 0), 0);
         assertEquals(TxRecord.LENGTH, raw.length);
-        byte[] sig = RsaKeys.sign(cardKeys.getPrivate(), raw);
 
-        String rawB64 = Base64.getEncoder().encodeToString(raw);
-        String sigB64 = Base64.getEncoder().encodeToString(sig);
+        Reply saved = post(KIOSK, "/api/transactions", signed(card, raw)).expect(200);
+        assertTrue(saved.num("id") > 0);
+        assertTrue(saved.at("verified").asBoolean());
+        assertEquals(50_000, saved.num("balanceAfter"));
+        assertEquals("2026-11-26T10:00:00", saved.text("txTime"));
+        assertEquals(19, saved.text("recordedAt").length());
 
-        TransactionEntity saved = transactionService.recordTransaction(rawB64, sigB64, null, null, null);
-        assertNotNull(saved.getId());
-        assertTrue(saved.isVerified());
-        assertEquals(50_000, saved.getBalanceAfter());
-
-        CardEntity updatedCard = cardService.getCard(cardId);
-        assertEquals(50_000, updatedCard.getBalance());
-        assertEquals(1, updatedCard.getLastTxCounter());
+        Reply updated = card(card.id());
+        assertEquals(50_000, updated.num("balance"));
+        assertEquals(1, updated.num("lastTxCounter"));
     }
 }

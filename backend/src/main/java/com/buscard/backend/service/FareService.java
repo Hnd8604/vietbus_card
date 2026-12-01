@@ -12,7 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Computes single-ride fares, penalties, and monthly pass prices by route and passenger category. */
 @Service
-@Transactional(readOnly = true)
+// Read-only, so an unknown route must not doom the caller's transaction (see TransactionService.price).
+@Transactional(readOnly = true, noRollbackFor = ApiException.class)
 public class FareService {
 
     public static final long INTERLINE_MONTHLY_PRICE = 280_000L;
@@ -29,7 +30,7 @@ public class FareService {
 
     public FareQuote quoteTrip(int routeId, Category category, Integer fromStationId, Integer toStationId) {
         BusRouteEntity route = routeRepository.findWithStationsByRouteId(routeId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Unknown route: " + routeId));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy tuyến: " + routeId));
         int percent = singleRidePercent(category);
         long penalty = applyPercent(route.getMaxFare(), percent);
 
@@ -53,17 +54,17 @@ public class FareService {
 
     public long quoteMonthlyPass(PassType type, Integer routeId, Category category) {
         if (type == PassType.NONE) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Pass type must be SINGLE_ROUTE or INTERLINE");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Loại vé tháng phải là SINGLE_ROUTE hoặc INTERLINE");
         }
         long base;
         if (type == PassType.INTERLINE) {
             base = INTERLINE_MONTHLY_PRICE;
         } else {
             if (routeId == null) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "routeId is required for SINGLE_ROUTE pass");
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Vé một tuyến cần routeId");
             }
             BusRouteEntity route = routeRepository.findById(routeId)
-                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Unknown route: " + routeId));
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy tuyến: " + routeId));
             base = route.getMonthlyPassPrice();
         }
         int percent = category == Category.NORMAL ? 100 : 50;
@@ -89,6 +90,6 @@ public class FareService {
             }
         }
         throw new ApiException(HttpStatus.BAD_REQUEST,
-                "Station " + stationId + " does not belong to route " + route.getRouteId());
+                "Trạm " + stationId + " không thuộc tuyến " + route.getRouteId());
     }
 }

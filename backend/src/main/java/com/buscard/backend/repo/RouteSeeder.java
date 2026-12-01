@@ -3,14 +3,13 @@ package com.buscard.backend.repo;
 import com.buscard.backend.domain.BusRouteEntity;
 import com.buscard.common.CardConstants.RouteMode;
 import java.util.List;
-import org.springframework.boot.ApplicationArguments;
-import org.springframework.boot.ApplicationRunner;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Seeds default bus routes and stations when the database is empty. */
+/** Seeds default bus routes and stations when the database is empty, before the web server accepts requests. */
 @Component
-public class RouteSeeder implements ApplicationRunner {
+public class RouteSeeder implements SmartInitializingSingleton {
 
     private final BusRouteRepository routeRepository;
 
@@ -20,7 +19,7 @@ public class RouteSeeder implements ApplicationRunner {
 
     @Override
     @Transactional
-    public void run(ApplicationArguments args) {
+    public void afterSingletonsInstantiated() {
         if (routeRepository.count() > 0) {
             return;
         }

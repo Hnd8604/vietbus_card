@@ -12,6 +12,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import org.hibernate.annotations.ColumnDefault;
 
 /** Verified card-signed transaction persisted for audit and reconciliation. */
 @Entity
@@ -63,6 +64,29 @@ public class TransactionEntity {
 
     @Column(name = "recorded_at", nullable = false)
     private Instant recordedAt;
+
+    /** Null or comma-separated anomaly codes. */
+    @Column(length = 160)
+    private String anomaly;
+
+    /** TOP_UP that moved the balance of a replaced card; not new money. */
+    @ColumnDefault("false")
+    @Column(name = "is_transfer", nullable = false)
+    private boolean transfer;
+
+    /** Fare part of {@code amount}; null until trips have been built for this card. */
+    @Column(name = "fare_part")
+    private Long farePart;
+
+    @Column(name = "penalty_part")
+    private Long penaltyPart;
+
+    /** Route of the forgotten trip the penalty belongs to. */
+    @Column(name = "penalty_route_id")
+    private Integer penaltyRouteId;
+
+    @Column(name = "penalty_trip_id")
+    private Long penaltyTripId;
 
     protected TransactionEntity() {
     }
@@ -139,5 +163,53 @@ public class TransactionEntity {
 
     public Instant getRecordedAt() {
         return recordedAt;
+    }
+
+    public String getAnomaly() {
+        return anomaly;
+    }
+
+    public void setAnomaly(String anomaly) {
+        this.anomaly = anomaly;
+    }
+
+    public boolean isTransfer() {
+        return transfer;
+    }
+
+    public void setTransfer(boolean transfer) {
+        this.transfer = transfer;
+    }
+
+    public Long getFarePart() {
+        return farePart;
+    }
+
+    public void setFarePart(Long farePart) {
+        this.farePart = farePart;
+    }
+
+    public Long getPenaltyPart() {
+        return penaltyPart;
+    }
+
+    public void setPenaltyPart(Long penaltyPart) {
+        this.penaltyPart = penaltyPart;
+    }
+
+    public Integer getPenaltyRouteId() {
+        return penaltyRouteId;
+    }
+
+    public void setPenaltyRouteId(Integer penaltyRouteId) {
+        this.penaltyRouteId = penaltyRouteId;
+    }
+
+    public Long getPenaltyTripId() {
+        return penaltyTripId;
+    }
+
+    public void setPenaltyTripId(Long penaltyTripId) {
+        this.penaltyTripId = penaltyTripId;
     }
 }

@@ -7,27 +7,33 @@
 - [x] N2. CLAUDE.md, agent, vòng lặp tự chạy
 
 ## Backend
-- [ ] B1. Đăng nhập + phân quyền ADMIN/KIOSK/TERMINAL cho mọi API; khóa issuer mã hóa khi lưu (F1, F8)
-- [ ] B2. Hành khách: đăng ký, tìm, sửa, ảnh; gắn thẻ với hành khách (F1, F3)
-- [ ] B3. Vòng đời thẻ: khóa, mở, báo mất, thu hồi, cấp lại kèm chuyển số dư; trạng thái hiệu lực gồm EXPIRED (F1)
-- [ ] B4. Danh sách đen: thêm, gỡ, tải về; `/sync` không ghi đè được trạng thái quản trị hay số dư (F1, F7)
-- [ ] B5. Đối soát: nhận giao dịch lệch thứ tự, gửi lại an toàn, phát hiện trùng bộ đếm khác nội dung, nhảy số, lệch số dư; gian lận thì tự vào danh sách đen (F8)
-- [ ] B6. Chuyến đi ghép từ giao dịch lên/xuống (F9)
-- [ ] B7. Thống kê lượt khách và doanh thu theo tuyến/ngày (F9)
-- [ ] B8. Nhật ký hệ thống cho mọi thao tác quản trị và sự kiện an ninh (F9)
-- [ ] B9. Quản lý tuyến, trạm, giá
-- [ ] B10. Profile PostgreSQL
+- [x] B1. Đăng nhập + phân quyền ADMIN/KIOSK/TERMINAL cho mọi API; khóa issuer mã hóa khi lưu (F1, F8)
+- [x] B2. Hành khách: đăng ký, tìm, sửa, ảnh; gắn thẻ với hành khách (F1, F3)
+- [x] B3. Vòng đời thẻ: khóa, mở, báo mất, thu hồi, cấp lại kèm chuyển số dư; trạng thái hiệu lực gồm EXPIRED (F1)
+- [x] B4. Danh sách đen: thêm, gỡ, tải về; `/sync` không ghi đè được trạng thái quản trị hay số dư (F1, F7)
+- [x] B5. Đối soát: nhận giao dịch lệch thứ tự, gửi lại an toàn, phát hiện trùng bộ đếm khác nội dung, nhảy số, lệch số dư; gian lận thì tự vào danh sách đen (F8)
+- [x] B6. Chuyến đi ghép từ giao dịch lên/xuống (F9)
+- [x] B7. Thống kê lượt khách và doanh thu theo tuyến/ngày (F9)
+- [x] B8. Nhật ký hệ thống cho mọi thao tác quản trị và sự kiện an ninh (F9)
+- [x] B9. Quản lý tuyến, trạm, giá
+- [x] B10. Profile PostgreSQL
 
 ## Desktop
-- [ ] D1. Tách nghiệp vụ khỏi Swing (service có test với JCardSim); đăng nhập theo vai trò
-- [ ] D2. Admin: đăng ký hành khách, phát hành, khóa, báo mất không cần thẻ, cấp lại chuyển số dư, thu hồi, danh sách đen
-- [ ] D3. Hồ sơ: ghi lại từ Backend sau khi reset PIN; ảnh không ghi nhầm sang thẻ khác
-- [ ] D4. Ví: xem lịch sử tại máy bán vé, cảnh báo số dư thấp ở cả máy bán vé và máy quẹt
+- [x] D1. Tách nghiệp vụ khỏi Swing (service có test với JCardSim); đăng nhập theo vai trò
+- [x] D2. Admin: đăng ký hành khách, phát hành, khóa, báo mất không cần thẻ, cấp lại chuyển số dư, thu hồi, danh sách đen
+- [x] D3. Hồ sơ: ghi lại từ Backend sau khi reset PIN; ảnh không ghi nhầm sang thẻ khác
+- [x] D4. Ví: xem lịch sử tại máy bán vé, cảnh báo số dư thấp ở cả máy bán vé và máy quẹt
 - [ ] D5. Máy quẹt: tiền phạt theo tuyến trước có giảm giá; quẹt xuống cũng xác thực RSA + danh sách đen; offline từ chối thẻ chưa biết; luôn hiện số dư
-- [ ] D6. Vé tháng: chỉ cộng dồn khi cùng loại và cùng tuyến; đổi loại thì tính từ hôm nay và có xác nhận
-- [ ] D7. Hàng đợi offline tự đồng bộ định kỳ, đúng thứ tự, không làm mất giao dịch
-- [ ] D8. Màn hình thống kê, chuyến đi, nhật ký, cảnh báo gian lận, quản lý tuyến giá
-- [ ] D9. Tách tab Admin khỏi Máy bán vé theo vai trò
+- [x] D6. Vé tháng: chỉ cộng dồn khi cùng loại và cùng tuyến; đổi loại thì tính từ hôm nay và có xác nhận
+- [x] D7. Hàng đợi offline tự đồng bộ định kỳ, đúng thứ tự, không làm mất giao dịch
+- [x] D8. Màn hình thống kê, chuyến đi, nhật ký, cảnh báo gian lận, quản lý tuyến giá
+- [x] D9. Tách tab Admin khỏi Máy bán vé theo vai trò
+
+## Sửa sau rà soát
+- [ ] S1. Backend: không ký TRANSFER lần hai khi lần trước chưa có kết quả; phát hiện nạp tiền trên chip không khớp lệnh đã ký
+- [ ] S2. Backend + Desktop: gắn hành khách cho thẻ chưa có hành khách (`PUT /api/cards/{id}/passenger`)
+- [ ] S3. Máy quẹt: vé tháng còn hạn nhưng sai tuyến thì từ chối kèm thông báo; chỉ trừ ví khi hành khách chọn trả bằng số dư
+- [ ] S4. Desktop: 429 báo đúng là tài khoản tạm khóa
 
 ## Kiểm thử (agent test-writer, viết theo đặc tả)
 - [ ] T1. Applet + common: biên, đường từ chối, tính nguyên tử, an toàn giao thức

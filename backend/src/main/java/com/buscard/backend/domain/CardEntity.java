@@ -12,6 +12,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
+import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /** Server-side registry record for an issued VietBus smart card. */
 @Entity
@@ -55,6 +58,49 @@ public class CardEntity {
 
     @Column(name = "last_tx_counter", nullable = false)
     private long lastTxCounter;
+
+    /** SHA-256 of the DER public key; unique so two cards can never share a key. Null only for legacy duplicates. */
+    @Column(name = "public_key_hash", length = 64, unique = true)
+    private String publicKeyHash;
+
+    @Column(name = "passenger_id")
+    private Long passengerId;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @ColumnDefault("'NORMAL'")
+    @Column(name = "admin_status", nullable = false, length = 20)
+    private AdminStatus adminStatus = AdminStatus.NORMAL;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "status_before_lost", length = 20)
+    private AdminStatus statusBeforeLost;
+
+    @Column(name = "admin_reason", length = 255)
+    private String adminReason;
+
+    @Column(name = "replaced_by", length = 16)
+    private String replacedBy;
+
+    @Column(name = "replaces", length = 16)
+    private String replaces;
+
+    /** Reconciled balance of the replaced card still to be loaded onto this one. */
+    @ColumnDefault("0")
+    @Column(name = "pending_transfer", nullable = false)
+    private long pendingTransfer;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "transfer_pass_type", length = 20)
+    private PassType transferPassType;
+
+    @Column(name = "transfer_pass_route")
+    private Integer transferPassRoute;
+
+    @Column(name = "transfer_pass_expiry")
+    private LocalDate transferPassExpiry;
 
     @Column(name = "issued_at", nullable = false)
     private Instant issuedAt;
@@ -171,5 +217,93 @@ public class CardEntity {
 
     public void setUpdatedAt(Instant updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public String getPublicKeyHash() {
+        return publicKeyHash;
+    }
+
+    public void setPublicKeyHash(String publicKeyHash) {
+        this.publicKeyHash = publicKeyHash;
+    }
+
+    public Long getPassengerId() {
+        return passengerId;
+    }
+
+    public void setPassengerId(Long passengerId) {
+        this.passengerId = passengerId;
+    }
+
+    public AdminStatus getAdminStatus() {
+        return adminStatus;
+    }
+
+    public void setAdminStatus(AdminStatus adminStatus) {
+        this.adminStatus = adminStatus;
+    }
+
+    public AdminStatus getStatusBeforeLost() {
+        return statusBeforeLost;
+    }
+
+    public void setStatusBeforeLost(AdminStatus statusBeforeLost) {
+        this.statusBeforeLost = statusBeforeLost;
+    }
+
+    public String getAdminReason() {
+        return adminReason;
+    }
+
+    public void setAdminReason(String adminReason) {
+        this.adminReason = adminReason;
+    }
+
+    public String getReplacedBy() {
+        return replacedBy;
+    }
+
+    public void setReplacedBy(String replacedBy) {
+        this.replacedBy = replacedBy;
+    }
+
+    public String getReplaces() {
+        return replaces;
+    }
+
+    public void setReplaces(String replaces) {
+        this.replaces = replaces;
+    }
+
+    public long getPendingTransfer() {
+        return pendingTransfer;
+    }
+
+    public void setPendingTransfer(long pendingTransfer) {
+        this.pendingTransfer = pendingTransfer;
+    }
+
+    public PassType getTransferPassType() {
+        return transferPassType;
+    }
+
+    public void setTransferPassType(PassType transferPassType) {
+        this.transferPassType = transferPassType;
+    }
+
+    public Integer getTransferPassRoute() {
+        return transferPassRoute;
+    }
+
+    public void setTransferPassRoute(Integer transferPassRoute) {
+        this.transferPassRoute = transferPassRoute;
+    }
+
+    public LocalDate getTransferPassExpiry() {
+        return transferPassExpiry;
+    }
+
+    public void setTransferPassExpiry(LocalDate transferPassExpiry) {
+        this.transferPassExpiry = transferPassExpiry;
     }
 }

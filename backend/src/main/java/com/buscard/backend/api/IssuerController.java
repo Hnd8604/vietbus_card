@@ -3,6 +3,7 @@ package com.buscard.backend.api;
 import com.buscard.backend.service.ApiException;
 import com.buscard.backend.service.IssuerService;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import java.util.Base64;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
@@ -29,7 +30,13 @@ public class IssuerController {
             @NotBlank String cardId,
             int ins,
             @NotBlank String challengeBase64,
-            String payloadBase64) {
+            String payloadBase64,
+            @Size(max = 20) String purpose) {
+
+        @Override
+        public String toString() {
+            return "SignCommandRequest[" + cardId + "]"; // the payload may carry a PIN
+        }
     }
 
     public record SignCommandResponse(String signatureBase64) {
@@ -46,13 +53,11 @@ public class IssuerController {
         byte[] payload;
         try {
             challenge = Base64.getDecoder().decode(req.challengeBase64());
-            payload = (req.payloadBase64() == null || req.payloadBase64().isEmpty())
-                    ? new byte[0]
-                    : Base64.getDecoder().decode(req.payloadBase64());
+            payload = req.payloadBase64() == null ? new byte[0] : Base64.getDecoder().decode(req.payloadBase64());
         } catch (IllegalArgumentException e) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Malformed Base64 input");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Base64 không hợp lệ");
         }
-        byte[] signature = issuerService.signCommand(req.cardId(), req.ins(), challenge, payload);
+        byte[] signature = issuerService.signCommand(req.cardId(), req.ins(), challenge, payload, req.purpose());
         return new SignCommandResponse(Base64.getEncoder().encodeToString(signature));
     }
 }

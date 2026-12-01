@@ -5,8 +5,8 @@ Vai trò: `ADMIN` (toàn quyền), `KIOSK` (máy bán vé), `TERMINAL` (máy qu�
 
 ## Công khai
 - `GET /api/health` → `{"status":"UP"}`
-- `POST /api/auth/login` `{username,password}` → `{token,username,role,expiresAt}`; sai: 401 (ghi nhật ký)
-- `POST /api/auth/logout` (có token)
+- `POST /api/auth/login` `{username,password}` → `{token,username,role,expiresAt}`; sai: 401 (ghi nhật ký); sai 5 lần liên tiếp: khóa tên đó 5 phút, trả 429
+- `POST /api/auth/logout` (có token) → 204. Các lệnh không có dữ liệu trả về khác (`DELETE`, `PUT .../photo`) cũng trả 204
 
 Tài khoản dev được tạo khi CSDL trống: `admin`, `kiosk`, `terminal`; mật khẩu từ `BUSCARD_ADMIN_PASSWORD`, `BUSCARD_KIOSK_PASSWORD`, `BUSCARD_TERMINAL_PASSWORD`, mặc định `admin123`, `kiosk123`, `terminal123` (chỉ cho demo, log cảnh báo).
 
@@ -19,26 +19,28 @@ Tài khoản dev được tạo khi CSDL trống: `admin`, `kiosk`, `terminal`; 
 ## Thẻ
 `Card = {cardId, passengerId, passengerName, publicKeyX509, state, lockReason, adminStatus, status, statusReason, category, cardExpiry, balance, passType, passRoute, passExpiry, lastTxCounter, blacklisted, replacedBy, replaces, pendingTransfer, transferPass, issuedAt, updatedAt}`
 - `state`: trạng thái trên chip. `adminStatus`: `NORMAL|LOCKED|LOST|REVOKED|REPLACED`. `status` (tính ra): `NOT_ACTIVATED|ACTIVE|EXPIRED|LOCKED|LOST|REVOKED|REPLACED`.
-- `POST /api/cards` (ADMIN) `{cardId,publicKeyBase64,category,cardExpiry,passengerId}`; trùng cardId hoặc **trùng khóa công khai**: 409. Category phải khớp hành khách.
+- `POST /api/cards` (ADMIN) `{cardId,publicKeyBase64,category,cardExpiry,passengerId}`; trùng cardId hoặc **trùng khóa công khai**: 409. Category phải khớp hành khách, thẻ ưu tiên bắt buộc có hành khách (409).
 - `GET /api/cards?q=&status=&page=&size=` (ADMIN, KIOSK); `GET /api/cards/{id}` (mọi vai trò; TERMINAL không nhận tên/hành khách)
 - `POST /api/cards/{id}/lock|unlock|report-lost|cancel-lost|revoke` (ADMIN) `{reason}` → Card. `report-lost` và `revoke` tự thêm vào danh sách đen; `cancel-lost` gỡ mục do báo mất. Thẻ REVOKED/REPLACED không đổi được nữa (409).
 - `POST /api/cards/{id}/reissue` (ADMIN) `{newCardId,publicKeyBase64,cardExpiry,reason}` → Card mới. Thẻ cũ phải có hành khách, thành `REPLACED` và vào danh sách đen; thẻ mới có `pendingTransfer` = số dư thẻ cũ đã đối soát, vé tháng còn hạn trả về trong `transferPass {passType,passRoute,passExpiry}` hoặc null. `transferPass` được lưu kèm thẻ mới và cũng có trong Card cho tới khi dùng: một bản ghi BUY_PASS giá 0 khớp đúng loại/tuyến/hạn sẽ được chấp nhận không gắn cờ và xóa `transferPass`; `pendingTransfer` về 0 khi nhận bản ghi TOP_UP đúng số tiền. Chuyển tiền trên chip bằng lệnh TOP_UP do issuer ký với `"purpose":"TRANSFER"`.
-- `PUT /api/cards/{id}/sync` (ADMIN, KIOSK) `{state,lockReason,category,cardExpiry}`: **không** nhận số dư, bộ đếm, vé tháng; KIOSK chỉ đổi được state/lockReason; không đổi `adminStatus`.
+  Thẻ đang có mục `FRAUD`: 409, phải gỡ khỏi danh sách đen trước khi cấp lại.
+- `PUT /api/cards/{id}/passenger` (ADMIN) `{passengerId}` → Card. Chỉ khi thẻ chưa có hành khách (409 nếu đã có); category thẻ phải khớp hành khách (409). Thẻ REVOKED/REPLACED: 409.
+- `PUT /api/cards/{id}/sync` (ADMIN, KIOSK) `{state,lockReason,category,cardExpiry}`: **không** nhận số dư, bộ đếm, vé tháng; KIOSK chỉ đổi được state/lockReason; không đổi `adminStatus`. Chip đã REVOKED, hoặc đã kích hoạt mà báo PERSONALIZED: 409.
 
 ## Danh sách đen
 `Entry = {cardId, reason, source, createdBy, createdAt}`, `source`: `MANUAL|LOST|REVOKED|REPLACED|FRAUD`
-- `GET /api/blacklist` (mọi vai trò) → mảng; `POST /api/blacklist` (ADMIN) `{cardId,reason}`; `DELETE /api/blacklist/{cardId}` (ADMIN)
+- `GET /api/blacklist` (mọi vai trò) → mảng; `POST /api/blacklist` (ADMIN) `{cardId,reason}`; `DELETE /api/blacklist/{cardId}` (ADMIN). Mỗi thẻ một mục, lý do nặng hơn thay lý do nhẹ (LOST < MANUAL < FRAUD < REPLACED < REVOKED). Đã có mục nặng bằng hoặc hơn: POST trả 409; thẻ LOST/REVOKED/REPLACED: DELETE trả 409
 
 ## Issuer
 - `GET /api/issuer/public-key` (ADMIN, KIOSK)
-- `POST /api/issuer/sign` `{cardId,ins,challengeBase64,payloadBase64,purpose?}` → `{signatureBase64}`. ADMIN: mọi lệnh cho phép. KIOSK: chỉ `TOP_UP` và `purpose` khác TRANSFER. TERMINAL: chỉ `SET_STATUS` sang LOCKED với thẻ đang trong danh sách đen. `TOP_UP` bị từ chối (409) khi thẻ không `ACTIVE` hoặc trong danh sách đen; số tiền 1.000–5.000.000 (trừ TRANSFER, phải đúng bằng `pendingTransfer`). Mọi lần ký đều ghi nhật ký.
+- `POST /api/issuer/sign` `{cardId,ins,challengeBase64,payloadBase64,purpose?}` → `{signatureBase64}`. ADMIN: mọi lệnh cho phép. KIOSK: chỉ `TOP_UP` và `purpose` khác TRANSFER. TERMINAL: chỉ `SET_STATUS` sang LOCKED với thẻ đang trong danh sách đen. `TOP_UP` bị từ chối (409) khi thẻ không `ACTIVE` hoặc trong danh sách đen; số tiền 1.000–5.000.000 (trừ TRANSFER, phải đúng bằng `pendingTransfer`). Số tiền ngoài khoảng: 400; TRANSFER sai số tiền: 409. Thẻ REVOKED/REPLACED chỉ ký được SET_STATUS sang LOCKED/REVOKED (409). Mọi lần ký đều ghi nhật ký. TRANSFER chỉ ký một lần: ký lại bị 409 cho tới khi bản ghi TOP_UP được nhận, hoặc ADMIN gửi kèm `lastTxBase64` + `lastTxSignatureBase64` (kết quả GET_LAST_TX có chữ ký thẻ; thẻ chưa có giao dịch nào thì bỏ trống được nếu `lastTxCounter` là 0 và chip báo txCounter 0) chứng minh chip chưa thực hiện.
 
 ## Giao dịch & đối soát
 `Tx = {id, cardId, txCounter, txType, amount, balanceAfter, routeId, stationId, txTime, flags, verified, anomaly, recordedAt}`; `anomaly`: null hoặc mã, nhiều mã nối bằng dấu phẩy.
 - `POST /api/transactions` (mọi vai trò) `{rawBase64,signatureBase64,passType?,passRoute?,passExpiry?}`
   - gửi lại y hệt: 200, trả bản ghi cũ. Cùng bộ đếm nhưng nội dung khác và chữ ký hợp lệ: 409, tự đưa thẻ vào danh sách đen (`FRAUD`). Chữ ký sai: 403. Thẻ không tồn tại: 404.
   - bộ đếm nhỏ hơn bộ đếm cuối nhưng chưa có: **chấp nhận** (đồng bộ offline muộn), không hạ số dư/bộ đếm của thẻ.
-  - `BALANCE_MISMATCH` (không khớp bản ghi liền kề), `COUNTER_GAP` (còn thiếu bộ đếm trước; tự xóa khi bù đủ), `BLACKLISTED_CARD`, `FUTURE_TIME`, `PASS_PRICE_MISMATCH` (giá vé tháng thấp hơn giá tính ở Backend). `BALANCE_MISMATCH` tự đưa vào danh sách đen (`FRAUD`).
+  - `BALANCE_MISMATCH` (không khớp bản ghi liền kề), `COUNTER_GAP` (còn thiếu bộ đếm trước; tự xóa khi bù đủ), `BLACKLISTED_CARD`, `FUTURE_TIME`, `UNAUTHORIZED_TOP_UP` (không khớp lệnh TOP_UP nào đã ký còn chưa dùng cho thẻ; thẻ vào danh sách đen `FRAUD`), `PASS_PRICE_MISMATCH` (giá vé tháng thấp hơn giá tính ở Backend, hoặc hạn khai vượt quá một tháng; vé trả thiếu tiền không được ghi nhận). Loại vé và tuyến lấy từ bản ghi đã ký. `BALANCE_MISMATCH` tự đưa vào danh sách đen (`FRAUD`).
 - `GET /api/transactions?cardId=&type=&from=&to=&anomaly=true&page=&size=` (ADMIN), `GET /api/transactions/card/{cardId}` (ADMIN, KIOSK) → mảng
 
 ## Chuyến đi, báo cáo, nhật ký (ADMIN; chuyến của một thẻ: KIOSK đọc được)
@@ -52,4 +54,4 @@ Tài khoản dev được tạo khi CSDL trống: `admin`, `kiosk`, `terminal`; 
 ## Tuyến & giá
 `Route = {routeId, code, name, mode, baseFare, farePerStation, maxFare, monthlyPassPrice, stations:[{stationId,sequenceOrder,name}]}`
 - `GET /api/routes`, `GET /api/fares/quote`, `GET /api/passes/pricing` (mọi vai trò, giữ như hiện có)
-- `POST /api/routes`, `PUT /api/routes/{id}`, `DELETE /api/routes/{id}` (ADMIN; xóa tuyến đã có giao dịch: 409)
+- `POST /api/routes`, `PUT /api/routes/{id}`, `DELETE /api/routes/{id}` (ADMIN; xóa tuyến đã có giao dịch hoặc vé tháng: 409; tuyến đã có giao dịch không đổi được `mode`, không bỏ được trạm đã dùng: 409)

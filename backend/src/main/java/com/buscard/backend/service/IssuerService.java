@@ -1,9 +1,16 @@
 package com.buscard.backend.service;
 
+import com.buscard.backend.domain.CardEntity;
+import com.buscard.backend.domain.CardStatus;
 import com.buscard.backend.domain.IssuerKeyEntity;
+import com.buscard.backend.domain.Role;
 import com.buscard.backend.repo.CardRepository;
 import com.buscard.backend.repo.IssuerKeyRepository;
+import com.buscard.backend.security.CurrentUser;
+import com.buscard.backend.security.KeyVault;
+import com.buscard.common.CardCodec;
 import com.buscard.common.CardConstants;
+import com.buscard.common.CardConstants.CardState;
 import com.buscard.common.CardIds;
 import com.buscard.common.IssuerAuthority;
 import com.buscard.common.RsaKeys;
@@ -16,46 +23,68 @@ import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.Set;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /** Manages the issuer RSA-1024 key pair and signs issuer-authorized APDU challenges. */
 @Service
 public class IssuerService {
 
+    public static final long TOP_UP_MIN = 1_000;
+    public static final long TOP_UP_MAX = 5_000_000;
+    public static final String PURPOSE_TRANSFER = "TRANSFER";
+
+    private static final Logger log = LoggerFactory.getLogger(IssuerService.class);
     private static final String DEFAULT_KEY_ID = "DEFAULT";
-    private static final Set<Integer> ALLOWED_ISSUER_INS = Set.of(
-            CardConstants.INS_UNBLOCK_PIN,
-            CardConstants.INS_TOP_UP,
-            CardConstants.INS_SET_STATUS,
-            CardConstants.INS_UPDATE_PARAMS,
-            CardConstants.INS_ACTIVATE
+    private static final Map<Integer, String> ISSUER_COMMANDS = Map.of(
+            CardConstants.INS_UNBLOCK_PIN, "UNBLOCK_PIN",
+            CardConstants.INS_TOP_UP, "TOP_UP",
+            CardConstants.INS_SET_STATUS, "SET_STATUS",
+            CardConstants.INS_UPDATE_PARAMS, "UPDATE_PARAMS",
+            CardConstants.INS_ACTIVATE, "ACTIVATE"
     );
 
     private final IssuerKeyRepository keyRepository;
     private final CardRepository cardRepository;
+    private final CardService cardService;
+    private final BlacklistService blacklist;
+    private final AuditService audit;
+    private final KeyVault vault;
 
     private RSAPublicKey publicKey;
     private PrivateKey privateKey;
 
-    public IssuerService(IssuerKeyRepository keyRepository, CardRepository cardRepository) {
+    public IssuerService(IssuerKeyRepository keyRepository, CardRepository cardRepository, CardService cardService,
+                         BlacklistService blacklist, AuditService audit, KeyVault vault) {
         this.keyRepository = keyRepository;
         this.cardRepository = cardRepository;
+        this.cardService = cardService;
+        this.blacklist = blacklist;
+        this.audit = audit;
+        this.vault = vault;
     }
 
     @PostConstruct
-    @Transactional
     public void initKeys() {
         IssuerKeyEntity entity = keyRepository.findById(DEFAULT_KEY_ID).orElseGet(() -> {
             KeyPair kp = RsaKeys.generate1024();
-            String pub = RsaKeys.toBase64(kp.getPublic());
-            String priv = Base64.getEncoder().encodeToString(kp.getPrivate().getEncoded());
-            return keyRepository.save(new IssuerKeyEntity(DEFAULT_KEY_ID, pub, priv, Instant.now()));
+            return keyRepository.save(new IssuerKeyEntity(DEFAULT_KEY_ID, RsaKeys.toBase64(kp.getPublic()),
+                    vault.seal(DEFAULT_KEY_ID, kp.getPrivate().getEncoded()), Instant.now()));
         });
+        byte[] pkcs8;
+        if (KeyVault.isSealed(entity.getPrivateKeyPkcs8())) {
+            pkcs8 = vault.open(DEFAULT_KEY_ID, entity.getPrivateKeyPkcs8());
+        } else {
+            pkcs8 = Base64.getDecoder().decode(entity.getPrivateKeyPkcs8());
+            entity.setPrivateKeyPkcs8(vault.seal(DEFAULT_KEY_ID, pkcs8));
+            keyRepository.save(entity);
+            log.info("Da ma hoa khoa rieng issuer dang luu o dang ro");
+        }
         this.publicKey = (RSAPublicKey) RsaKeys.fromBase64(entity.getPublicKeyX509());
-        this.privateKey = decodePrivateKey(entity.getPrivateKeyPkcs8());
+        this.privateKey = decodePrivateKey(pkcs8);
     }
 
     public RSAPublicKey getPublicKey() {
@@ -67,27 +96,106 @@ public class IssuerService {
     }
 
     /**
-     * Signs {@code challenge(16) || cardId(16) || INS(1) || payload} for a registered card.
+     * Signs {@code challenge(16) || cardId(16) || INS(1) || payload} for a registered card, if the caller's role and
+     * the card's status allow it. Both signatures and refusals are journaled.
      */
-    public byte[] signCommand(String cardId, int ins, byte[] challenge, byte[] payload) {
-        if (!ALLOWED_ISSUER_INS.contains(ins)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Unsupported issuer INS: 0x" + Integer.toHexString(ins));
-        }
-        if (challenge == null || challenge.length != CardConstants.CHALLENGE_LEN) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Challenge must be 16 bytes");
-        }
-        if (!cardRepository.existsById(cardId)) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "Card is not registered: " + cardId);
-        }
-        byte[] cardIdBytes = CardIds.toBytes(cardId);
-        byte[] safePayload = payload == null ? new byte[0] : payload;
-        return IssuerAuthority.withKey(privateKey).sign(challenge, cardIdBytes, ins, safePayload);
+    public byte[] signCommand(String cardId, int ins, byte[] challenge, byte[] payload, String purpose) {
+        return audit.audited("ISSUER_SIGN", cardId, describe(ins, payload, purpose), () -> {
+            authorize(cardId, ins, challenge, payload, purpose);
+            return IssuerAuthority.withKey(privateKey).sign(challenge, CardIds.toBytes(cardId), ins, payload);
+        });
     }
 
-    private static PrivateKey decodePrivateKey(String pkcs8Base64) {
+    private void authorize(String cardId, int ins, byte[] challenge, byte[] payload, String purpose) {
+        boolean transfer = PURPOSE_TRANSFER.equals(purpose);
+        authorizeRole(ins, transfer);
+        if (challenge.length != CardConstants.CHALLENGE_LEN) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "challengeBase64 phải đủ 16 byte");
+        }
+        if (!ISSUER_COMMANDS.containsKey(ins)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Lệnh issuer không hỗ trợ: 0x" + Integer.toHexString(ins));
+        }
+        if (!validPayload(ins, payload)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "payloadBase64 không đúng định dạng của lệnh");
+        }
+        if (transfer && ins != CardConstants.INS_TOP_UP) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "purpose TRANSFER chỉ dùng với TOP_UP");
+        }
+        CardEntity card = cardRepository.findForUpdate(cardId).orElseThrow(
+                () -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy thẻ: " + cardId));
+        if (CurrentUser.get().is(Role.TERMINAL)
+                && (payload[0] != CardState.LOCKED.code || !blacklist.contains(cardId))) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Máy quẹt chỉ được khóa thẻ trong danh sách đen");
+        }
+        if (ins == CardConstants.INS_TOP_UP) {
+            authorizeTopUp(card, CardCodec.readAmount(payload, 0), transfer);
+        } else if (card.getAdminStatus().isTerminal() && !disablesCard(ins, payload)) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "Thẻ đã " + card.getAdminStatus() + ", chỉ được khóa hoặc thu hồi trên chip");
+        }
+    }
+
+    private static void authorizeRole(int ins, boolean transfer) {
+        CurrentUser user = CurrentUser.get();
+        boolean allowed = switch (user.role()) {
+            case ADMIN -> true;
+            case KIOSK -> ins == CardConstants.INS_TOP_UP && !transfer;
+            case TERMINAL -> ins == CardConstants.INS_SET_STATUS;
+            case null -> false;
+        };
+        if (!allowed) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Vai trò " + user.roleName() + " không được ký lệnh này");
+        }
+    }
+
+    private void authorizeTopUp(CardEntity card, long amount, boolean transfer) {
+        CardStatus status = cardService.statusOf(card);
+        if (status != CardStatus.ACTIVE) {
+            throw new ApiException(HttpStatus.CONFLICT, "Thẻ không hoạt động (" + status + "), không thể nạp tiền");
+        }
+        if (blacklist.contains(card.getCardId())) {
+            throw new ApiException(HttpStatus.CONFLICT, "Thẻ trong danh sách đen, không thể nạp tiền");
+        }
+        if (transfer) {
+            if (card.getPendingTransfer() <= 0 || amount != card.getPendingTransfer()) {
+                throw new ApiException(HttpStatus.CONFLICT,
+                        "Số tiền chuyển phải đúng bằng " + card.getPendingTransfer() + " đ");
+            }
+        } else if (amount < TOP_UP_MIN || amount > TOP_UP_MAX) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Số tiền nạp phải từ 1.000 đến 5.000.000 đ");
+        }
+    }
+
+    private static boolean validPayload(int ins, byte[] p) {
+        return switch (ins) {
+            case CardConstants.INS_TOP_UP -> p.length == 10;
+            case CardConstants.INS_SET_STATUS -> p.length == 1 && (p[0] == CardState.ACTIVE.code
+                    || p[0] == CardState.LOCKED.code || p[0] == CardState.REVOKED.code);
+            case CardConstants.INS_UPDATE_PARAMS -> p.length == 5;
+            case CardConstants.INS_UNBLOCK_PIN -> p.length > 1 && p.length == (p[0] & 0xFF) + 1;
+            case CardConstants.INS_ACTIVATE -> p.length == 0;
+            default -> false;
+        };
+    }
+
+    private static boolean disablesCard(int ins, byte[] payload) {
+        return ins == CardConstants.INS_SET_STATUS && payload[0] != CardState.ACTIVE.code;
+    }
+
+    /** Journal text. Never includes the payload itself: UNBLOCK_PIN carries a PIN. */
+    private static String describe(int ins, byte[] payload, String purpose) {
+        String text = ISSUER_COMMANDS.getOrDefault(ins, "INS 0x" + Integer.toHexString(ins));
+        if (ins == CardConstants.INS_TOP_UP && payload.length >= 4) {
+            text += " " + CardCodec.readAmount(payload, 0) + " đ";
+        } else if (ins == CardConstants.INS_SET_STATUS && payload.length == 1) {
+            text += " " + payload[0];
+        }
+        return purpose == null || purpose.isBlank() ? text : text + " (" + purpose + ")";
+    }
+
+    private static PrivateKey decodePrivateKey(byte[] pkcs8) {
         try {
-            byte[] der = Base64.getDecoder().decode(pkcs8Base64);
-            return KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(der));
+            return KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(pkcs8));
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("Corrupt issuer private key", e);
         }
