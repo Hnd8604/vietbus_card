@@ -3,6 +3,8 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 fail=0
+# Lớp do IDE biên dịch có thể mới hơn mã nguồn và làm Maven bỏ qua biên dịch lại: luôn build sạch.
+rm -rf */target/classes */target/test-classes
 echo "== build + test =="
 log="$(mktemp)"
 if ! mvn -B install > "$log" 2>&1; then

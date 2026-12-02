@@ -821,7 +821,9 @@ public class BusCardApplet extends Applet {
             ISOException.throwIt(SW_NOT_ON_BOARD);
         }
         byte txFlags = 0;
-        if (passCovers(tripRoute, (short) 0, buf, dtOff)) {
+        // Coverage is decided by the boarding date, as for a forgotten tap-out: a trip boarded on the pass's
+        // last day stays free when it is closed after midnight.
+        if (passCovers(tripRoute, (short) 0, tripTime, (short) 0)) {
             txFlags = FLAG_PASS_USED;
             Util.arrayFillNonAtomic(scratch, S_AMOUNT, AMOUNT_LEN, (byte) 0);
         } else {

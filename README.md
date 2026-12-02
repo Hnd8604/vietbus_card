@@ -66,6 +66,7 @@ Status word riêng: `6A90` không đủ số dư · `6A91` thẻ hết hạn · 
 Quy tắc thẻ:
 - GET_LAST_TX trên thẻ chưa có giao dịch trả `6A88`; `BusCardClient.getLastTx()` trả `null`.
 - PERSONALIZE / UPDATE_PARAMS từ chối đối tượng ngoài `0..3` bằng `6A80`, không ghi gì lên thẻ.
+- Vé tháng cho chuyến theo chặng được xét theo **ngày lên xe**: chuyến lên xe trong ngày cuối của vé và quẹt xuống sau nửa đêm vẫn miễn phí (TAP_OUT), giống như khi quên quẹt xuống.
 - Phí phạt: chuyến theo chặng chưa quẹt xuống được xét theo **ngày lên xe của chính chuyến đó**; vé tháng khi ấy phủ tuyến thì không phạt. Tổng phạt + giá vé tràn 32 bit hoặc vượt số dư ⇒ `6A90`. `6A94` chỉ khi vé tháng còn hạn nhưng không phủ tuyến này và số dư đủ trả phần phạt; thiếu tiền phạt ⇒ `6A90`.
 - Khóa PIN (sai 5 lần) chỉ gỡ bằng UNBLOCK_PIN; thẻ trở về trạng thái trước khi khóa (PERSONALIZED hoặc ACTIVE, không bao giờ ACTIVE nếu chưa ACTIVATE). SET_STATUS ACTIVE bị từ chối `6985` khi PIN đang bị khóa, kể cả khi Admin đã khóa đè lên; UNBLOCK_PIN giữ nguyên khóa Admin. VERIFY_PIN trên thẻ thu hồi trả `6A92`.
 - Ảnh ghi dở (rút thẻ giữa chừng): `BusCardClient.readPhoto()` trả `null`, không bao giờ đệm số 0.
