@@ -21,7 +21,9 @@ import java.security.KeyPair;
 import java.security.PrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
+import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -51,6 +53,7 @@ public class IssuerService {
     private final CardRepository cardRepository;
     private final CardService cardService;
     private final BlacklistService blacklist;
+    private final TopUpVoucherService vouchers;
     private final AuditService audit;
     private final KeyVault vault;
 
@@ -58,11 +61,12 @@ public class IssuerService {
     private PrivateKey privateKey;
 
     public IssuerService(IssuerKeyRepository keyRepository, CardRepository cardRepository, CardService cardService,
-                         BlacklistService blacklist, AuditService audit, KeyVault vault) {
+                         BlacklistService blacklist, TopUpVoucherService vouchers, AuditService audit, KeyVault vault) {
         this.keyRepository = keyRepository;
         this.cardRepository = cardRepository;
         this.cardService = cardService;
         this.blacklist = blacklist;
+        this.vouchers = vouchers;
         this.audit = audit;
         this.vault = vault;
     }
@@ -97,7 +101,8 @@ public class IssuerService {
 
     /**
      * Signs {@code challenge(16) || cardId(16) || INS(1) || payload} for a registered card, if the caller's role and
-     * the card's status allow it. Both signatures and refusals are journaled.
+     * the card's status allow it. A signed TOP_UP leaves a voucher
+     * that its record must later match. Both signatures and refusals are journaled.
      */
     public byte[] signCommand(String cardId, int ins, byte[] challenge, byte[] payload, String purpose) {
         return audit.audited("ISSUER_SIGN", cardId, describe(ins, payload, purpose), () -> {
@@ -128,7 +133,9 @@ public class IssuerService {
             throw new ApiException(HttpStatus.FORBIDDEN, "Máy quẹt chỉ được khóa thẻ trong danh sách đen");
         }
         if (ins == CardConstants.INS_TOP_UP) {
-            authorizeTopUp(card, CardCodec.readAmount(payload, 0), transfer);
+            long amount = CardCodec.readAmount(payload, 0);
+            authorizeTopUp(card, amount, transfer);
+            vouchers.issue(cardId, amount, topUpTime(payload), transfer);
         } else if (card.getAdminStatus().isTerminal() && !disablesCard(ins, payload)) {
             throw new ApiException(HttpStatus.CONFLICT,
                     "Thẻ đã " + card.getAdminStatus() + ", chỉ được khóa hoặc thu hồi trên chip");
@@ -168,7 +175,7 @@ public class IssuerService {
 
     private static boolean validPayload(int ins, byte[] p) {
         return switch (ins) {
-            case CardConstants.INS_TOP_UP -> p.length == 10;
+            case CardConstants.INS_TOP_UP -> p.length == 10 && topUpTime(p) != null;
             case CardConstants.INS_SET_STATUS -> p.length == 1 && (p[0] == CardState.ACTIVE.code
                     || p[0] == CardState.LOCKED.code || p[0] == CardState.REVOKED.code);
             case CardConstants.INS_UPDATE_PARAMS -> p.length == 5;
@@ -176,6 +183,15 @@ public class IssuerService {
             case CardConstants.INS_ACTIVATE -> p.length == 0;
             default -> false;
         };
+    }
+
+    /** The payload date-time, or null if it is not a real date. */
+    private static LocalDateTime topUpTime(byte[] payload) {
+        try {
+            return CardCodec.readDateTime(payload, 4);
+        } catch (DateTimeException e) {
+            return null;
+        }
     }
 
     private static boolean disablesCard(int ins, byte[] payload) {

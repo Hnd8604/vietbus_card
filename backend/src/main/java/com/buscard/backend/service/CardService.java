@@ -45,14 +45,16 @@ public class CardService {
     private final CardRepository cards;
     private final PassengerRepository passengers;
     private final BlacklistService blacklist;
+    private final TopUpVoucherService vouchers;
     private final AuditService audit;
     private final Clock clock;
 
     public CardService(CardRepository cards, PassengerRepository passengers, BlacklistService blacklist,
-                       AuditService audit, Clock clock) {
+                       TopUpVoucherService vouchers, AuditService audit, Clock clock) {
         this.cards = cards;
         this.passengers = passengers;
         this.blacklist = blacklist;
+        this.vouchers = vouchers;
         this.audit = audit;
         this.clock = clock;
     }
@@ -69,12 +71,7 @@ public class CardService {
                                     "Thẻ ưu tiên phải gắn với hành khách thuộc đối tượng đó");
                         }
                     } else {
-                        PassengerEntity p = passengers.findById(passengerId).orElseThrow(() -> new ApiException(
-                                HttpStatus.NOT_FOUND, "Không tìm thấy hành khách: " + passengerId));
-                        if (p.getCategory() != category) {
-                            throw new ApiException(HttpStatus.CONFLICT,
-                                    "Đối tượng của thẻ không khớp hành khách (" + p.getCategory() + ")");
-                        }
+                        requireOwner(passengerId, category);
                     }
                     return create(cardId, publicKeyBase64, category, cardExpiry, passengerId);
                 });
@@ -231,6 +228,33 @@ public class CardService {
         });
     }
 
+    /** Gives an anonymous card an owner. */
+    public CardEntity linkPassenger(String cardId, long passengerId) {
+        return audit.audited("CARD_LINK_PASSENGER", cardId, "hành khách " + passengerId, () -> {
+            CardEntity card = lockRow(cardId);
+            CardStatus status = statusOf(card);
+            if (status == CardStatus.REVOKED || status == CardStatus.REPLACED) {
+                throw new ApiException(HttpStatus.CONFLICT, "Thẻ đã " + status + ", không thể thay đổi");
+            }
+            if (card.getPassengerId() != null) {
+                throw new ApiException(HttpStatus.CONFLICT, "Thẻ đã gắn với hành khách");
+            }
+            requireOwner(passengerId, card.getCategory());
+            card.setPassengerId(passengerId);
+            card.setUpdatedAt(clock.instant());
+            return cards.save(card);
+        });
+    }
+
+    private void requireOwner(long passengerId, Category category) {
+        PassengerEntity p = passengers.findById(passengerId).orElseThrow(
+                () -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy hành khách: " + passengerId));
+        if (p.getCategory() != category) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "Đối tượng của thẻ không khớp hành khách (" + p.getCategory() + ")");
+        }
+    }
+
     /** Replaces a card, handing its reconciled balance and valid pass over to the new one. */
     public CardEntity reissue(String oldCardId, String newCardId, String publicKeyBase64, LocalDate cardExpiry,
                               String reason) {
@@ -253,6 +277,7 @@ public class CardService {
             // A transfer the old card never received is still owed to the passenger.
             fresh.setPendingTransfer(old.getBalance() + old.getPendingTransfer());
             old.setPendingTransfer(0);
+            vouchers.voidTransfers(oldCardId);
             movePass(old, fresh);
 
             old.setReplacedBy(newCardId);

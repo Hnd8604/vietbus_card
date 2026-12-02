@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
@@ -38,6 +39,8 @@ abstract class ApiTestSupport {
     protected static final String KIOSK = "kiosk";
     protected static final String TERMINAL = "terminal";
     protected static final LocalDate EXPIRY = LocalDate.now().plusYears(3);
+    /** Card clocks have minute precision. */
+    protected static final LocalDateTime RECENT = LocalDateTime.now().minusHours(1).truncatedTo(ChronoUnit.MINUTES);
 
     private static final AtomicInteger SEQ = new AtomicInteger();
 
@@ -216,8 +219,23 @@ abstract class ApiTestSupport {
                 signed(card, raw(card, counter, type, amount, balanceAfter, route, station, time, flags)));
     }
 
+    /** What a kiosk does: have the issuer sign the top-up, run it on the card, post the record. */
     protected Reply topUp(Card card, long counter, long amount, long balanceAfter) throws Exception {
-        return tx(card, counter, TxType.TOP_UP, amount, balanceAfter, 0, 0, LocalDateTime.now().minusHours(1), 0);
+        authorizeTopUp(card, amount, RECENT);
+        return postTopUp(card, counter, amount, balanceAfter);
+    }
+
+    /** Posts a TOP_UP record without asking the issuer for anything. */
+    protected Reply postTopUp(Card card, long counter, long amount, long balanceAfter) throws Exception {
+        return tx(card, counter, TxType.TOP_UP, amount, balanceAfter, 0, 0, RECENT, 0);
+    }
+
+    protected void authorizeTopUp(Card card, long amount, LocalDateTime time) throws Exception {
+        sign(KIOSK, card.id(), CardConstants.INS_TOP_UP, topUpPayload(amount, time), null).expect(200);
+    }
+
+    protected Reply signTransfer(Card card, long amount) throws Exception {
+        return sign(ADMIN, card.id(), CardConstants.INS_TOP_UP, topUpPayload(amount, RECENT), "TRANSFER");
     }
 
     protected Reply buyPass(Card card, long counter, int passType, int route, long price, long balanceAfter,
@@ -243,7 +261,11 @@ abstract class ApiTestSupport {
     }
 
     protected static byte[] topUpPayload(long amount) {
-        return CardCodec.concat(CardCodec.amount(amount), CardCodec.dateTime(LocalDateTime.now()));
+        return topUpPayload(amount, RECENT);
+    }
+
+    protected static byte[] topUpPayload(long amount, LocalDateTime time) {
+        return CardCodec.concat(CardCodec.amount(amount), CardCodec.dateTime(time));
     }
 
     protected Reply signTopUp(String user, String cardId, long amount) throws Exception {

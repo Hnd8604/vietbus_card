@@ -30,8 +30,8 @@
 - [x] D9. Tách tab Admin khỏi Máy bán vé theo vai trò
 
 ## Sửa sau rà soát
-- [ ] S1. Backend: mọi TOP_UP phải khớp một phiếu đã ký chưa dùng; TRANSFER chỉ có hiệu lực một lần
-- [ ] S2. Backend + Desktop: gắn hành khách cho thẻ chưa có hành khách (`PUT /api/cards/{id}/passenger`)
+- [x] S1. Backend: mọi TOP_UP phải khớp một phiếu đã ký chưa dùng; TRANSFER chỉ có hiệu lực một lần
+- [x] S2. Backend + Desktop: gắn hành khách cho thẻ chưa có hành khách (`PUT /api/cards/{id}/passenger`)
 - [x] S3. Máy quẹt: vé tháng còn hạn nhưng sai tuyến thì từ chối kèm thông báo; chỉ trừ ví khi hành khách chọn trả bằng số dư
 - [x] S4. Desktop: 429 báo đúng là tài khoản tạm khóa
 

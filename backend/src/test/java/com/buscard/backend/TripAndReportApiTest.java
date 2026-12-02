@@ -189,6 +189,7 @@ class TripAndReportApiTest extends ApiTestSupport {
         String range = "from=2025-07-01&to=2025-07-02";
 
         Card a = activeCard();
+        authorizeTopUp(a, 1_000_000, d1);
         tx(a, 1, TxType.TOP_UP, 1_000_000, 1_000_000, 0, 0, d1, 0).expect(200);
         tx(a, 2, TxType.TAP_IN, 6_000, 994_000, flat, 1, d1, 0).expect(200);
         tx(a, 3, TxType.TAP_IN, 0, 994_000, distance, 1, d1.plusHours(1), 0).expect(200);

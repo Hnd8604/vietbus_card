@@ -291,22 +291,135 @@ class CardApiTest extends ApiTestSupport {
         activate(fresh.id());
         sign(KIOSK, fresh.id(), CardConstants.INS_TOP_UP, exact, "TRANSFER").expect(403);
         sign(ADMIN, fresh.id(), CardConstants.INS_TOP_UP, topUpPayload(60_001), "TRANSFER").expect(409);
-        sign(ADMIN, fresh.id(), CardConstants.INS_TOP_UP, exact, "TRANSFER").expect(200);
+        signTransfer(fresh, 60_000).expect(200);
 
         // a different top-up leaves the transfer pending
         topUp(fresh, 1, 10_000, 10_000).expect(200);
         assertEquals(60_000, card(fresh.id()).num("pendingTransfer"));
         long before = summaryTopUp();
-        Reply transferred = topUp(fresh, 2, 60_000, 70_000).expect(200);
+        Reply transferred = postTopUp(fresh, 2, 60_000, 70_000).expect(200);
         assertNull(transferred.text("anomaly"));
         assertEquals(0, card(fresh.id()).num("pendingTransfer"));
         assertEquals(70_000, card(fresh.id()).num("balance"));
         assertEquals(before, summaryTopUp(), "a transfer is not new money");
         // resending the same record changes nothing; a second top-up of that amount is ordinary money
-        topUp(fresh, 2, 60_000, 70_000);
+        postTopUp(fresh, 2, 60_000, 70_000).expect(200);
         topUp(fresh, 3, 60_000, 130_000).expect(200);
         assertEquals(before + 60_000, summaryTopUp());
         sign(ADMIN, fresh.id(), CardConstants.INS_TOP_UP, exact, "TRANSFER").expect(409);
+    }
+
+    @Test
+    void ordinaryTopUpOfTheSameAmountIsNotATransfer() throws Exception {
+        Card fresh = awaitingTransfer(60_000);
+        long before = summaryTopUp();
+        assertNull(topUp(fresh, 1, 60_000, 60_000).expect(200).text("anomaly"));
+        assertEquals(60_000, card(fresh.id()).num("pendingTransfer"));
+        assertEquals(before + 60_000, summaryTopUp());
+        signTransfer(fresh, 60_000).expect(200);
+        assertNull(postTopUp(fresh, 2, 60_000, 120_000).expect(200).text("anomaly"));
+        assertEquals(0, card(fresh.id()).num("pendingTransfer"));
+        assertEquals(before + 60_000, summaryTopUp());
+    }
+
+    @Test
+    void aSecondTransferRunOnTheChipIsUnauthorizedInWhateverOrderTheRecordsArrive() throws Exception {
+        for (long first : new long[] {1, 2}) {
+            Card fresh = awaitingTransfer(60_000);
+            long before = summaryTopUp();
+            // the first attempt looked interrupted, so the admin signed again; the chip ran both
+            signTransfer(fresh, 60_000).expect(200);
+            signTransfer(fresh, 60_000).expect(200);
+            long second = 3 - first;
+            Reply accepted = postTopUp(fresh, first, 60_000, 60_000 * first).expect(200);
+            assertEquals(first == 1 ? null : "COUNTER_GAP", accepted.text("anomaly"));
+            assertEquals(0, card(fresh.id()).num("pendingTransfer"));
+            assertNull(blacklistEntry(fresh.id()));
+            // resending the accepted one must not consume anything else
+            assertEquals(accepted.num("id"), postTopUp(fresh, first, 60_000, 60_000 * first).expect(200).num("id"));
+
+            assertEquals("UNAUTHORIZED_TOP_UP",
+                    postTopUp(fresh, second, 60_000, 60_000 * second).expect(200).text("anomaly"));
+            assertEquals("FRAUD", blacklistEntry(fresh.id()).path("source").asText());
+            assertNotNull(audit("FRAUD_DETECTED", fresh.id()));
+            assertEquals(before, summaryTopUp(), "neither record is money paid in");
+            signTransfer(fresh, 60_000).expect(409);
+        }
+    }
+
+    @Test
+    void interruptedTransferCanBeSignedAgainAndOnlyOneRecordIsNeeded() throws Exception {
+        Card fresh = awaitingTransfer(60_000);
+        signTransfer(fresh, 60_000).expect(200);
+        signTransfer(fresh, 60_000).expect(200);
+        assertNull(postTopUp(fresh, 1, 60_000, 60_000).expect(200).text("anomaly"));
+        assertNull(topUp(fresh, 2, 20_000, 80_000).expect(200).text("anomaly"));
+        assertNull(blacklistEntry(fresh.id()));
+    }
+
+    @Test
+    void transferExecutedButNotPostedBeforeAnotherReissueIsCaught() throws Exception {
+        Card second = awaitingTransfer(60_000);
+        signTransfer(second, 60_000).expect(200);
+        Card third = unregistered(second.passengerId());
+        assertEquals(60_000, reissue(second, third).expect(200).num("pendingTransfer"));
+        assertEquals("BLACKLISTED_CARD,UNAUTHORIZED_TOP_UP",
+                postTopUp(second, 1, 60_000, 60_000).expect(200).text("anomaly"));
+        assertEquals(60_000, card(third.id()).num("pendingTransfer"));
+    }
+
+    /** A freshly activated replacement card that is owed {@code amount}. */
+    private Card awaitingTransfer(long amount) throws Exception {
+        Card old = activeCard();
+        topUp(old, 1, amount, amount).expect(200);
+        Card fresh = unregistered(old.passengerId());
+        reissue(old, fresh).expect(200);
+        activate(fresh.id());
+        return fresh;
+    }
+
+    // ------------------------------------------------------------------ linking a passenger
+
+    private Reply link(Card c, Object passengerId) throws Exception {
+        return put(ADMIN, "/api/cards/" + c.id() + "/passenger", Map.of("passengerId", passengerId));
+    }
+
+    private Card anonymousCard() throws Exception {
+        Card c = unregistered(0);
+        post(ADMIN, "/api/cards", cardBody(c.id(), c.publicKey(), Category.NORMAL, null)).expect(200);
+        return c;
+    }
+
+    @Test
+    void anonymousCardCanBeGivenAPassengerOnceAndThenReissued() throws Exception {
+        Card c = anonymousCard();
+        long p = newPassenger("Chủ Thẻ Mới", Category.NORMAL);
+        Reply r = link(c, p).expect(200);
+        assertEquals(p, r.num("passengerId"));
+        assertEquals("Chủ Thẻ Mới", r.text("passengerName"));
+        assertNotNull(audit("CARD_LINK_PASSENGER", c.id()));
+        link(c, p).expect(409);
+        link(c, newPassenger("Người Khác", Category.NORMAL)).expect(409);
+        assertEquals(p, card(c.id()).num("passengerId"));
+        assertEquals(p, reissue(c, unregistered(p)).expect(200).num("passengerId"));
+    }
+
+    @Test
+    void linkingIsRefusedForWrongCategoryUnknownPassengerAndFinalCards() throws Exception {
+        Card c = anonymousCard();
+        long normal = newPassenger("Thường", Category.NORMAL);
+        link(c, newPassenger("Sinh viên", Category.STUDENT)).expect(409);
+        link(c, 999_999).expect(404);
+        put(ADMIN, "/api/cards/" + c.id() + "/passenger", Map.of()).expect(400);
+        put(ADMIN, "/api/cards/UNKNOWN/passenger", Map.of("passengerId", normal)).expect(404);
+        assertTrue(card(c.id()).at("passengerId").isNull());
+        action(c.id(), "revoke").expect(200);
+        link(c, normal).expect(409);
+
+        Card chipRevoked = anonymousCard();
+        sync(ADMIN, chipRevoked.id(), "ACTIVE").expect(200);
+        sync(ADMIN, chipRevoked.id(), "REVOKED").expect(200);
+        link(chipRevoked, normal).expect(409);
     }
 
     private long summaryTopUp() throws Exception {

@@ -2,18 +2,24 @@ package com.buscard.backend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.buscard.backend.repo.CardRepository;
 import com.buscard.backend.repo.IssuerKeyRepository;
+import com.buscard.backend.repo.SystemSettingRepository;
 import com.buscard.backend.security.KeyVault;
 import com.buscard.backend.service.IssuerService;
+import com.buscard.backend.service.TopUpVoucherService;
+import com.buscard.common.CardConstants;
+import com.buscard.common.CardConstants.TxType;
 import com.buscard.common.RsaKeys;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
+import java.time.LocalDateTime;
 import java.util.Base64;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +30,8 @@ import org.springframework.test.context.DynamicPropertySource;
 class LegacyDatabaseTest extends ApiTestSupport {
 
     private static final KeyPair ISSUER = RsaKeys.generate1024();
+    private static final KeyPair CARD = RsaKeys.generate1024();
+    private static final LocalDateTime BEFORE_UPGRADE = LocalDateTime.of(2024, 6, 1, 9, 0);
 
     @Autowired
     private IssuerKeyRepository issuerKeys;
@@ -34,12 +42,19 @@ class LegacyDatabaseTest extends ApiTestSupport {
     @Autowired
     private CardRepository cards;
 
+    @Autowired
+    private SystemSettingRepository settings;
+
+    @Autowired
+    private TopUpVoucherService vouchers;
+
     @DynamicPropertySource
     static void legacyDatabase(DynamicPropertyRegistry registry) throws Exception {
         String url = "jdbc:h2:mem:legacy;MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
         String sql;
         try (var in = LegacyDatabaseTest.class.getResourceAsStream("/legacy-schema.sql")) {
             sql = new String(in.readAllBytes(), StandardCharsets.UTF_8)
+                    .replace("@CARDKEY@", RsaKeys.toBase64(CARD.getPublic()))
                     .replace("@PRIVATE@", Base64.getEncoder().encodeToString(ISSUER.getPrivate().getEncoded()))
                     .replace("@PUBLIC@", RsaKeys.toBase64(ISSUER.getPublic()));
         }
@@ -68,7 +83,39 @@ class LegacyDatabaseTest extends ApiTestSupport {
         assertEquals(1, cards.findByPublicKeyHashIsNull().size(), "two old cards share one key; only one can claim it");
         assertEquals(200, sync(ADMIN, "BC2026LEG002", "ACTIVE").status());
         post(ADMIN, "/api/cards", cardBody("BC2026LEG003", c.text("publicKeyX509"),
-                com.buscard.common.CardConstants.Category.NORMAL, null)).expect(409);
+                CardConstants.Category.NORMAL, null)).expect(409);
+    }
+
+    private Reply postTopUpAt(String cardId, long counter, long balanceAfter, LocalDateTime time) throws Exception {
+        return tx(new Card(cardId, CARD, 0), counter, TxType.TOP_UP, 5_000, balanceAfter, 0, 0, time, 0).expect(200);
+    }
+
+    @Test
+    void topUpsFromBeforeTheUpgradeNeedNoVoucherButLaterOnesDo() throws Exception {
+        String id = "BC2026LEG002";
+        sync(ADMIN, id, "ACTIVE").expect(200);
+        // queued offline before the upgrade, delivered after it
+        assertNull(postTopUpAt(id, 1, 5_000, BEFORE_UPGRADE).text("anomaly"));
+        assertNull(blacklistEntry(id));
+
+        // a signature given out now is tracked even if its payload is back-dated: it works once
+        LocalDateTime backdated = BEFORE_UPGRADE.plusDays(1);
+        sign(KIOSK, id, CardConstants.INS_TOP_UP, topUpPayload(5_000, backdated), null).expect(200);
+        assertNull(postTopUpAt(id, 2, 10_000, backdated).text("anomaly"));
+        assertEquals("UNAUTHORIZED_TOP_UP", postTopUpAt(id, 3, 15_000, backdated).text("anomaly"));
+        assertEquals("FRAUD", blacklistEntry(id).path("source").asText());
+        delete(ADMIN, "/api/blacklist/" + id).expect(204);
+
+        // dated after the upgrade
+        assertEquals("UNAUTHORIZED_TOP_UP", postTopUpAt(id, 4, 20_000, LocalDateTime.now()).text("anomaly"));
+        assertEquals("FRAUD", blacklistEntry(id).path("source").asText());
+    }
+
+    @Test
+    void upgradeTimeIsRememberedAcrossRestarts() {
+        String recorded = settings.findById("top_up_vouchers_since").orElseThrow().getValue();
+        vouchers.afterSingletonsInstantiated();
+        assertEquals(recorded, settings.findById("top_up_vouchers_since").orElseThrow().getValue());
     }
 
     @Test
@@ -78,6 +125,6 @@ class LegacyDatabaseTest extends ApiTestSupport {
         assertEquals("COMPLETED", trips.at("items").get(0).path("status").asText());
         assertEquals(10_000, trips.at("items").get(0).path("fare").asLong());
         assertEquals(3, get(ADMIN, "/api/transactions/card/BC2026LEG001").expect(200).body().size());
-        assertEquals(50_000, get(ADMIN, "/api/reports/summary").expect(200).num("topUpTotal"));
+        assertEquals(50_000, get(ADMIN, "/api/reports/summary?from=2026-11-26&to=2026-11-26").expect(200).num("topUpTotal"));
     }
 }

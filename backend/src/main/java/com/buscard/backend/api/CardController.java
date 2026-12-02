@@ -63,6 +63,9 @@ public class CardController {
             @NotBlank @Size(max = 200) String reason) {
     }
 
+    public record LinkPassengerRequest(@NotNull Long passengerId) {
+    }
+
     public record SyncCardRequest(
             @NotNull CardState state,
             @NotNull LockReason lockReason,
@@ -107,6 +110,11 @@ public class CardController {
     @GetMapping("/{cardId}")
     public CardDto get(@PathVariable String cardId) {
         return toDto(cardService.getCard(cardId));
+    }
+
+    @PutMapping("/{cardId}/passenger")
+    public CardDto linkPassenger(@PathVariable String cardId, @Validated @RequestBody LinkPassengerRequest req) {
+        return toDto(cardService.linkPassenger(cardId, req.passengerId()));
     }
 
     @PutMapping("/{cardId}/sync")

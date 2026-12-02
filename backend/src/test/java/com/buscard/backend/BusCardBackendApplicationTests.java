@@ -76,12 +76,16 @@ class BusCardBackendApplicationTests extends ApiTestSupport {
         assertEquals("PERSONALIZED", registered.text("state"));
         assertEquals(0, registered.num("balance"));
 
-        byte[] raw = raw(card, 1, TxType.TOP_UP, 50_000, 50_000, 0, 0, LocalDateTime.of(2026, 11, 26, 10, 0), 0);
+        LocalDateTime time = LocalDateTime.of(2026, 11, 26, 10, 0);
+        activate(card.id());
+        authorizeTopUp(card, 50_000, time);
+        byte[] raw = raw(card, 1, TxType.TOP_UP, 50_000, 50_000, 0, 0, time, 0);
         assertEquals(TxRecord.LENGTH, raw.length);
 
         Reply saved = post(KIOSK, "/api/transactions", signed(card, raw)).expect(200);
         assertTrue(saved.num("id") > 0);
         assertTrue(saved.at("verified").asBoolean());
+        assertTrue(saved.at("anomaly").isNull());
         assertEquals(50_000, saved.num("balanceAfter"));
         assertEquals("2026-11-26T10:00:00", saved.text("txTime"));
         assertEquals(19, saved.text("recordedAt").length());

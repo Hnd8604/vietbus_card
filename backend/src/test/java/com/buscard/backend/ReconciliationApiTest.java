@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.buscard.common.CardConstants;
 import com.buscard.common.CardConstants.Category;
 import com.buscard.common.CardConstants.TxType;
 import com.buscard.common.RsaKeys;
@@ -43,6 +44,7 @@ class ReconciliationApiTest extends ApiTestSupport {
     @Test
     void resendingTheSameRecordReturnsTheStoredOne() throws Exception {
         Card c = activeCard();
+        authorizeTopUp(c, 50_000, when);
         Map<String, Object> body = signed(c, raw(c, 1, TxType.TOP_UP, 50_000, 50_000, 0, 0, when, 0));
         long id = post(KIOSK, "/api/transactions", body).expect(200).num("id");
         tap(c, 2, 7_000, 43_000).expect(200);
@@ -64,8 +66,9 @@ class ReconciliationApiTest extends ApiTestSupport {
         assertFalse(log.path("success").asBoolean());
         assertEquals(50_000, card(c.id()).num("balance"));
         assertEquals(1, get(ADMIN, "/api/transactions/card/" + c.id()).body().size());
-        // an unrelated resend is still answered normally
-        topUp(c, 1, 90_000, 90_000).expect(409);
+        // the stored record can still be resent, the conflicting one still not
+        assertNull(postTopUp(c, 1, 50_000, 50_000).expect(200).text("anomaly"));
+        postTopUp(c, 1, 90_000, 90_000).expect(409);
     }
 
     @Test
@@ -73,8 +76,8 @@ class ReconciliationApiTest extends ApiTestSupport {
         Card c = activeCard();
         topUp(c, 1, 50_000, 50_000).expect(200);
         Card forger = new Card(c.id(), RsaKeys.generate1024(), 0);
-        topUp(forger, 1, 90_000, 90_000).expect(403);
-        topUp(forger, 2, 90_000, 140_000).expect(403);
+        postTopUp(forger, 1, 90_000, 90_000).expect(403);
+        postTopUp(forger, 2, 90_000, 140_000).expect(403);
         assertNull(blacklistEntry(c.id()));
         assertEquals(50_000, card(c.id()).num("balance"));
         assertNotNull(audit("TX_BAD_SIGNATURE", c.id()));
@@ -89,7 +92,7 @@ class ReconciliationApiTest extends ApiTestSupport {
     @Test
     void unknownCardAndMalformedRecords() throws Exception {
         Card c = activeCard();
-        topUp(new Card("UNKNOWN1", RsaKeys.generate1024(), 0), 1, 1_000, 1_000).expect(404);
+        postTopUp(new Card("UNKNOWN1", RsaKeys.generate1024(), 0), 1, 1_000, 1_000).expect(404);
         byte[] raw = raw(c, 1, TxType.TOP_UP, 10_000, 10_000, 0, 0, when, 0);
         byte[] badType = raw.clone();
         badType[20] = 9;
@@ -175,7 +178,9 @@ class ReconciliationApiTest extends ApiTestSupport {
         assertEquals("LOST", blacklistEntry(c.id()).path("source").asText());
 
         Card onTime = activeCard();
-        assertNull(tx(onTime, 1, TxType.TOP_UP, 5_000, 5_000, 0, 0, LocalDateTime.now(), 0).expect(200).text("anomaly"));
+        LocalDateTime now = LocalDateTime.now();
+        authorizeTopUp(onTime, 5_000, now);
+        assertNull(tx(onTime, 1, TxType.TOP_UP, 5_000, 5_000, 0, 0, now, 0).expect(200).text("anomaly"));
     }
 
     @Test
@@ -255,6 +260,7 @@ class ReconciliationApiTest extends ApiTestSupport {
         Card c = activeCard();
         int n = 24;
         List<Map<String, Object>> bodies = new ArrayList<>();
+        authorizeTopUp(c, 500_000, when);
         bodies.add(signed(c, raw(c, 1, TxType.TOP_UP, 500_000, 500_000, 0, 0, when, 0)));
         for (int i = 2; i <= n; i++) {
             bodies.add(signed(c, raw(c, i, TxType.TAP_IN, 7_000, 500_000 - 7_000L * (i - 1), 1, 101, when, 0)));
@@ -289,15 +295,140 @@ class ReconciliationApiTest extends ApiTestSupport {
         assertEquals(n - 1, get(ADMIN, "/api/trips?cardId=" + c.id()).num("total"));
     }
 
+    // ------------------------------------------------------------------ top-up vouchers
+
+    private Reply topUpAt(Card c, long counter, long amount, long balanceAfter, LocalDateTime time) throws Exception {
+        return tx(c, counter, TxType.TOP_UP, amount, balanceAfter, 0, 0, time, 0);
+    }
+
+    private void assertUnauthorized(Card c, Reply r) throws Exception {
+        assertEquals("UNAUTHORIZED_TOP_UP", r.expect(200).text("anomaly"));
+        assertEquals("FRAUD", blacklistEntry(c.id()).path("source").asText());
+        assertNotNull(audit("FRAUD_DETECTED", c.id()));
+        signTopUp(KIOSK, c.id(), 10_000).expect(409);
+    }
+
+    @Test
+    void topUpNobodySignedIsUnauthorized() throws Exception {
+        Card c = activeCard();
+        long before = get(ADMIN, "/api/reports/summary").num("topUpTotal");
+        assertUnauthorized(c, postTopUp(c, 1, 50_000, 50_000));
+        assertEquals(50_000, card(c.id()).num("balance"), "the chip balance is still what the chip says");
+        assertEquals(before, get(ADMIN, "/api/reports/summary").num("topUpTotal"), "not money paid in");
+        // resending the flagged record returns it unchanged
+        assertEquals("UNAUTHORIZED_TOP_UP", postTopUp(c, 1, 50_000, 50_000).expect(200).text("anomaly"));
+        // an old date does not help a card issued after the upgrade
+        Card backdated = activeCard();
+        assertUnauthorized(backdated, topUpAt(backdated, 1, 50_000, 50_000, LocalDateTime.of(2020, 1, 1, 0, 0)));
+    }
+
+    @Test
+    void voucherMustMatchCardAmountAndTime() throws Exception {
+        Card amount = activeCard();
+        authorizeTopUp(amount, 50_000, when);
+        assertUnauthorized(amount, topUpAt(amount, 1, 50_001, 50_001, when));
+
+        Card time = activeCard();
+        authorizeTopUp(time, 50_000, when);
+        assertUnauthorized(time, topUpAt(time, 1, 50_000, 50_000, when.plusMinutes(1)));
+
+        Card owner = activeCard();
+        authorizeTopUp(owner, 50_000, when);
+        Card other = activeCard();
+        assertUnauthorized(other, topUpAt(other, 1, 50_000, 50_000, when));
+        assertNull(topUpAt(owner, 1, 50_000, 50_000, when).expect(200).text("anomaly"));
+    }
+
+    @Test
+    void eachVoucherIsUsedOnceEvenWhenRecordsArriveOutOfOrder() throws Exception {
+        Card c = activeCard();
+        authorizeTopUp(c, 10_000, when);
+        authorizeTopUp(c, 10_000, when);
+        assertEquals("COUNTER_GAP", topUpAt(c, 2, 10_000, 20_000, when).expect(200).text("anomaly"));
+        assertNull(topUpAt(c, 1, 10_000, 10_000, when).expect(200).text("anomaly"));
+        assertNull(topUpAt(c, 2, 10_000, 20_000, when).expect(200).text("anomaly")); // resend
+        assertNull(blacklistEntry(c.id()));
+        assertUnauthorized(c, topUpAt(c, 3, 10_000, 30_000, when));
+    }
+
+    @Test
+    void refusedSignaturesLeaveNoVoucher() throws Exception {
+        Card c = newCard(Category.NORMAL);
+        signTopUp(KIOSK, c.id(), 50_000).expect(409); // not active
+        signTopUp(TERMINAL, c.id(), 50_000).expect(403);
+        byte[] impossibleDate = topUpPayload(50_000);
+        impossibleDate[6] = 13;
+        activate(c.id());
+        sign(KIOSK, c.id(), CardConstants.INS_TOP_UP, impossibleDate, null).expect(400);
+        impossibleDate[4] = 0;
+        impossibleDate[5] = 0;
+        sign(KIOSK, c.id(), CardConstants.INS_TOP_UP, impossibleDate, null).expect(400);
+        assertUnauthorized(c, postTopUp(c, 1, 50_000, 50_000));
+    }
+
+    /** Signing, posting and resending race on one card; every record has exactly one voucher. */
+    @Test
+    void concurrentSigningAndPostingUsesEachVoucherOnce() throws Exception {
+        Card c = activeCard();
+        int n = 12;
+        token(KIOSK);
+        token(TERMINAL);
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        List<Future<Integer>> results = new ArrayList<>();
+        for (int i = 1; i <= n; i++) {
+            int counter = i;
+            results.add(pool.submit(() -> {
+                authorizeTopUp(c, 10_000, when); // identical amount and minute on purpose
+                topUpAt(c, counter, 10_000, 10_000L * counter, when).expect(200);
+                return topUpAt(c, counter, 10_000, 10_000L * counter, when).status();
+            }));
+        }
+        for (Future<Integer> f : results) {
+            assertEquals(200, f.get());
+        }
+        pool.shutdown();
+        for (JsonNode t : get(ADMIN, "/api/transactions/card/" + c.id()).body()) {
+            assertTrue(t.path("anomaly").isNull(), t.toString());
+        }
+        assertNull(blacklistEntry(c.id()));
+        assertEquals(10_000L * n, card(c.id()).num("balance"));
+        assertUnauthorized(c, topUpAt(c, n + 1, 10_000, 10_000L * (n + 1), when));
+    }
+
+    /** One voucher, many records: whatever the interleaving, exactly one is accepted. */
+    @Test
+    void concurrentPostsCannotShareAVoucher() throws Exception {
+        Card c = activeCard();
+        authorizeTopUp(c, 10_000, when);
+        token(TERMINAL);
+        ExecutorService pool = Executors.newFixedThreadPool(6);
+        List<Future<Reply>> results = new ArrayList<>();
+        for (int i = 1; i <= 6; i++) {
+            int counter = i;
+            results.add(pool.submit(() -> topUpAt(c, counter, 10_000, 10_000L * counter, when)));
+        }
+        int unauthorized = 0;
+        for (Future<Reply> f : results) {
+            String a = f.get().expect(200).text("anomaly");
+            unauthorized += a != null && a.contains("UNAUTHORIZED_TOP_UP") ? 1 : 0;
+        }
+        pool.shutdown();
+        assertEquals(5, unauthorized);
+        assertEquals("FRAUD", blacklistEntry(c.id()).path("source").asText());
+    }
+
     @Test
     void concurrentConflictingRecordsKeepExactlyOne() throws Exception {
         Card c = activeCard();
         token(TERMINAL);
+        for (int i = 1; i <= 6; i++) {
+            authorizeTopUp(c, i * 10_000L, RECENT);
+        }
         ExecutorService pool = Executors.newFixedThreadPool(6);
         List<Future<Integer>> results = new ArrayList<>();
         for (int i = 1; i <= 6; i++) {
             long amount = i * 10_000L;
-            results.add(pool.submit(() -> topUp(c, 1, amount, amount).status()));
+            results.add(pool.submit(() -> postTopUp(c, 1, amount, amount).status()));
         }
         int accepted = 0;
         for (Future<Integer> f : results) {

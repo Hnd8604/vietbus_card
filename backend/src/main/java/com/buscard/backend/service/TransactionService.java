@@ -39,7 +39,7 @@ public class TransactionService {
 
     /** Anomaly codes, in the order they are listed in the API. */
     enum Anomaly {
-        BALANCE_MISMATCH, COUNTER_GAP, BLACKLISTED_CARD, FUTURE_TIME, PASS_PRICE_MISMATCH
+        BALANCE_MISMATCH, COUNTER_GAP, BLACKLISTED_CARD, FUTURE_TIME, UNAUTHORIZED_TOP_UP, PASS_PRICE_MISMATCH
     }
 
     private static final Duration CLOCK_TOLERANCE = Duration.ofMinutes(5);
@@ -49,6 +49,7 @@ public class TransactionService {
     private final CardRepository cards;
     private final TransactionRepository transactions;
     private final BlacklistService blacklist;
+    private final TopUpVoucherService vouchers;
     private final FareService fares;
     private final TripService trips;
     private final AuditService audit;
@@ -56,11 +57,12 @@ public class TransactionService {
     private final Clock clock;
 
     public TransactionService(CardRepository cards, TransactionRepository transactions, BlacklistService blacklist,
-                              FareService fares, TripService trips, AuditService audit, TransactionTemplate tx,
-                              Clock clock) {
+                              TopUpVoucherService vouchers, FareService fares, TripService trips, AuditService audit,
+                              TransactionTemplate tx, Clock clock) {
         this.cards = cards;
         this.transactions = transactions;
         this.blacklist = blacklist;
+        this.vouchers = vouchers;
         this.fares = fares;
         this.trips = trips;
         this.audit = audit;
@@ -114,11 +116,17 @@ public class TransactionService {
             anomalies.add(Anomaly.FUTURE_TIME);
         }
         checkNeighbours(entity, anomalies);
-        if (record.type() == TxType.TOP_UP && card.getPendingTransfer() > 0
-                && record.amount() == card.getPendingTransfer()) {
-            entity.setTransfer(true);
-            card.setPendingTransfer(0);
-            audit.record("CARD_TRANSFER_DONE", card.getCardId(), record.amount() + " đ từ " + card.getReplaces(), true);
+        if (record.type() == TxType.TOP_UP) {
+            switch (vouchers.redeem(card, record)) {
+                case TRANSFER -> {
+                    entity.setTransfer(true);
+                    card.setPendingTransfer(0);
+                    audit.record("CARD_TRANSFER_DONE", card.getCardId(),
+                            record.amount() + " đ từ " + card.getReplaces(), true);
+                }
+                case NONE -> anomalies.add(Anomaly.UNAUTHORIZED_TOP_UP);
+                case TOP_UP, EXEMPT -> { }
+            }
         }
         if (record.type() == TxType.BUY_PASS) {
             applyPass(card, record, passExpiry, anomalies);
@@ -136,6 +144,10 @@ public class TransactionService {
         }
         if (anomalies.contains(Anomaly.BALANCE_MISMATCH)) {
             reportFraud(card.getCardId(), "Lệch số dư tại bộ đếm " + record.counter(), null);
+        }
+        if (anomalies.contains(Anomaly.UNAUTHORIZED_TOP_UP)) {
+            reportFraud(card.getCardId(), "Nạp tiền không có phiếu tại bộ đếm " + record.counter(),
+                    record.amount() + " đ lúc " + record.time());
         }
         trips.rebuild(card);
         return entity;

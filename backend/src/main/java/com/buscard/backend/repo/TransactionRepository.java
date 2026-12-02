@@ -60,9 +60,11 @@ public interface TransactionRepository extends JpaRepository<TransactionEntity, 
             group by cast(t.txTime as LocalDate), t.flags, t.routeId""")
     List<DailyAmount> sumPasses(LocalDateTime start, LocalDateTime end);
 
+    /** Money actually paid in: no transfers, no top-ups the issuer never authorized. */
     @Query("""
             select coalesce(sum(t.amount), 0) from TransactionEntity t
             where t.txType = com.buscard.common.CardConstants.TxType.TOP_UP and t.transfer = false
+              and (t.anomaly is null or t.anomaly not like '%UNAUTHORIZED_TOP_UP%')
               and t.txTime >= :start and t.txTime < :end""")
     long sumTopUps(LocalDateTime start, LocalDateTime end);
 

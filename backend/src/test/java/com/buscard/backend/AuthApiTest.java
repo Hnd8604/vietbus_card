@@ -106,6 +106,7 @@ class AuthApiTest extends ApiTestSupport {
             "POST,/api/passengers,A", "GET,/api/passengers,AK", "GET,/api/passengers/64999,AK",
             "PUT,/api/passengers/64999,AK", "PUT,/api/passengers/64999/photo,AK", "GET,/api/passengers/64999/photo,AK",
             "POST,/api/cards,A", "GET,/api/cards,AK", "GET,/api/cards/NOPE,AKT", "PUT,/api/cards/NOPE/sync,AK",
+            "PUT,/api/cards/NOPE/passenger,A",
             "POST,/api/cards/NOPE/lock,A", "POST,/api/cards/NOPE/unlock,A", "POST,/api/cards/NOPE/report-lost,A",
             "POST,/api/cards/NOPE/cancel-lost,A", "POST,/api/cards/NOPE/revoke,A", "POST,/api/cards/NOPE/reissue,A",
             "GET,/api/blacklist,AKT", "POST,/api/blacklist,A", "DELETE,/api/blacklist/NOPE,A",
