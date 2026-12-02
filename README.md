@@ -59,7 +59,16 @@ Lệnh **issuer**: thẻ phát challenge 16 byte; Backend ký `SHA256withRSA(cha
 Mọi lệnh thay đổi số dư trả về bản ghi 40 byte + chữ ký RSA của thẻ:
 `cardId(16) counter(4) type(1) amount(4) balanceAfter(4) route(2) station(2) dateTime(6) flags(1)`.
 
-Status word riêng: `6A90` không đủ số dư · `6A91` thẻ hết hạn · `6A92` thẻ bị khóa/thu hồi · `6A93` chưa quẹt lên · `6A94` vé tháng sai tuyến · `6A95` vượt hạn mức · `6A96` sai chữ ký issuer · `63Cx` sai PIN còn x lần · `6983` PIN bị khóa.
+`flags` của TAP_IN / TAP_OUT: bit `0x01` PASS_USED = chính lượt đi này được vé tháng chi trả (không nói gì về chuyến quên quẹt trước đó); bit `0x02` PENALTY = số tiền có cộng phí phạt của chuyến theo chặng bị quên quẹt xuống. Bản ghi BUY_PASS thì `flags` là mã loại vé đã mua (`1` một tuyến, `2` liên tuyến); phía host đọc bằng `TxRecord.purchasedPassType()`, còn `passUsed()` / `penaltyApplied()` luôn `false` với bản ghi mua vé.
+
+Status word riêng: `6A90` không đủ số dư · `6A91` thẻ hết hạn · `6A92` thẻ bị khóa/thu hồi · `6A93` chưa quẹt lên · `6A94` vé tháng sai tuyến · `6A95` vượt hạn mức · `6A96` sai chữ ký issuer · `6A88` thẻ chưa có giao dịch nào · `63Cx` sai PIN còn x lần · `6983` PIN bị khóa.
+
+Quy tắc thẻ:
+- GET_LAST_TX trên thẻ chưa có giao dịch trả `6A88`; `BusCardClient.getLastTx()` trả `null`.
+- PERSONALIZE / UPDATE_PARAMS từ chối đối tượng ngoài `0..3` bằng `6A80`, không ghi gì lên thẻ.
+- Phí phạt: chuyến theo chặng chưa quẹt xuống được xét theo **ngày lên xe của chính chuyến đó**; vé tháng khi ấy phủ tuyến thì không phạt. Tổng phạt + giá vé tràn 32 bit hoặc vượt số dư ⇒ `6A90`. `6A94` chỉ khi vé tháng còn hạn nhưng không phủ tuyến này và số dư đủ trả phần phạt; thiếu tiền phạt ⇒ `6A90`.
+- Khóa PIN (sai 5 lần) chỉ gỡ bằng UNBLOCK_PIN; thẻ trở về trạng thái trước khi khóa (PERSONALIZED hoặc ACTIVE, không bao giờ ACTIVE nếu chưa ACTIVATE). SET_STATUS ACTIVE bị từ chối `6985` khi PIN đang bị khóa, kể cả khi Admin đã khóa đè lên; UNBLOCK_PIN giữ nguyên khóa Admin. VERIFY_PIN trên thẻ thu hồi trả `6A92`.
+- Ảnh ghi dở (rút thẻ giữa chừng): `BusCardClient.readPhoto()` trả `null`, không bao giờ đệm số 0.
 
 ## Ghi chú bảo mật
 

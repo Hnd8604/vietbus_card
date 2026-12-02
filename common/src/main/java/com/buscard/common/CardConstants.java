@@ -43,6 +43,8 @@ public final class CardConstants {
     public static final int SW_PIN_BLOCKED = 0x6983;
     public static final int SW_SECURITY_STATUS = 0x6982;
     public static final int SW_CONDITIONS = 0x6985;
+    /** GET_LAST_TX on a card that has not made any transaction yet. */
+    public static final int SW_NO_RECORD = 0x6A88;
 
     public static final int RSA_LEN = 128;
     public static final int CARD_ID_LEN = 16;
@@ -165,6 +167,11 @@ public final class CardConstants {
         }
     }
 
+    /**
+     * Record flags for TAP_IN / TAP_OUT. PASS_USED: this ride (not a forgotten earlier trip) is covered by the
+     * monthly pass. PENALTY: the amount includes the penalty of a forgotten DISTANCE trip. A BUY_PASS record
+     * instead stores the purchased {@link PassType} code in the flags byte (see {@link TxRecord#purchasedPassType()}).
+     */
     public static final int FLAG_PASS_USED = 0x01;
     public static final int FLAG_PENALTY = 0x02;
 }

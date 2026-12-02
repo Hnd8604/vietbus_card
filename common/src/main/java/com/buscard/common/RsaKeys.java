@@ -30,11 +30,23 @@ public final class RsaKeys {
         }
     }
 
-    /** Parses the card's public key format: modLen(2) modulus expLen(2) exponent. */
+    /**
+     * Parses the card's public key format: modLen(2) modulus expLen(2) exponent. The lengths must account for
+     * every byte exactly; a truncated or padded blob is rejected rather than read as another key.
+     */
     public static PublicKey fromCardFormat(byte[] b) {
+        if (b.length < 4) {
+            throw new IllegalArgumentException("Card public key too short: " + b.length + " bytes");
+        }
         int modLen = CardCodec.readU16(b, 0);
-        byte[] mod = Arrays.copyOfRange(b, 2, 2 + modLen);
+        if (modLen == 0 || 4 + modLen > b.length) {
+            throw new IllegalArgumentException("Card public key truncated in the modulus");
+        }
         int expLen = CardCodec.readU16(b, 2 + modLen);
+        if (expLen == 0 || 4 + modLen + expLen != b.length) {
+            throw new IllegalArgumentException("Card public key has a bad exponent length");
+        }
+        byte[] mod = Arrays.copyOfRange(b, 2, 2 + modLen);
         byte[] exp = Arrays.copyOfRange(b, 4 + modLen, 4 + modLen + expLen);
         return fromModulusExponent(mod, exp);
     }

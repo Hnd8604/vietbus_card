@@ -71,6 +71,8 @@ public class BusCardApplet extends Applet {
     static final short SW_ISSUER_AUTH_FAILED = (short) 0x6A96;
     static final short SW_PIN_BLOCKED = (short) 0x6983;
     static final short SW_PIN_TRIES_BASE = (short) 0x63C0;
+    /** GET_LAST_TX on a card that has not made any transaction yet. */
+    static final short SW_NO_RECORD = (short) 0x6A88;
 
     // ---------------------------------------------------------------- card states
     static final byte ST_INSTALLED = 1;
@@ -82,6 +84,9 @@ public class BusCardApplet extends Applet {
     static final byte LOCK_NONE = 0;
     static final byte LOCK_PIN = 1;
     static final byte LOCK_ADMIN = 2;
+
+    /** Passenger categories are 0..CATEGORY_MAX (NORMAL, STUDENT, ELDERLY, DISABLED). */
+    static final byte CATEGORY_MAX = 3;
 
     // ---------------------------------------------------------------- domain codes
     static final byte PASS_NONE = 0;
@@ -137,6 +142,8 @@ public class BusCardApplet extends Applet {
     // ---------------------------------------------------------------- persistent state
     private byte state;
     private byte lockReason;
+    /** State the card had when it entered LOCKED (PERSONALIZED or ACTIVE); restored when the lock is lifted. */
+    private byte stateBeforeLock;
     private final byte[] cardId;
     private final byte[] cardExpiry;
     private byte category;
@@ -187,6 +194,7 @@ public class BusCardApplet extends Applet {
     protected BusCardApplet() {
         state = ST_INSTALLED;
         lockReason = LOCK_NONE;
+        stateBeforeLock = ST_ACTIVE;
         cardId = new byte[CARD_ID_LEN];
         cardExpiry = new byte[DATE_LEN];
         balance = new byte[AMOUNT_LEN];
@@ -396,23 +404,31 @@ public class BusCardApplet extends Applet {
         if (len < (short) (CARD_ID_LEN + DATE_LEN + 1 + RSA_LEN + 1)) {
             ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
         }
-        Util.arrayCopy(buf, o, cardId, (short) 0, CARD_ID_LEN);
-        o += CARD_ID_LEN;
-        Util.arrayCopy(buf, o, cardExpiry, (short) 0, DATE_LEN);
-        o += DATE_LEN;
-        category = buf[o++];
-        issuerKey.setModulus(buf, o, RSA_LEN);
-        o += RSA_LEN;
-        short expLen = (short) (buf[o++] & 0xFF);
-        if (expLen == 0 || expLen > 4 || (short) (o + expLen + 1) > end) {
+        // Validate the whole command before writing anything, so a refusal leaves the card untouched.
+        short idOff = o;
+        short expiryOff = (short) (idOff + CARD_ID_LEN);
+        short categoryOff = (short) (expiryOff + DATE_LEN);
+        short modOff = (short) (categoryOff + 1);
+        short expLenOff = (short) (modOff + RSA_LEN);
+        checkCategory(buf[categoryOff]);
+        short expLen = (short) (buf[expLenOff] & 0xFF);
+        short expOff = (short) (expLenOff + 1);
+        if (expLen == 0 || expLen > 4 || (short) (expOff + expLen + 1) > end) {
             ISOException.throwIt(ISO7816.SW_WRONG_DATA);
         }
-        issuerKey.setExponent(buf, o, expLen);
-        o += expLen;
-        short pinLen = (short) (buf[o++] & 0xFF);
+        short pinLenOff = (short) (expOff + expLen);
+        short pinLen = (short) (buf[pinLenOff] & 0xFF);
+        o = (short) (pinLenOff + 1);
         if ((short) (o + pinLen) != end) {
             ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
         }
+        checkPinLength(pinLen);
+
+        Util.arrayCopy(buf, idOff, cardId, (short) 0, CARD_ID_LEN);
+        Util.arrayCopy(buf, expiryOff, cardExpiry, (short) 0, DATE_LEN);
+        category = buf[categoryOff];
+        issuerKey.setModulus(buf, modOff, RSA_LEN);
+        issuerKey.setExponent(buf, expOff, expLen);
         resetPinAndDataKey(buf, o, pinLen);
 
         cardKeyPair.genKeyPair();
@@ -442,23 +458,27 @@ public class BusCardApplet extends Applet {
             ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
         }
         byte target = apdu.getBuffer()[ISO7816.OFFSET_CDATA];
+        if (target != ST_LOCKED && target != ST_REVOKED && target != ST_ACTIVE) {
+            ISOException.throwIt(ISO7816.SW_WRONG_DATA);
+        }
+        if (target == ST_ACTIVE && state == ST_LOCKED
+                && (lockReason == LOCK_PIN || pin.getTriesRemaining() == 0)) {
+            // A blocked PIN is only lifted by UNBLOCK_PIN (new PIN), never by a plain unlock, even when an admin
+            // lock was placed on top of it.
+            ISOException.throwIt(ISO7816.SW_CONDITIONS_NOT_SATISFIED);
+        }
         JCSystem.beginTransaction();
         if (target == ST_LOCKED) {
+            if (state != ST_LOCKED) {
+                stateBeforeLock = state;
+            }
             state = ST_LOCKED;
             lockReason = LOCK_ADMIN;
         } else if (target == ST_REVOKED) {
             state = ST_REVOKED;
-        } else if (target == ST_ACTIVE) {
-            if (state == ST_LOCKED && lockReason == LOCK_PIN) {
-                // A PIN-blocked card must be recovered via UNBLOCK_PIN (new PIN), not a plain unlock.
-                JCSystem.abortTransaction();
-                ISOException.throwIt(ISO7816.SW_CONDITIONS_NOT_SATISFIED);
-            }
-            state = ST_ACTIVE;
+        } else if (state == ST_LOCKED) {
+            state = restoredState();
             lockReason = LOCK_NONE;
-        } else {
-            JCSystem.abortTransaction();
-            ISOException.throwIt(ISO7816.SW_WRONG_DATA);
         }
         JCSystem.commitTransaction();
     }
@@ -470,6 +490,7 @@ public class BusCardApplet extends Applet {
             ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
         }
         byte[] buf = apdu.getBuffer();
+        checkCategory(buf[ISO7816.OFFSET_CDATA]);
         JCSystem.beginTransaction();
         category = buf[ISO7816.OFFSET_CDATA];
         Util.arrayCopy(buf, (short) (ISO7816.OFFSET_CDATA + 1), cardExpiry, (short) 0, DATE_LEN);
@@ -481,6 +502,9 @@ public class BusCardApplet extends Applet {
     private void verifyPin(APDU apdu) {
         if (state == ST_LOCKED) {
             ISOException.throwIt(lockReason == LOCK_PIN ? SW_PIN_BLOCKED : SW_CARD_BLOCKED);
+        }
+        if (state == ST_REVOKED) {
+            ISOException.throwIt(SW_CARD_BLOCKED);
         }
         if (state != ST_PERSONALIZED && state != ST_ACTIVE) {
             ISOException.throwIt(ISO7816.SW_CONDITIONS_NOT_SATISFIED);
@@ -494,6 +518,7 @@ public class BusCardApplet extends Applet {
             byte left = pin.getTriesRemaining();
             if (left == 0) {
                 JCSystem.beginTransaction();
+                stateBeforeLock = state;
                 state = ST_LOCKED;
                 lockReason = LOCK_PIN;
                 JCSystem.commitTransaction();
@@ -543,7 +568,8 @@ public class BusCardApplet extends Applet {
         JCSystem.beginTransaction();
         resetPinAndDataKey(buf, (short) (ISO7816.OFFSET_CDATA + 1), pinLen);
         if (state == ST_LOCKED && lockReason == LOCK_PIN) {
-            state = ST_ACTIVE;
+            // Back to where the card was before the PIN lock: a card never reaches ACTIVE without ACTIVATE.
+            state = restoredState();
             lockReason = LOCK_NONE;
         }
         JCSystem.commitTransaction();
@@ -742,30 +768,31 @@ public class BusCardApplet extends Applet {
         }
         checkNotExpired(buf, dtOff);
 
+        // FLAG_PASS_USED describes only this ride; FLAG_PENALTY marks the penalty of a forgotten trip.
         byte txFlags = 0;
-        Util.arrayFillNonAtomic(scratch, S_AMOUNT, AMOUNT_LEN, (byte) 0); // amount charged now
-        if (onBoard != 0) {
-            if (passCovers(tripRoute, (short) 0, buf, dtOff)) {
-                txFlags |= FLAG_PASS_USED;
-            } else {
-                Util.arrayCopyNonAtomic(buf, penaltyOff, scratch, S_AMOUNT, AMOUNT_LEN);
-                txFlags |= FLAG_PENALTY;
-            }
+        Util.arrayFillNonAtomic(scratch, S_AMOUNT, AMOUNT_LEN, (byte) 0); // penalty, then amount charged now
+        // The forgotten trip is judged on its own boarding date, not on the date of this tap.
+        if (onBoard != 0 && !passCovers(tripRoute, (short) 0, tripTime, (short) 0)) {
+            Util.arrayCopyNonAtomic(buf, penaltyOff, scratch, S_AMOUNT, AMOUNT_LEN);
+            txFlags |= FLAG_PENALTY;
         }
         boolean covered = passCovers(buf, routeOff, buf, dtOff);
         if (covered) {
             txFlags |= FLAG_PASS_USED;
         }
-        // required = charged now + (fare if not covered); for DISTANCE the fare is only a balance check.
+        // required = penalty + (fare if not covered); for DISTANCE the fare is only a balance check.
         Util.arrayCopyNonAtomic(scratch, S_AMOUNT, scratch, S_AMOUNT2, AMOUNT_LEN);
-        if (!covered) {
-            Util32.add(scratch, S_AMOUNT, buf, fareOff, scratch, S_AMOUNT2);
-            if (mode == ROUTE_FLAT) {
-                Util.arrayCopyNonAtomic(scratch, S_AMOUNT2, scratch, S_AMOUNT, AMOUNT_LEN);
+        boolean overflow = !covered && Util32.add(scratch, S_AMOUNT, buf, fareOff, scratch, S_AMOUNT2);
+        if (overflow || Util32.compare(balance, (short) 0, scratch, S_AMOUNT2) < 0) {
+            // "Wrong route" only when the pass is valid today but not here and the penalty alone is affordable,
+            // i.e. the pass would have made this ride possible.
+            if (!covered && passValidOn(buf, dtOff) && Util32.compare(balance, (short) 0, scratch, S_AMOUNT) >= 0) {
+                ISOException.throwIt(SW_PASS_WRONG_ROUTE);
             }
+            ISOException.throwIt(SW_INSUFFICIENT_FUNDS);
         }
-        if (Util32.compare(balance, (short) 0, scratch, S_AMOUNT2) < 0) {
-            rejectNoFunds(buf, dtOff);
+        if (!covered && mode == ROUTE_FLAT) {
+            Util.arrayCopyNonAtomic(scratch, S_AMOUNT2, scratch, S_AMOUNT, AMOUNT_LEN);
         }
 
         JCSystem.beginTransaction();
@@ -848,26 +875,24 @@ public class BusCardApplet extends Applet {
         sendLastRecord(apdu);
     }
 
+    /** Re-sends the last signed record; 6A88 if the card has not made any transaction yet. */
     private void getLastTx(APDU apdu) {
         requireState(ST_PERSONALIZED, true);
+        if (Util32.isZero(txCounter, (short) 0)) {
+            ISOException.throwIt(SW_NO_RECORD);
+        }
         sendLastRecord(apdu);
     }
 
     /** True if a monthly pass is valid on {@code date} for the given route. */
     private boolean passCovers(byte[] route, short routeOff, byte[] date, short dateOff) {
-        if (passType == PASS_NONE || Util32.compare(date, dateOff, passExpiry, (short) 0) > 0) {
-            return false;
-        }
-        return passType == PASS_INTERLINE
-                || Util.arrayCompare(route, routeOff, passRoute, (short) 0, (short) 2) == 0;
+        return passValidOn(date, dateOff) && (passType == PASS_INTERLINE
+                || Util.arrayCompare(route, routeOff, passRoute, (short) 0, (short) 2) == 0);
     }
 
-    /** Distinguishes "pass is for another route" from plain insufficient balance. */
-    private void rejectNoFunds(byte[] buf, short dtOff) {
-        if (passType != PASS_NONE && Util32.compare(buf, dtOff, passExpiry, (short) 0) <= 0) {
-            ISOException.throwIt(SW_PASS_WRONG_ROUTE);
-        }
-        ISOException.throwIt(SW_INSUFFICIENT_FUNDS);
+    /** True if the card holds a monthly pass (of any route) that is still valid on {@code date}. */
+    private boolean passValidOn(byte[] date, short dateOff) {
+        return passType != PASS_NONE && Util32.compare(date, dateOff, passExpiry, (short) 0) <= 0;
     }
 
     /** Must be called inside a transaction: increments the counter and writes {@link #lastRecord}. */
@@ -908,6 +933,17 @@ public class BusCardApplet extends Applet {
         if (Util32.compare(buf, dtOff, cardExpiry, (short) 0) > 0) {
             ISOException.throwIt(SW_CARD_EXPIRED);
         }
+    }
+
+    private static void checkCategory(byte c) {
+        if (c < 0 || c > CATEGORY_MAX) {
+            ISOException.throwIt(ISO7816.SW_WRONG_DATA);
+        }
+    }
+
+    /** The state to return to when a lock is lifted (old images without the field fall back to ACTIVE). */
+    private byte restoredState() {
+        return stateBeforeLock == ST_PERSONALIZED ? ST_PERSONALIZED : ST_ACTIVE;
     }
 
     private void requireActive() {

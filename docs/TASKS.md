@@ -35,8 +35,11 @@
 - [x] S3. Máy quẹt: vé tháng còn hạn nhưng sai tuyến thì từ chối kèm thông báo; chỉ trừ ví khi hành khách chọn trả bằng số dư
 - [x] S4. Desktop: 429 báo đúng là tài khoản tạm khóa
 
+- [x] S5. Applet + common: sửa 12 lỗi T1 tìm ra (tràn số phí phạt, khóa PIN bị gỡ qua khóa/mở admin, UNBLOCK kích hoạt thẻ, phạt theo ngày quẹt mới, cờ vé tháng sai, ...); 23 test đỏ phải xanh
+- [ ] S6. Backend + Desktop: thích ứng thay đổi giao thức của S5 (GET_LAST_TX thẻ chưa có giao dịch, cờ PASS_USED chỉ cho lượt hiện tại)
+
 ## Kiểm thử (agent test-writer, viết theo đặc tả)
-- [ ] T1. Applet + common: biên, đường từ chối, tính nguyên tử, an toàn giao thức
+- [x] T1. Applet + common: biên, đường từ chối, tính nguyên tử, an toàn giao thức
 - [ ] T2. Backend: ma trận phân quyền, đối soát, vòng đời thẻ, báo cáo
 - [ ] T3. Desktop: service với JCardSim, mất mạng, gián đoạn giữa chừng
 - [ ] T4. Mọi tính năng 1-10 có test; bảng truy vết ở `docs/TEST_MATRIX.md`

@@ -11,11 +11,13 @@ public final class CardIds {
     private CardIds() {
     }
 
+    /** Rejects ids that are empty, longer than 16, or contain anything but printable ASCII (0x20..0x7E). */
     public static byte[] toBytes(String cardId) {
-        byte[] ascii = cardId.getBytes(StandardCharsets.US_ASCII);
-        if (ascii.length == 0 || ascii.length > CardConstants.CARD_ID_LEN) {
-            throw new IllegalArgumentException("Card id must be 1..16 ASCII chars: " + cardId);
+        if (cardId.isEmpty() || cardId.length() > CardConstants.CARD_ID_LEN
+                || !cardId.chars().allMatch(c -> c >= 0x20 && c <= 0x7E)) {
+            throw new IllegalArgumentException("Card id must be 1..16 printable ASCII chars: " + cardId);
         }
+        byte[] ascii = cardId.getBytes(StandardCharsets.US_ASCII);
         return Arrays.copyOf(ascii, CardConstants.CARD_ID_LEN);
     }
 

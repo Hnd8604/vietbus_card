@@ -139,7 +139,10 @@ public class BusCardClient {
         }
     }
 
-    /** Returns the stored image, or null if none. */
+    /**
+     * Returns the stored image, or null if there is none or it is incomplete (a write interrupted before the last
+     * chunk leaves fewer bytes on the card than the image header announces). Never pads missing bytes.
+     */
     public byte[] readPhoto(int photoLength) {
         if (photoLength == 0) {
             return null;
@@ -149,7 +152,13 @@ public class BusCardClient {
             out.writeBytes(send(CardConstants.INS_READ_PHOTO, i >> 8, i & 0xFF, null, "READ_PHOTO"));
         }
         byte[] blob = out.toByteArray();
+        if (blob.length < 2) {
+            return null;
+        }
         int len = CardCodec.readU16(blob, 0);
+        if (2 + len > blob.length) {
+            return null;
+        }
         return Arrays.copyOfRange(blob, 2, 2 + len);
     }
 
@@ -184,8 +193,18 @@ public class BusCardClient {
         return TxRecord.parse(send(CardConstants.INS_BUY_PASS, 0, 0, data, "BUY_PASS"));
     }
 
+    /** The card's last signed record, or null if the card has not made any transaction yet (SW 6A88). */
     public TxRecord getLastTx() {
-        return TxRecord.parse(send(CardConstants.INS_GET_LAST_TX, 0, 0, null, "GET_LAST_TX"));
+        byte[] resp;
+        try {
+            resp = send(CardConstants.INS_GET_LAST_TX, 0, 0, null, "GET_LAST_TX");
+        } catch (CardStatusException e) {
+            if (e.sw() == CardConstants.SW_NO_RECORD) {
+                return null;
+            }
+            throw e;
+        }
+        return TxRecord.parse(resp);
     }
 
     // ------------------------------------------------------------------ plumbing

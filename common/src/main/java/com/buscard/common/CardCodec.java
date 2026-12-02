@@ -13,8 +13,11 @@ public final class CardCodec {
     private CardCodec() {
     }
 
-    /** YYYY(2) MM(1) DD(1). All-zero means "no date". */
+    /** YYYY(2) MM(1) DD(1). All-zero means "no date". Years outside 1..65535 do not fit and are rejected. */
     public static byte[] date(LocalDate d) {
+        if (d.getYear() < 1 || d.getYear() > 0xFFFF) {
+            throw new IllegalArgumentException("Year out of range for the card: " + d.getYear());
+        }
         return new byte[] {(byte) (d.getYear() >> 8), (byte) d.getYear(), (byte) d.getMonthValue(), (byte) d.getDayOfMonth()};
     }
 

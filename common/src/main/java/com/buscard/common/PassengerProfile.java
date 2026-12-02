@@ -37,9 +37,15 @@ public record PassengerProfile(String fullName, LocalDate dateOfBirth, String ph
         String phone = "";
         Category category = Category.NORMAL;
         int o = 0;
-        while (o + 2 <= b.length) {
+        while (o < b.length) {
+            if (o + 2 > b.length) {
+                throw new IllegalArgumentException("Truncated profile TLV header at offset " + o);
+            }
             int tag = b[o] & 0xFF;
             int len = b[o + 1] & 0xFF;
+            if (o + 2 + len > b.length) {
+                throw new IllegalArgumentException("Truncated profile TLV value at offset " + o);
+            }
             byte[] v = Arrays.copyOfRange(b, o + 2, o + 2 + len);
             switch (tag) {
                 case T_NAME -> name = new String(v, StandardCharsets.UTF_8);
