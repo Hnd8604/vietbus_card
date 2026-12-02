@@ -1,5 +1,7 @@
 package com.buscard.desktop.service;
 
+import com.buscard.desktop.net.OfflineTxQueue;
+
 import com.buscard.common.BusCardClient;
 import com.buscard.common.CardConstants;
 import com.buscard.common.CardConstants.CardState;
@@ -41,8 +43,15 @@ public class CardVerifier {
     private final BackendClient backend;
     private final LocalCache cache;
     private final BlacklistService blacklist;
+    private final OfflineTxQueue queue;
 
     public CardVerifier(BackendClient backend, LocalCache cache, BlacklistService blacklist) {
+        this(backend, cache, blacklist, null);
+    }
+
+    /** {@code queue}: records this terminal holds but has not delivered yet also count as seen counters. */
+    public CardVerifier(BackendClient backend, LocalCache cache, BlacklistService blacklist, OfflineTxQueue queue) {
+        this.queue = queue;
         this.backend = backend;
         this.cache = cache;
         this.blacklist = blacklist;
@@ -76,9 +85,19 @@ public class CardVerifier {
                     "Phát hiện thẻ giả mạo hoặc sao chép: chữ ký RSA không khớp khóa đã đăng ký");
         }
         // A copy of a card image holds the genuine key; its counter, signed in the challenge, gives it away.
-        if (online && info.txCounter() < card.lastTxCounter()) {
-            return new Check(Verdict.ROLLBACK, true, card, "Phát hiện thẻ sao chép hoặc bị quay lui dữ liệu: bộ đếm "
-                    + "giao dịch trên chip (" + info.txCounter() + ") nhỏ hơn Backend (" + card.lastTxCounter() + ")");
+        // Offline, the last counter this terminal knows the backend holds (cached at each lookup and each delivered
+        // record) stands in for the backend: a genuine card's counter only grows, whatever other terminals did.
+        // Records still queued here count too: a copy presented after this terminal saw the original move on is refused.
+        long known = card.lastTxCounter();
+        if (queue != null) {
+            for (OfflineTxQueue.PendingTx tx : queue.pendingFor(cardId)) {
+                known = Math.max(known, tx.txCounter());
+            }
+        }
+        if (info.txCounter() < known) {
+            return new Check(Verdict.ROLLBACK, online, card, "Phát hiện thẻ sao chép hoặc bị quay lui dữ liệu: bộ đếm "
+                    + "giao dịch trên chip (" + info.txCounter() + ") nhỏ hơn " + (online ? "Backend" : "máy này đã thấy")
+                    + " (" + known + ")");
         }
         if (online ? card.blacklisted() : blacklist.contains(cardId)) {
             return new Check(Verdict.BLACKLISTED, online, card, "Thẻ nằm trong danh sách đen");

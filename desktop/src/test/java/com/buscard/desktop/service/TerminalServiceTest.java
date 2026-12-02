@@ -227,6 +227,50 @@ class TerminalServiceTest extends DesktopTest {
         }
     }
 
+    private void copySlot(String from, String to) throws java.io.IOException {
+        app.slots.eject();
+        java.nio.file.Path src = dir.resolve(from);
+        try (var walk = java.nio.file.Files.walk(src)) {
+            for (var p : walk.toList()) {
+                var target = dir.resolve(to).resolve(src.relativize(p).toString());
+                if (java.nio.file.Files.isDirectory(p)) {
+                    java.nio.file.Files.createDirectories(target);
+                } else {
+                    java.nio.file.Files.copy(p, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        }
+    }
+
+    @Test
+    void offlineValidatorRefusesARolledBackImageItHasSeenAhead() throws Exception {
+        issued("BC01", Category.NORMAL, 100_000);
+        copySlot("BC01", "DUMP"); // counter 1
+        app.slots.insertSavedSimulatedCard("BC01");
+        assertTrue(in(app.slots.getClient(), 1, 0).accepted()); // delivered: the terminal knows counter 2
+        server.setDown(true);
+        copySlot("DUMP", "BC01");
+        app.slots.insertSavedSimulatedCard("BC01");
+        TapResult dump = in(app.slots.getClient(), 1, 0);
+        assertFalse(dump.accepted(), dump.message());
+        assertTrue(dump.alert());
+        assertEquals(100_000, dump.balance());
+        assertEquals(1, info().txCounter(), "nothing written on the dump");
+    }
+
+    @Test
+    void offlineValidatorAcceptsACardThatWasUsedElsewhereSinceItLastSawIt() {
+        BusCardClient card = issued("BC01", Category.NORMAL, 100_000);
+        assertTrue(in(card, 1, 0).accepted());
+        // Two rides at other validators this terminal never heard of: the counter only grew.
+        card.tapIn(32, 3201, NOW, 8_000, 0, com.buscard.common.CardConstants.RouteMode.FLAT);
+        card.tapIn(32, 3202, NOW, 8_000, 0, com.buscard.common.CardConstants.RouteMode.FLAT);
+        server.setDown(true);
+        TapResult tap = in(card, 1, 0);
+        assertTrue(tap.accepted(), tap.message());
+        assertFalse(tap.alert());
+    }
+
     @Test
     void lowBalanceWarningBelowTwentyThousand() {
         BusCardClient edge = issued("BC02", Category.NORMAL, 27_000);

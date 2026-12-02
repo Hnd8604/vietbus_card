@@ -44,10 +44,10 @@
 - [x] T1. Applet + common: biên, đường từ chối, tính nguyên tử, an toàn giao thức
 - [x] T2. Backend: ma trận phân quyền, đối soát, vòng đời thẻ, báo cáo
 - [x] T3. Desktop: service với JCardSim, mất mạng, gián đoạn giữa chừng
-- [ ] T4. Mọi tính năng 1-10 có test; bảng truy vết ở `docs/TEST_MATRIX.md`
+- [x] T4. Mọi tính năng 1-10 có test; bảng truy vết ở `docs/TEST_MATRIX.md`
 
 ## Hoàn thiện
-- [ ] H1. Test E2E: Backend thật + JCardSim chạy kịch bản đầy đủ (`scripts/e2e.sh`)
-- [ ] H2. Ứng dụng desktop khởi động được, có ảnh chụp từng màn hình
-- [ ] H3. Script chạy Linux (`run-backend.sh`, `run-desktop.sh`) và Windows; README đúng thực tế
+- [x] H1. Test E2E: Backend thật + JCardSim chạy kịch bản đầy đủ (`scripts/e2e.sh`)
+- [x] H2. Ứng dụng desktop khởi động được, có ảnh chụp từng màn hình
+- [x] H3. Script chạy Linux (`run-backend.sh`, `run-desktop.sh`) và Windows; README đúng thực tế
 - [ ] H4. Agent kiểm định độc lập rà lại 10 tính năng, không còn lỗi mức cao

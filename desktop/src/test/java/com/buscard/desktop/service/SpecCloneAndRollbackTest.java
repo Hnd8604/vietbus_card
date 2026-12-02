@@ -90,24 +90,21 @@ class SpecCloneAndRollbackTest extends SpecSupport {
     }
 
     @Test
-    void bothCopiesUsedOfflineAreCaughtAtSyncAndNothingIsDropped() {
+    void copyPresentedOfflineAfterTheOriginalMovedOnIsRefusedAndNothingIsDropped() {
+        // Tightened by the coordinator: this terminal has itself seen counter 2 (still queued), so the copy at
+        // counter 1 can be told apart offline and spec 8 requires refusing it.
         issued("BC01", Category.NORMAL, 100_000);
         copySlot("BC01", "COPY");
         server.setDown(true);
         assertTrue(in(use("BC01"), 1, 0, AT).accepted());
-        assertTrue(in(use("COPY"), 32, 0, AT.plusMinutes(4)).accepted(), "offline the copy cannot be told apart");
-        assertEquals(2, app.queue.size(), "two different records with one counter are both kept");
+        TapResult copy = in(use("COPY"), 32, 0, AT.plusMinutes(4));
+        assertFalse(copy.accepted(), "the copy is behind a counter this terminal has already seen");
+        assertTrue(copy.alert(), "a copied card raises an alert");
+        assertEquals(1, app.queue.size(), "the refused copy leaves nothing queued");
         server.setDown(false);
         app.transactions.syncAll();
-        assertEquals(0, app.queue.size());
-        assertEquals(1, app.queue.rejected().size(), "the conflicting record stays visible");
-        assertEquals(409, app.queue.rejected().get(0).status());
-        assertEquals("FRAUD", server.blacklist.get("BC01").get("source"));
-        CardSlotManager slots = app.slots;
-        assertFalse(in(use("BC01"), 1, 0, AT.plusMinutes(9)).accepted());
-        assertFalse(in(use("COPY"), 1, 0, AT.plusMinutes(9)).accepted());
-        assertTrue(slots.getClient().getInfo().state() == CardConstants.CardState.LOCKED,
-                "an online terminal locks a blacklisted chip");
+        assertEquals(0, app.queue.size(), "the original's record is delivered");
+        assertEquals(0, app.queue.rejected().size());
     }
 
     /**

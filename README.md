@@ -1,40 +1,106 @@
-# VietBus Card – Hệ thống thẻ xe buýt thông minh ứng dụng Java Card
+# VietBus Card – Hệ thống thẻ xe buýt thông minh dùng Java Card
 
-Java Card applet (chạy trên JCardSim) + Desktop Swing (máy bán vé, máy quẹt trên xe, Admin) + Backend Spring Boot/PostgreSQL.
+Applet Java Card (chạy trên JCardSim) + ứng dụng Desktop Swing (Quản trị, máy bán vé, máy quẹt trên xe) + Backend Spring Boot (H2 hoặc PostgreSQL). Đặc tả 10 tính năng nằm trong `CLAUDE.md`, hợp đồng REST trong `docs/API.md`.
 
 ## Cấu trúc
 
 | Module | Nội dung |
 |---|---|
-| `card-applet` | `BusCardApplet` — Java Card 3.0.5 classic (chỉ byte/short) |
-| `common` | Giao thức phía host: `BusCardClient`, `CardInfo`, `TxRecord`, `PassengerProfile`, RSA helpers |
-| `backend` | *(giai đoạn 3)* Spring Boot REST + PostgreSQL |
-| `desktop` | *(giai đoạn 4)* Swing + JCardSim |
+| `card-applet` | `BusCardApplet` — Java Card 3.0.5 classic (chỉ byte/short, không cấp phát sau install) |
+| `common` | Giao thức phía host: `BusCardClient`, `CardInfo`, `TxRecord`, `PassengerProfile`, RSA |
+| `backend` | Spring Boot 3 / Java 21 / JPA: REST, phân quyền, đối soát, báo cáo, nhật ký |
+| `desktop` | Swing + FlatLaf + JCardSim; nghiệp vụ ở `com.buscard.desktop.service` (không phụ thuộc Swing) |
+| `e2e` | Kịch bản đầu-cuối: Backend thật (jar) + dịch vụ desktop + thẻ JCardSim |
 
 ## Yêu cầu
 
-- JDK 21, Maven 3.9+
-- Docker (cho PostgreSQL): `docker compose up -d`
-- **jcardsim 3.0.5-SNAPSHOT** trong `~/.m2` (không có trên Maven Central — bản Central 2.2.2 quá cũ):
+- JDK 21, Maven 3.9+, Git (trên Windows dùng Git Bash cho các script `.sh`).
+- Python 3 và `curl` (chỉ cho `scripts/e2e.sh`).
+- Docker (tùy chọn, khi muốn dùng PostgreSQL thay H2).
+- Màn hình đồ họa cho ứng dụng Desktop.
+
+## Cài đặt một lần: jcardsim đã vá
 
 ```bash
-git clone --depth 1 https://github.com/licel/jcardsim.git
-git clone --depth 1 https://github.com/martinpaljak/oracle_javacard_sdks.git
-cd jcardsim
-JC_CLASSIC_HOME=$PWD/../oracle_javacard_sdks/jc305u3_kit mvn install -DskipTests -Djava.version=1.8
+scripts/setup-jcardsim.sh
 ```
 
-Applet được biên dịch với Java Card 3.0.5 API của Oracle SDK. File này không được đưa lên git, hãy tự chép vào `lib/`:
+Script tải mã nguồn jcardsim (commit cố định) và bộ Oracle Java Card SDK, chép `api_classic.jar` vào `lib/` (không đưa lên git), vá rồi cài `com.licel:jcardsim:3.0.5-vietbus` vào `~/.m2`. Cần mạng cho lần chạy này.
+
+**Vì sao phải vá:** jcardsim gốc sinh khóa bằng một nguồn ngẫu nhiên không có seed, nên *mọi thẻ mô phỏng có cùng cặp khóa RSA* và một thẻ sao chép vẫn qua được xác thực thử thách. Bản vá dùng `java.security.SecureRandom`, mỗi thẻ có khóa riêng. Không dùng bản jcardsim khác.
+
+## Build và kiểm thử
 
 ```bash
-mkdir -p lib && cp ../oracle_javacard_sdks/jc305u3_kit/lib/api_classic.jar lib/
+scripts/verify.sh            # build sạch + toàn bộ test các module
+scripts/e2e.sh               # Backend thật (H2 tạm, khóa chủ tạm, cổng trống) + desktop + thẻ, 22 bước
+E2E_SKIP_BUILD=1 scripts/e2e.sh   # dùng artifact đã build
+mvn -o -q -pl desktop test   # một module (sau khi đã install common, card-applet)
 ```
 
-## Build & test
+Bảng truy vết test theo 10 tính năng: `docs/TEST_MATRIX.md`.
+
+## Chạy Backend
+
+Mặc định dùng H2 dạng tệp (`./data/`, tính từ thư mục chạy), cổng 8080:
 
 ```bash
-mvn -pl common,card-applet test
+export BUSCARD_MASTER_KEY="$(head -c 32 /dev/urandom | base64)"   # giữ lại giá trị này!
+export BUSCARD_ADMIN_PASSWORD=... BUSCARD_KIOSK_PASSWORD=... BUSCARD_TERMINAL_PASSWORD=...
+./run-backend.sh                       # Windows: run-backend.bat
+./run-backend.sh --server.port=9090    # tham số thêm chuyển cho Spring
 ```
+
+PostgreSQL (profile `postgres`, đọc `BUSCARD_DB_URL`, `BUSCARD_DB_USER`, `BUSCARD_DB_PASSWORD`; mặc định `jdbc:postgresql://localhost:5432/buscard`, `buscard` / `buscard_dev`):
+
+```bash
+docker compose up -d                   # Postgres 16, mật khẩu lấy từ BUSCARD_DB_PASSWORD (mặc định buscard_dev)
+./run-backend.sh --spring.profiles.active=postgres
+```
+
+**Khóa chủ `BUSCARD_MASTER_KEY`** (base64 của 32 byte) mã hóa AES-256-GCM khóa riêng của nhà phát hành trong CSDL. Không đặt biến này thì Backend tạo và dùng tệp `./data/master.key`. Mất khóa chủ thì không giải mã được khóa issuer: mọi thẻ đã phát hành không nhận được lệnh issuer nữa. Hãy sao lưu nó tách khỏi CSDL.
+
+**Tài khoản dev** `admin`, `kiosk`, `terminal` được tạo khi CSDL còn trống, mật khẩu lấy từ `BUSCARD_ADMIN_PASSWORD`, `BUSCARD_KIOSK_PASSWORD`, `BUSCARD_TERMINAL_PASSWORD`; không đặt thì là `admin123`, `kiosk123`, `terminal123` và Backend ghi cảnh báo. Mật khẩu mặc định chỉ dùng để demo: đặt biến môi trường trước lần chạy đầu tiên. Đăng nhập sai 5 lần liên tiếp khóa tài khoản đó 5 phút. Phiên đăng nhập có hạn 12 giờ.
+
+## Chạy Desktop
+
+```bash
+BACKEND_URL=http://localhost:8080 ./run-desktop.sh     # Windows: set BACKEND_URL=... rồi run-desktop.bat
+```
+
+Script build `desktop/target/vietbus-desktop.jar` nếu chưa có và chạy với các cờ `--add-opens` mà JCardSim cần trên Java 21. Địa chỉ máy chủ cũng sửa được ở màn hình đăng nhập.
+
+Ứng dụng lưu dữ liệu trong thư mục `cards/` ở gốc repo (đã có trong `.gitignore`): ảnh thẻ ảo `slot_1..3` và các khe khác, hàng đợi giao dịch ngoại tuyến (`pending_tx_queue.json`), danh sách giao dịch bị Backend từ chối (`rejected_tx.json`), bộ đệm tuyến, thẻ, danh sách đen, phiếu phát hành dở. Không xóa tệp hàng đợi khi còn giao dịch chưa đồng bộ.
+
+Thẻ ảo do phiên bản applet cũ lưu có thể không đọc được nữa: ứng dụng báo và đề nghị làm trắng khe (Reset).
+
+## Vai trò và màn hình
+
+| Vai trò | Màn hình |
+|---|---|
+| ADMIN (thấy tất cả) | Quản trị thẻ (phát hành, cấp lại, tiếp tục phát hành dở, gia hạn, đổi đối tượng, đặt lại PIN, ghi lại hồ sơ, thu hồi), Hành khách và thẻ (đăng ký, sửa, ảnh; khóa/mở/báo mất/hủy báo mất/thu hồi/gắn hành khách không cần cắm thẻ), Danh sách đen, Báo cáo (biểu đồ lượt khách, doanh thu), Chuyến đi, Nhật ký hệ thống, Cảnh báo gian lận, Tuyến và giá |
+| KIOSK | Máy bán vé: nạp tiền, mua/gia hạn vé tháng, đổi PIN, xem/sửa hồ sơ, lịch sử giao dịch và chuyến đi |
+| TERMINAL | Máy quẹt trên xe: quẹt lên/xuống, nút "Trả bằng số dư" khi vé tháng sai tuyến |
+| mọi vai trò | Hàng đợi và APDU: giao dịch chờ đồng bộ, giao dịch bị từ chối (gửi lại được), nhật ký APDU đã che PIN và dữ liệu cá nhân |
+
+Màn hình đăng nhập có nút "Chạy máy quẹt ngoại tuyến": máy quẹt hoạt động không cần đăng nhập, giao dịch xếp hàng đợi đến khi đăng nhập lại. Phiên hết hạn thì ứng dụng hỏi đăng nhập lại, hàng đợi được giữ nguyên.
+
+Ảnh chụp: `docs/screenshots/` (Backend giả lập) và `docs/screenshots/real/` (Backend thật).
+
+## Demo nhanh 10 tính năng
+
+Chạy Backend, rồi Desktop, đăng nhập `admin`:
+
+1. **Phát hành & quản lý:** tab *Hành khách và thẻ* → thêm hành khách (có ảnh). Cắm *Thẻ ảo Slot 1* (thẻ trắng) → *Quản trị thẻ* → chọn hành khách, mã thẻ, PIN → *Phát hành và kích hoạt*. Trong *Thẻ đã phát hành*: khóa, báo mất (không cần thẻ), thu hồi; *Cấp lại...* chuyển số dư và vé tháng sang thẻ trắng khác.
+2. **PIN:** *Máy bán vé* → *Đổi mã PIN*. Nhập sai 5 lần thì thẻ khóa; mở bằng *Đặt lại PIN, ghi lại hồ sơ* ở *Quản trị thẻ*. Quẹt thẻ không hỏi PIN.
+3. **Hồ sơ mã hóa:** *Máy bán vé* → *Hồ sơ hành khách* → *Nhập PIN để xem hồ sơ*, sửa, chọn ảnh, lưu (ghi lên chip và Backend).
+4. **Ví:** *Máy bán vé* → nạp tiền (cần PIN, Backend ký). Số dư dưới 20.000 đ có cảnh báo ở máy bán vé và máy quẹt. *Lịch sử giao dịch* xem sau khi nhập PIN.
+5. **Quẹt thẻ:** *Máy quẹt trên xe*, chọn tuyến 01 (đồng giá, trừ khi lên) hoặc 86 (theo chặng, trừ khi xuống theo số trạm). Học sinh - sinh viên giảm 50 %, người cao tuổi và người khuyết tật miễn phí. Quên quẹt xuống thì lần lên sau bị thu giá tối đa của tuyến cũ.
+6. **Vé tháng:** *Máy bán vé* → chọn một tuyến hoặc liên tuyến; cùng loại và cùng tuyến thì cộng dồn 30 ngày, đổi loại thì tính từ hôm nay và phải xác nhận. Còn hạn thì quẹt không trừ tiền.
+7. **Kiểm tra khi quẹt:** thẻ hết hạn, bị khóa, trong danh sách đen, thiếu tiền hoặc vé tháng sai tuyến đều bị từ chối, màn hình vẫn hiện số dư.
+8. **Chống gian lận:** mỗi lần quẹt, máy gửi thử thách để thẻ ký RSA; thẻ sao chép hoặc ảnh thẻ bị quay lui (bộ đếm nhỏ hơn số máy đã biết) bị chặn. Máy quẹt online khóa luôn chip của thẻ trong danh sách đen. Giao dịch nào cũng có chữ ký thẻ, Backend đối soát và đánh dấu bất thường (tab *Cảnh báo gian lận*).
+9. **Thống kê:** tab *Báo cáo*, *Chuyến đi*, *Nhật ký hệ thống*.
+10. **Giao tiếp APDU:** tab *Hàng đợi và APDU* hiện từng lệnh APDU gửi tới thẻ JCardSim.
 
 ## Giao thức APDU (CLA = 0x80)
 
@@ -71,9 +137,14 @@ Quy tắc thẻ:
 - Khóa PIN (sai 5 lần) chỉ gỡ bằng UNBLOCK_PIN; thẻ trở về trạng thái trước khi khóa (PERSONALIZED hoặc ACTIVE, không bao giờ ACTIVE nếu chưa ACTIVATE). SET_STATUS ACTIVE bị từ chối `6985` khi PIN đang bị khóa, kể cả khi Admin đã khóa đè lên; UNBLOCK_PIN giữ nguyên khóa Admin. VERIFY_PIN trên thẻ thu hồi trả `6A92`.
 - Ảnh ghi dở (rút thẻ giữa chừng): `BusCardClient.readPhoto()` trả `null`, không bao giờ đệm số 0.
 
-## Ghi chú bảo mật
+## Ghi chú bảo mật và giới hạn
 
-- Hồ sơ/ảnh mã hóa AES-128-CBC bằng DEK ngẫu nhiên; DEK được bọc bằng `KEK = SHA-256(PIN ‖ salt)[0..16]`. Đổi PIN chỉ bọc lại DEK. Admin reset PIN ⇒ DEK mới, hồ sơ cũ bị xóa và ghi lại từ Backend.
-- Khóa riêng RSA của thẻ sinh trên thẻ, không có lệnh xuất.
-- Thẻ không có đồng hồ: máy đọc gửi ngày giờ trong lệnh; Backend đối soát thời gian và bộ đếm giao dịch.
+- Hồ sơ/ảnh mã hóa AES-128-CBC bằng DEK ngẫu nhiên; DEK được bọc bằng `KEK = SHA-256(PIN ‖ salt)[0..16]`. Đổi PIN chỉ bọc lại DEK. Admin đặt lại PIN ⇒ DEK mới, hồ sơ cũ bị xóa và được ghi lại từ bản ghi hành khách ở Backend.
+- Khóa riêng RSA của thẻ sinh trên thẻ, không có lệnh xuất. Khóa riêng issuer chỉ nằm ở Backend, mã hóa bằng khóa chủ.
+- Thẻ không có đồng hồ: máy đọc gửi ngày giờ trong lệnh; Backend đối soát thời gian, bộ đếm, số dư liền kề và phiếu ký nạp tiền.
+- Số dư và bộ đếm ở Backend chỉ thay đổi theo bản ghi có chữ ký thẻ; `/sync` không nhận số dư, bộ đếm hay vé tháng.
+- **Quẹt ngoại tuyến** chỉ chấp nhận thẻ mà chính máy đó đã từng xác minh online (khóa công khai, trạng thái, danh sách đen được lưu đệm). Thẻ mới phát hành phải quẹt online ở máy đó một lần.
+- Ngoại tuyến, máy quẹt so bộ đếm của chip với bộ đếm Backend mà máy biết lần cuối. Hai bản sao cùng dùng ngoại tuyến trước khi máy biết bộ đếm mới chỉ bị phát hiện khi đồng bộ (409, thẻ vào danh sách đen `FRAUD`).
 - RSA-1024 để chữ ký vừa một APDU ngắn; trên thẻ thật nên dùng RSA-2048 + extended APDU hoặc ECDSA P-256.
+- JCardSim lưu ảnh thẻ ảo (gồm khóa riêng của thẻ và PIN) **không mã hóa** trong `cards/`: đây là mô phỏng, không bảo vệ được như chip thật. Chép thư mục một khe là "sao chép thẻ"; hệ thống phát hiện qua bộ đếm như trên.
+- Nhật ký APDU che PIN, hồ sơ và ảnh; Backend không ghi payload UNBLOCK_PIN vào nhật ký.
