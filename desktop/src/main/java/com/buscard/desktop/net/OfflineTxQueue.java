@@ -10,7 +10,9 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CopyOnWriteArraySet;
 
 /**
  * Durable store of card-signed transactions the backend has not accepted yet. A transaction leaves the pending list
@@ -45,7 +47,7 @@ public class OfflineTxQueue {
     /** Transactions whose write to disk failed; retried with every later write. */
     private final List<PendingTx> unsaved = new ArrayList<>();
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
-    private final List<String> warnings = new CopyOnWriteArrayList<>();
+    private final Set<String> warnings = new CopyOnWriteArraySet<>();
 
     public OfflineTxQueue(Path dir) {
         pendingFile = new JsonFile<>(dir.resolve("pending_tx_queue.json"),
@@ -61,6 +63,11 @@ public class OfflineTxQueue {
     /** Problems the operator must know about (e.g. a corrupt file that was set aside). */
     public List<String> warnings() {
         return List.copyOf(warnings);
+    }
+
+    /** Records a storage problem the operator has to see. */
+    public void warn(String message) {
+        warnings.add(message);
     }
 
     /** @throws LocalStorageException if it is only held in memory; it is still part of {@link #pending()}. */

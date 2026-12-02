@@ -18,6 +18,8 @@ import com.buscard.desktop.service.TransactionService.Outcome;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Ticket machine: wallet, monthly pass, PIN and history. */
 public class KioskService {
@@ -44,6 +46,8 @@ public class KioskService {
     private final CardVerifier verifier;
     private final TransactionService transactions;
     private final CardWorkspace workspace;
+    /** Cards whose last top-up ended without an answer, with their counter before it. */
+    private final Map<String, Long> unknownTopUps = new ConcurrentHashMap<>();
 
     public KioskService(BackendClient backend, CardVerifier verifier, TransactionService transactions,
                         CardWorkspace workspace) {
@@ -59,15 +63,7 @@ public class KioskService {
 
     /** Verifies the PIN; if that blocks the card, the backend is told. */
     public void verifyPin(BusCardClient client, String pin) {
-        Inputs.pin(pin);
-        try {
-            client.verifyPin(pin);
-        } catch (CardStatusException e) {
-            if (e.sw() == CardConstants.SW_PIN_BLOCKED) {
-                reportState(client);
-            }
-            throw e;
-        }
+        verifier.verifyPin(client, pin);
     }
 
     public WalletResult topUp(BusCardClient client, String amountText, String pin, LocalDateTime now) {
@@ -77,8 +73,22 @@ public class KioskService {
         if (info.balance() + amount > CardConstants.MAX_BALANCE) {
             throw new ServiceException("Vượt hạn mức số dư của thẻ (" + Money.format(CardConstants.MAX_BALANCE) + ")");
         }
+        Long unknown = unknownTopUps.remove(info.cardId());
+        if (unknown != null && info.txCounter() > unknown) {
+            throw new ServiceException("Lần nạp trước bị gián đoạn nhưng thẻ ĐÃ ghi nhận giao dịch (số dư hiện tại "
+                    + Money.format(info.balance()) + "). Kiểm tra số dư và lịch sử trước khi nạp lại.");
+        }
         verifyPin(client, pin);
-        TxRecord tx = client.topUp(backend.issuer(), amount, now);
+        TxRecord tx;
+        try {
+            tx = client.topUp(backend.issuer(), amount, now);
+        } catch (CardStatusException | BackendException e) {
+            throw e; // refused: nothing was credited
+        } catch (RuntimeException e) {
+            unknownTopUps.put(info.cardId(), info.txCounter());
+            throw new ServiceException("Không rõ thẻ đã được nạp tiền hay chưa (" + Errors.describe(e) + "). Cắm lại "
+                    + "thẻ: máy sẽ kiểm tra thẻ trước khi cho nạp lại.", e);
+        }
         return new WalletResult(tx, transactions.submit(tx, true), tx.balanceAfter() < TerminalService.LOW_BALANCE);
     }
 
@@ -138,6 +148,9 @@ public class KioskService {
     private CardInfo requireUsable(BusCardClient client) {
         CardInfo info = client.getInfo();
         if (info.state() != CardState.ACTIVE) {
+            if (info.state() != CardState.INSTALLED) {
+                verifier.reportState(client); // e.g. a PIN lock that happened while offline
+            }
             throw new ServiceException("Thẻ không hoạt động: " + Labels.state(info, LocalDate.now()));
         }
         Check check = verifier.check(client, info);
@@ -158,14 +171,4 @@ public class KioskService {
         return info;
     }
 
-    private void reportState(BusCardClient client) {
-        try {
-            CardInfo info = client.getInfo();
-            if (verifier.check(client, info).genuine()) {
-                backend.syncCard(info);
-            }
-        } catch (BackendException | CardStatusException ignored) {
-            // The chip itself enforces the lock; the backend learns about it at the next contact.
-        }
-    }
 }

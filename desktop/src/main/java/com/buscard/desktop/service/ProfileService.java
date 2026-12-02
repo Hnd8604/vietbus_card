@@ -2,7 +2,9 @@ package com.buscard.desktop.service;
 
 import com.buscard.common.BusCardClient;
 import com.buscard.common.CardInfo;
+import com.buscard.common.CardStatusException;
 import com.buscard.common.PassengerProfile;
+import java.util.Arrays;
 import com.buscard.desktop.net.Api.Card;
 import com.buscard.desktop.net.Api.Passenger;
 import com.buscard.desktop.net.BackendClient;
@@ -16,8 +18,10 @@ public class ProfileService {
 
     private final BackendClient backend;
     private final CardWorkspace workspace;
+    private final CardVerifier verifier;
 
-    public ProfileService(BackendClient backend, CardWorkspace workspace) {
+    public ProfileService(BackendClient backend, CardWorkspace workspace, CardVerifier verifier) {
+        this.verifier = verifier;
         this.backend = backend;
         this.workspace = workspace;
     }
@@ -29,7 +33,7 @@ public class ProfileService {
     /** Verifies the PIN and loads the decrypted profile and photo into the workspace. */
     public void unlock(BusCardClient client, String pin) {
         workspace.clear();
-        client.verifyPin(Inputs.pin(pin));
+        verifier.verifyPin(client, pin);
         reload(client);
     }
 
@@ -65,7 +69,7 @@ public class ProfileService {
     /** Verifies the PIN, then rewrites profile and photo from the passenger record. */
     public void restore(BusCardClient client, String pin, long passengerId) {
         Snapshot snapshot = snapshot(passengerId);
-        client.verifyPin(Inputs.pin(pin));
+        verifier.verifyPin(client, pin);
         write(client, snapshot);
         reload(client);
     }
@@ -80,6 +84,28 @@ public class ProfileService {
         client.updateProfile(snapshot.profile());
         if (snapshot.photo() != null) {
             client.writePhoto(snapshot.photo());
+        }
+    }
+
+    /** Writes only what is missing or differs on the card (a photo write may have been cut off). */
+    boolean complete(BusCardClient client, Snapshot snapshot) {
+        boolean changed = false;
+        if (!snapshot.profile().equals(client.readProfile())) {
+            client.updateProfile(snapshot.profile());
+            changed = true;
+        }
+        if (snapshot.photo() != null && !Arrays.equals(snapshot.photo(), readPhoto(client))) {
+            client.writePhoto(snapshot.photo());
+            changed = true;
+        }
+        return changed;
+    }
+
+    private static byte[] readPhoto(BusCardClient client) {
+        try {
+            return client.readPhoto(client.getInfo().photoLength());
+        } catch (CardStatusException | IllegalArgumentException e) {
+            return null; // unreadable counts as missing
         }
     }
 

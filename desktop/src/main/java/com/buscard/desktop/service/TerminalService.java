@@ -4,6 +4,8 @@ import com.buscard.common.BusCardClient;
 import com.buscard.common.CardConstants.CardState;
 import com.buscard.common.CardConstants.PassType;
 import com.buscard.common.CardConstants.RouteMode;
+import com.buscard.common.CardConstants.TxType;
+import com.buscard.common.RsaKeys;
 import com.buscard.common.CardInfo;
 import com.buscard.common.CardStatusException;
 import com.buscard.common.TxRecord;
@@ -97,12 +99,11 @@ public class TerminalService {
             if (tapIn && info.isExpiredOn(now.toLocalDate())) {
                 return denied(true, info, false, check.online(), "Thẻ đã hết hạn từ " + info.cardExpiry(), List.of());
             }
-            if (check.online()) {
-                try {
-                    transactions.recoverLast(client, info, check.card().lastTxCounter());
-                } catch (RuntimeException ignored) {
-                    // Reconciliation is retried on the next online contact; it must not stop the passenger.
-                }
+            try {
+                // A record the chip made but nobody delivered (app died) goes first, online or not.
+                transactions.recoverLast(client, info, check.card().lastTxCounter(), check.online());
+            } catch (RuntimeException ignored) {
+                // Retried at the next contact; it must not stop the passenger.
             }
             if (tapIn && walletCardId == null && passForOtherRoute(info, route, now)) {
                 return refuseOtherRoute(info, check, route, now);
@@ -179,7 +180,11 @@ public class TerminalService {
         if (route.mode() == RouteMode.DISTANCE) {
             notes.add("Nhớ quẹt thẻ khi xuống xe");
         }
-        return accepted(true, tx, info.passCoversRoute(route.routeId(), now.toLocalDate()), check, notes);
+        String forged = forged(tx, info, check, TxType.TAP_IN, route, station);
+        if (forged != null) {
+            return denied(true, info, true, check.online(), forged, List.of());
+        }
+        return accepted(true, tx, tx.passUsed(), check, notes);
     }
 
     private TapResult closeTrip(BusCardClient client, CardInfo info, Check check, Route route, Station station,
@@ -192,9 +197,25 @@ public class TerminalService {
             return denied(false, info, false, check.online(), e.userMessage(),
                     List.of("Cước chuyến đi: " + Money.format(fare)));
         }
+        String forged = forged(tx, info, check, TxType.TAP_OUT, route, station);
+        if (forged != null) {
+            return denied(false, info, true, check.online(), forged, List.of());
+        }
         List<String> notes = new ArrayList<>();
         notes.add("Tuyến " + route.code() + ", trạm xuống " + station.name());
         return accepted(false, tx, tx.passUsed(), check, notes);
+    }
+
+    /**
+     * The record returned for a tap must be the one this card was asked to make, signed by its registered key
+     * (offline too: the key is cached). Otherwise something between reader and card answered. Null when genuine.
+     */
+    private static String forged(TxRecord tx, CardInfo info, Check check, TxType type, Route route, Station station) {
+        boolean signed = tx.verify(RsaKeys.fromBase64(check.card().publicKeyX509()));
+        boolean expected = tx.cardId().equals(info.cardId()) && tx.counter() == info.txCounter() + 1
+                && tx.type() == type && tx.route() == route.routeId() && tx.station() == station.stationId();
+        return signed && expected ? null : "Phát hiện gian lận: bản ghi giao dịch không do thẻ đã đăng ký tạo ra"
+                + (signed ? " (nội dung không khớp lượt quẹt)" : " (chữ ký RSA sai)");
     }
 
     private TapResult accepted(boolean tapIn, TxRecord tx, boolean passUsed, Check check, List<String> notes) {
@@ -208,11 +229,11 @@ public class TerminalService {
 
     private TapResult refuse(BusCardClient client, CardInfo info, boolean tapIn, Check check) {
         boolean alert = switch (check.verdict()) {
-            case UNKNOWN, CLONE, BLACKLISTED -> true;
+            case UNKNOWN, CLONE, ROLLBACK, BLACKLISTED -> true;
             default -> false;
         };
         List<String> notes = new ArrayList<>();
-        if (check.verdict() == Verdict.BLACKLISTED && check.online()) {
+        if ((check.verdict() == Verdict.BLACKLISTED || check.verdict() == Verdict.ROLLBACK) && check.online()) {
             try {
                 client.setStatus(backend.issuer(), CardState.LOCKED);
                 notes.add("Đã khóa chip của thẻ theo lệnh nhà phát hành");

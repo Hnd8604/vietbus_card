@@ -1,7 +1,11 @@
 package com.buscard.desktop.service;
 
 import com.buscard.common.BusCardClient;
+import com.buscard.common.CardConstants;
+import com.buscard.common.CardConstants.CardState;
 import com.buscard.common.CardInfo;
+import com.buscard.common.CardStatusException;
+import com.buscard.desktop.net.BackendException;
 import com.buscard.common.RsaKeys;
 import com.buscard.desktop.net.Api.Card;
 import com.buscard.desktop.net.AuthRequiredException;
@@ -18,7 +22,7 @@ import java.util.Arrays;
  */
 public class CardVerifier {
 
-    public enum Verdict { OK, UNKNOWN, UNKNOWN_OFFLINE, CLONE, BLACKLISTED, BLOCKED, EXPIRED, NO_BLACKLIST }
+    public enum Verdict { OK, UNKNOWN, UNKNOWN_OFFLINE, CLONE, ROLLBACK, BLACKLISTED, BLOCKED, EXPIRED, NO_BLACKLIST }
 
     /** {@code card} is null for unknown cards. {@code online} tells whether the backend answered. */
     public record Check(Verdict verdict, boolean online, Card card, String message) {
@@ -29,7 +33,8 @@ public class CardVerifier {
 
         /** The card proved it holds the registered key. */
         public boolean genuine() {
-            return verdict != Verdict.UNKNOWN && verdict != Verdict.UNKNOWN_OFFLINE && verdict != Verdict.CLONE;
+            return verdict != Verdict.UNKNOWN && verdict != Verdict.UNKNOWN_OFFLINE && verdict != Verdict.CLONE
+                    && verdict != Verdict.ROLLBACK;
         }
     }
 
@@ -70,6 +75,11 @@ public class CardVerifier {
             return new Check(Verdict.CLONE, online, card,
                     "Phát hiện thẻ giả mạo hoặc sao chép: chữ ký RSA không khớp khóa đã đăng ký");
         }
+        // A copy of a card image holds the genuine key; its counter, signed in the challenge, gives it away.
+        if (online && info.txCounter() < card.lastTxCounter()) {
+            return new Check(Verdict.ROLLBACK, true, card, "Phát hiện thẻ sao chép hoặc bị quay lui dữ liệu: bộ đếm "
+                    + "giao dịch trên chip (" + info.txCounter() + ") nhỏ hơn Backend (" + card.lastTxCounter() + ")");
+        }
         if (online ? card.blacklisted() : blacklist.contains(cardId)) {
             return new Check(Verdict.BLACKLISTED, online, card, "Thẻ nằm trong danh sách đen");
         }
@@ -86,6 +96,31 @@ public class CardVerifier {
                     + (card.statusReason() == null || card.statusReason().isBlank() ? ""
                             : " (" + card.statusReason() + ")"));
         };
+    }
+
+    /** Verifies the PIN; when that blocks the card, the backend is told right away. */
+    public void verifyPin(BusCardClient client, String pin) {
+        Inputs.pin(pin);
+        try {
+            client.verifyPin(pin);
+        } catch (CardStatusException e) {
+            if (e.sw() == CardConstants.SW_PIN_BLOCKED) {
+                reportState(client);
+            }
+            throw e;
+        }
+    }
+
+    /** Reports the chip state of a genuine card to the backend, if it can be reached. */
+    public void reportState(BusCardClient client) {
+        try {
+            CardInfo info = client.getInfo();
+            if (info.state() != CardState.INSTALLED && check(client, info).genuine()) {
+                backend.syncCard(info);
+            }
+        } catch (BackendException | CardStatusException ignored) {
+            // The chip enforces its own state; the backend learns it at the next contact.
+        }
     }
 
     private void remember(Card card) {

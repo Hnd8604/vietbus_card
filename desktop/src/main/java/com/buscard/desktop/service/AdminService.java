@@ -16,7 +16,6 @@ import com.buscard.desktop.net.BackendClient;
 import com.buscard.desktop.net.LocalCache;
 import com.buscard.desktop.net.LocalCache.IssueDraft;
 import com.buscard.desktop.service.CardVerifier.Check;
-import com.buscard.desktop.service.CardVerifier.Verdict;
 import com.buscard.desktop.service.TransactionService.Outcome;
 import com.buscard.desktop.service.TransactionService.Status;
 import java.time.LocalDate;
@@ -212,9 +211,8 @@ public class AdminService {
         }
         CardInfo info = client.getInfo();
         Card current = backend.syncCard(info);
-        client.verifyPin(pin);
-        if (client.readProfile() == null && card.passengerId() != null) {
-            profiles.write(client, profiles.snapshot(card.passengerId()));
+        verifier.verifyPin(client, pin);
+        if (card.passengerId() != null && profiles.complete(client, profiles.snapshot(card.passengerId()))) {
             steps.add("Ghi hồ sơ mã hóa AES lên thẻ");
         }
         cache.saveCard(current);
@@ -228,7 +226,7 @@ public class AdminService {
             card = settle(client, card.cardId());
         }
         if (card.pendingTransfer() > 0) {
-            client.verifyPin(pin);
+            verifier.verifyPin(client, pin);
             TxRecord tx = client.topUp(backend.issuer(BackendClient.PURPOSE_TRANSFER), card.pendingTransfer(), now);
             requireAccepted(transactions.submit(tx, true));
             steps.add("Chuyển số dư " + Money.format(tx.amount()));
@@ -241,7 +239,7 @@ public class AdminService {
                 return card;
             }
             int route = pass.passRoute() == null ? 0 : pass.passRoute();
-            client.verifyPin(pin);
+            verifier.verifyPin(client, pin);
             TxRecord tx = client.buyPass(pass.passType(), route, pass.passExpiry(), 0, now);
             requireAccepted(transactions.submit(tx, pass.passType(), route, pass.passExpiry(), true));
             steps.add("Chuyển vé tháng " + Labels.pass(pass.passType(), route, pass.passExpiry()));
@@ -390,7 +388,7 @@ public class AdminService {
                     + "dùng chức năng ghi lại hồ sơ.");
         }
         try {
-            client.verifyPin(newPin);
+            verifier.verifyPin(client, newPin);
             profiles.write(client, snapshot);
         } catch (RuntimeException e) {
             throw new ServiceException("Đã đặt lại PIN nhưng chưa ghi lại được hồ sơ: " + Errors.describe(e)
@@ -406,6 +404,7 @@ public class AdminService {
             throw new ServiceException("Thẻ chưa gắn với hành khách");
         }
         profiles.restore(client, pin, card.passengerId());
+        backend.syncCard(client.getInfo()); // e.g. finishing a PIN reset: the chip is usable again
     }
 
     private Check requireGenuine(BusCardClient client, CardInfo info) {
@@ -419,7 +418,7 @@ public class AdminService {
         if (!check.online()) {
             throw new ServiceException("Thao tác này cần kết nối Backend");
         }
-        if (check.verdict() == Verdict.UNKNOWN || check.verdict() == Verdict.CLONE) {
+        if (!check.genuine()) {
             throw new ServiceException(check.message());
         }
         return check;

@@ -96,6 +96,43 @@ class KioskServiceTest extends DesktopTest {
         assertTrue(server.tickets.isEmpty());
     }
 
+    /** The answer to TOP_UP is lost: before or after the chip executed it. */
+    private BusCardClient losingTopUpAnswer(BusCardClient card, boolean executed) {
+        var real = com.buscard.desktop.support.CardFaults.transportOf(card);
+        return new BusCardClient(cmd -> {
+            if (cmd.getINS() == com.buscard.common.CardConstants.INS_TOP_UP) {
+                if (executed) {
+                    real.transmit(cmd);
+                }
+                throw new IllegalStateException("Thẻ đã rời đầu đọc");
+            }
+            return real.transmit(cmd);
+        });
+    }
+
+    @Test
+    void retryAfterAnUnknownTopUpResultIsStoppedWhenTheChipWasCredited() {
+        BusCardClient card = issued("BC01", Category.NORMAL, 0);
+        ServiceException unknown = assertThrows(ServiceException.class,
+                () -> app.kiosk.topUp(losingTopUpAnswer(card, true), "50000", PIN, NOW));
+        assertTrue(unknown.getMessage().contains("Không rõ"), unknown.getMessage());
+        ServiceException warned = assertThrows(ServiceException.class,
+                () -> app.kiosk.topUp(card, "50000", PIN, NOW.plusMinutes(1)));
+        assertTrue(warned.getMessage().contains("ĐÃ ghi nhận"), warned.getMessage());
+        assertEquals(50_000, info().balance(), "credited once");
+        assertTrue(server.accepted.containsKey("BC01#1"), "the lost record was recovered from the chip");
+        // Warned once: the operator may now top up knowingly.
+        assertEquals(100_000, app.kiosk.topUp(card, "50000", PIN, NOW.plusMinutes(2)).tx().balanceAfter());
+    }
+
+    @Test
+    void retryAfterAnUnknownTopUpThatDidNotHappenProceeds() {
+        BusCardClient card = issued("BC01", Category.NORMAL, 0);
+        assertThrows(ServiceException.class, () -> app.kiosk.topUp(losingTopUpAnswer(card, false), "50000", PIN,
+                NOW));
+        assertEquals(50_000, app.kiosk.topUp(card, "50000", PIN, NOW.plusMinutes(1)).tx().balanceAfter());
+    }
+
     @Test
     void unauthorizedTopUpHasALabel() {
         assertEquals("Nạp tiền không được cấp phép, Lệch số dư",

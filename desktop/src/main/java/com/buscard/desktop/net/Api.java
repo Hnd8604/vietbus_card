@@ -55,6 +55,12 @@ public final class Api {
                        boolean blacklisted, String replacedBy, String replaces, long pendingTransfer,
                        TransferPass transferPass, String issuedAt, String updatedAt) {
 
+        public Card withLastTxCounter(long counter) {
+            return new Card(cardId, passengerId, passengerName, publicKeyX509, state, lockReason, adminStatus, status,
+                    statusReason, category, cardExpiry, balance, passType, passRoute, passExpiry, counter, blacklisted,
+                    replacedBy, replaces, pendingTransfer, transferPass, issuedAt, updatedAt);
+        }
+
         /** Copy kept on terminals: no passenger data. */
         public Card withoutPassenger() {
             return new Card(cardId, null, null, publicKeyX509, state, lockReason, adminStatus, status, statusReason,

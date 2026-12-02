@@ -9,11 +9,20 @@ import com.buscard.desktop.net.AuthRequiredException;
 import com.buscard.desktop.net.BackendClient;
 import com.buscard.desktop.net.BackendException;
 import com.buscard.desktop.net.BackendRejectedException;
+import com.buscard.desktop.net.LocalCache;
 import com.buscard.desktop.net.LocalStorageException;
+import com.buscard.desktop.net.ServerErrorException;
 import com.buscard.desktop.net.OfflineTxQueue;
 import com.buscard.desktop.net.OfflineTxQueue.PendingTx;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
@@ -31,16 +40,20 @@ public class TransactionService {
     public record SyncReport(int accepted, int rejected, int remaining) {
     }
 
-    private record FlushResult(int accepted, int rejected, BackendException stoppedBy) {
+    /** {@code stoppedBy}: why the card's remaining records were not sent; {@code storageError}: a failed write. */
+    private record FlushResult(Set<String> acceptedRaw, Map<String, String> rejectedRaw, BackendException stoppedBy,
+                               String storageError) {
     }
 
     private final BackendClient backend;
     private final OfflineTxQueue queue;
+    private final LocalCache cache;
     private final ReentrantLock sendLock = new ReentrantLock();
 
-    public TransactionService(BackendClient backend, OfflineTxQueue queue) {
+    public TransactionService(BackendClient backend, OfflineTxQueue queue, LocalCache cache) {
         this.backend = backend;
         this.queue = queue;
+        this.cache = cache;
     }
 
     public OfflineTxQueue queue() {
@@ -62,17 +75,22 @@ public class TransactionService {
         }
         sendLock.lock();
         try {
-            FlushResult result = flushCard(tx.cardId());
-            if (isPending(pending)) {
-                return queued(tx, result.stoppedBy() == null ? "chưa gửi được" : result.stoppedBy().getMessage(),
-                        storageError);
+            FlushResult result = flushCard(tx.cardId(), storageError == null ? null : pending);
+            if (result.acceptedRaw().contains(pending.rawBase64())) {
+                String problem = storageError != null ? storageError : result.storageError();
+                return new Outcome(Status.ACCEPTED, tx, problem == null ? "Đã đối soát với Backend"
+                        : "Backend đã nhận giao dịch, nhưng có lỗi lưu trữ: " + problem);
             }
-            String rejection = rejectionOf(pending);
-            return rejection == null
-                    ? new Outcome(Status.ACCEPTED, tx, storageError == null ? "Đã đối soát với Backend"
-                            : "Backend đã nhận giao dịch, nhưng có lỗi lưu trữ: " + storageError)
-                    : new Outcome(Status.REJECTED, tx, chipChanged(tx) + " Backend từ chối giao dịch: " + rejection
-                            + ". Giao dịch được giữ trong danh sách bị từ chối, không thực hiện lại trên thẻ.");
+            String rejection = result.rejectedRaw().get(pending.rawBase64());
+            if (rejection == null) {
+                rejection = rejectionOf(pending);
+            }
+            if (rejection != null) {
+                return new Outcome(Status.REJECTED, tx, chipChanged(tx) + " Backend từ chối giao dịch: " + rejection
+                        + ". Giao dịch được giữ trong danh sách bị từ chối, không thực hiện lại trên thẻ.");
+            }
+            return queued(tx, result.stoppedBy() == null ? "chưa gửi được" : result.stoppedBy().getMessage(),
+                    storageError != null ? storageError : result.storageError());
         } catch (LocalStorageException e) {
             return queued(tx, "chưa rõ kết quả gửi", e.getMessage());
         } finally {
@@ -84,7 +102,10 @@ public class TransactionService {
         return submit(tx, null, null, null, tryOnline);
     }
 
-    /** Sends everything pending, card by card. */
+    /**
+     * Sends everything pending, card by card. A card whose record the backend fails on (5xx) does not hold back the
+     * others; only a lost connection or session stops the round.
+     */
     public SyncReport syncAll() {
         int accepted = 0;
         int rejected = 0;
@@ -93,62 +114,110 @@ public class TransactionService {
         for (String cardId : cards) {
             sendLock.lock();
             try {
-                FlushResult r = flushCard(cardId);
-                accepted += r.accepted();
-                rejected += r.rejected();
-                if (r.stoppedBy() != null) {
+                FlushResult r = flushCard(cardId, null);
+                accepted += r.acceptedRaw().size();
+                rejected += r.rejectedRaw().size();
+                if (r.stoppedBy() != null && !(r.stoppedBy() instanceof ServerErrorException)) {
                     break;
                 }
             } finally {
                 sendLock.unlock();
             }
         }
-        return new SyncReport(accepted, rejected, queue.size());
+        int remaining;
+        try {
+            remaining = queue.size();
+        } catch (LocalStorageException e) {
+            remaining = -1;
+        }
+        return new SyncReport(accepted, rejected, remaining);
     }
 
     /**
      * Re-reads the last record from the chip when the backend is behind (e.g. the app died between the chip update
      * and the delivery).
      */
-    public void recoverLast(BusCardClient client, CardInfo info, long backendCounter) {
-        if (info.txCounter() <= backendCounter) {
+    public void recoverLast(BusCardClient client, CardInfo info, long backendCounter, boolean online) {
+        if (info.txCounter() <= backendCounter
+                || queue.pendingFor(info.cardId()).stream().anyMatch(p -> p.txCounter() >= info.txCounter())) {
             return;
         }
         TxRecord last = client.getLastTx();
+        if (last == null || last.counter() != info.txCounter() || !last.cardId().equals(info.cardId())) {
+            return;
+        }
         PendingTx pending = PendingTx.of(last, null, null, null);
         if (rejectionOf(pending) != null) {
             return;
         }
         if (last.type() == TxType.BUY_PASS) {
-            submit(last, info.passType(), info.passRoute(), info.passExpiry(), true);
+            submit(last, info.passType(), info.passRoute(), info.passExpiry(), online);
         } else {
-            submit(last, true);
+            submit(last, online);
         }
     }
 
-    private FlushResult flushCard(String cardId) {
-        int accepted = 0;
-        int rejected = 0;
-        for (PendingTx tx : queue.pendingFor(cardId)) {
+    public void recoverLast(BusCardClient client, CardInfo info, long backendCounter) {
+        recoverLast(client, info, backendCounter, true);
+    }
+
+    /** {@code extra}: a record to send in its place even if the queue could not store it. */
+    private FlushResult flushCard(String cardId, PendingTx extra) {
+        Set<String> accepted = new HashSet<>();
+        Map<String, String> rejected = new HashMap<>();
+        String storageError = null;
+        List<PendingTx> todo = new ArrayList<>();
+        try {
+            todo.addAll(queue.pendingFor(cardId));
+        } catch (LocalStorageException e) {
+            storageError = e.getMessage();
+        }
+        if (extra != null && todo.stream().noneMatch(p -> p.rawBase64().equals(extra.rawBase64()))) {
+            todo.add(extra);
+            todo.sort(Comparator.comparingLong(PendingTx::txCounter));
+        }
+        for (PendingTx tx : todo) {
             try {
                 backend.postTransaction(tx.cardId(), tx.txCounter(), tx.rawBase64(), tx.signatureBase64(),
                         tx.passType(), tx.passRoute(), tx.passExpiry());
+                accepted.add(tx.rawBase64());
+                delivered(tx);
                 queue.accepted(tx);
-                accepted++;
             } catch (AuthRequiredException e) {
-                return new FlushResult(accepted, rejected, e);
+                return new FlushResult(accepted, rejected, e, storageError);
             } catch (BackendRejectedException e) {
-                queue.rejected(tx, e.status(), e.getMessage());
-                rejected++;
+                rejected.put(tx.rawBase64(), e.getMessage());
+                try {
+                    queue.rejected(tx, e.status(), e.getMessage());
+                } catch (LocalStorageException storage) {
+                    // Still pending on disk: it is sent and refused again later, never lost.
+                    storageError = report(storage);
+                }
             } catch (BackendException e) {
-                return new FlushResult(accepted, rejected, e);
+                return new FlushResult(accepted, rejected, e, storageError);
+            } catch (LocalStorageException e) {
+                // Accepted, but the queue file could not be updated: a later resend is answered as a duplicate.
+                storageError = report(e);
             }
         }
-        return new FlushResult(accepted, rejected, null);
+        return new FlushResult(accepted, rejected, null, storageError);
     }
 
-    private boolean isPending(PendingTx tx) {
-        return queue.pending().stream().anyMatch(p -> p.rawBase64().equals(tx.rawBase64()));
+    private String report(LocalStorageException e) {
+        queue.warn(e.getMessage());
+        return e.getMessage();
+    }
+
+    /** Keeps the offline copy of the card's last delivered counter current. */
+    private void delivered(PendingTx tx) {
+        if (cache == null) {
+            return;
+        }
+        try {
+            cache.delivered(tx.cardId(), tx.txCounter());
+        } catch (LocalStorageException e) {
+            cache.warn(e.getMessage());
+        }
     }
 
     private String rejectionOf(PendingTx tx) {

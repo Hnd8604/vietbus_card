@@ -23,7 +23,7 @@
 - [x] D2. Admin: đăng ký hành khách, phát hành, khóa, báo mất không cần thẻ, cấp lại chuyển số dư, thu hồi, danh sách đen
 - [x] D3. Hồ sơ: ghi lại từ Backend sau khi reset PIN; ảnh không ghi nhầm sang thẻ khác
 - [x] D4. Ví: xem lịch sử tại máy bán vé, cảnh báo số dư thấp ở cả máy bán vé và máy quẹt
-- [ ] D5. Máy quẹt: tiền phạt theo tuyến trước có giảm giá; quẹt xuống cũng xác thực RSA + danh sách đen; offline từ chối thẻ chưa biết; luôn hiện số dư
+- [x] D5. Máy quẹt: tiền phạt theo tuyến trước có giảm giá; quẹt xuống cũng xác thực RSA + danh sách đen; offline từ chối thẻ chưa biết; luôn hiện số dư
 - [x] D6. Vé tháng: chỉ cộng dồn khi cùng loại và cùng tuyến; đổi loại thì tính từ hôm nay và có xác nhận
 - [x] D7. Hàng đợi offline tự đồng bộ định kỳ, đúng thứ tự, không làm mất giao dịch
 - [x] D8. Màn hình thống kê, chuyến đi, nhật ký, cảnh báo gian lận, quản lý tuyến giá
@@ -38,12 +38,12 @@
 - [x] S5. Applet + common: sửa 12 lỗi T1 tìm ra (tràn số phí phạt, khóa PIN bị gỡ qua khóa/mở admin, UNBLOCK kích hoạt thẻ, phạt theo ngày quẹt mới, cờ vé tháng sai, ...); 23 test đỏ phải xanh
 - [ ] S6. Backend + Desktop: thích ứng thay đổi giao thức của S5 (GET_LAST_TX thẻ chưa có giao dịch, cờ PASS_USED chỉ cho lượt hiện tại)
 
-- [ ] S7. Desktop: sửa 10 lỗi T3 tìm ra (treo vì HTTP trả dở, máy quẹt nhận bản ghi không do thẻ đã đăng ký ký, thẻ sao chép/quay lui không bị chặn khi online, ảnh hỏng khi phát hành dở, ...); 17 test đỏ phải xanh; FakeBackend đúng hợp đồng
+- [x] S7. Desktop: sửa 10 lỗi T3 tìm ra (treo vì HTTP trả dở, máy quẹt nhận bản ghi không do thẻ đã đăng ký ký, thẻ sao chép/quay lui không bị chặn khi online, ảnh hỏng khi phát hành dở, ...); 17 test đỏ phải xanh; FakeBackend đúng hợp đồng
 
 ## Kiểm thử (agent test-writer, viết theo đặc tả)
 - [x] T1. Applet + common: biên, đường từ chối, tính nguyên tử, an toàn giao thức
 - [ ] T2. Backend: ma trận phân quyền, đối soát, vòng đời thẻ, báo cáo
-- [ ] T3. Desktop: service với JCardSim, mất mạng, gián đoạn giữa chừng
+- [x] T3. Desktop: service với JCardSim, mất mạng, gián đoạn giữa chừng
 - [ ] T4. Mọi tính năng 1-10 có test; bảng truy vết ở `docs/TEST_MATRIX.md`
 
 ## Hoàn thiện

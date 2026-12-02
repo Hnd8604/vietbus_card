@@ -74,6 +74,14 @@ public class LocalCache {
         });
     }
 
+    /** The backend now holds {@code counter} of the card: an offline terminal must not recover it again. */
+    public void delivered(String cardId, long counter) {
+        Card cached = card(cardId);
+        if (cached != null && cached.lastTxCounter() < counter) {
+            saveCard(cached.withLastTxCounter(counter));
+        }
+    }
+
     public BlacklistSnapshot blacklist() {
         return blacklist.read();
     }

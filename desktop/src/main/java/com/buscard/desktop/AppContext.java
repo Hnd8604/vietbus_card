@@ -38,13 +38,13 @@ public final class AppContext implements AutoCloseable {
         slots = new CardSlotManager(dataDir);
         queue = new OfflineTxQueue(dataDir);
         cache = new LocalCache(dataDir);
-        transactions = new TransactionService(backend, queue);
+        transactions = new TransactionService(backend, queue, cache);
         blacklist = new BlacklistService(backend, cache);
         routes = new RouteService(backend, cache);
         CardVerifier verifier = new CardVerifier(backend, cache, blacklist);
         workspace = new CardWorkspace();
         slots.addListener(workspace);
-        profiles = new ProfileService(backend, workspace);
+        profiles = new ProfileService(backend, workspace, verifier);
         kiosk = new KioskService(backend, verifier, transactions, workspace);
         terminal = new TerminalService(backend, verifier, transactions, routes);
         admin = new AdminService(backend, cache, verifier, transactions, profiles);

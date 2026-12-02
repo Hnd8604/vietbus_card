@@ -97,6 +97,21 @@ public class CardSlotManager {
         }
     }
 
+    /** The saved virtual card cannot be used (e.g. written by an older applet); the slot can only be reset. */
+    public static final class UnreadableCardImageException extends RuntimeException {
+        private final String slotId;
+
+        UnreadableCardImageException(String slotId, Throwable cause) {
+            super("Không đọc được thẻ ảo '" + slotId + "' (có thể được lưu bởi phiên bản ứng dụng cũ). "
+                    + "Hãy làm trắng (Reset) khe này để dùng lại.", cause);
+            this.slotId = slotId;
+        }
+
+        public String slotId() {
+            return slotId;
+        }
+    }
+
     public interface CardSlotListener {
         void onCardInserted(String cardName, CardInfo info);
         void onCardEjected();
@@ -243,10 +258,15 @@ public class CardSlotManager {
 
         // Check if applet image already exists in this folder
         File appletImg = slotDir.resolve(simulatorAtr()).resolve(AIDUtil.toString(AID_BUSCARD)).toFile();
-        if (appletImg.exists()) {
-            sim.loadApplet(AID_BUSCARD, BusCardApplet.class);
-        } else {
-            sim.installApplet(AID_BUSCARD, BusCardApplet.class);
+        boolean saved = appletImg.exists();
+        try {
+            if (saved) {
+                sim.loadApplet(AID_BUSCARD, BusCardApplet.class);
+            } else {
+                sim.installApplet(AID_BUSCARD, BusCardApplet.class);
+            }
+        } catch (RuntimeException e) {
+            throw new UnreadableCardImageException(slotId, e);
         }
 
         BusCardClient client = new BusCardClient(cmd -> {
@@ -262,14 +282,23 @@ public class CardSlotManager {
             return response;
         });
         client.onApdu(this::log);
-        client.select();
+        CardInfo info;
+        try {
+            client.select();
+            info = client.getInfo();
+        } catch (RuntimeException e) {
+            if (!saved) {
+                throw e;
+            }
+            // An image written by an older applet version may load but not answer as this one expects.
+            throw new UnreadableCardImageException(slotId, e);
+        }
 
         this.activeSimulator = sim;
         this.activeClient = client;
         this.activeSlotId = slotId;
         this.isPersistentActive = true;
 
-        CardInfo info = client.getInfo();
         saveSlotMetadata(slotId, info);
         listeners.forEach(l -> l.onCardInserted(slotId, info));
         return info;

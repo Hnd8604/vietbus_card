@@ -206,6 +206,12 @@ public final class FakeBackend implements AutoCloseable {
                 status = 500;
                 body = Map.of("error", String.valueOf(e));
             }
+            boolean noData = ex.getRequestMethod().equals("DELETE") || path.equals("/api/auth/logout")
+                    || ex.getRequestMethod().equals("PUT") && path.endsWith("/photo");
+            if (status == 200 && noData) {
+                ex.sendResponseHeaders(204, -1); // docs/API.md: commands without data answer 204
+                return;
+            }
             byte[] out = json.writeValueAsBytes(body);
 
             ex.getResponseHeaders().set("Content-Type", "application/json");
@@ -252,7 +258,14 @@ public final class FakeBackend implements AutoCloseable {
             case "cards" -> cards(role, method, p, q, in);
             case "blacklist" -> blacklist(role, method, p, in);
             case "transactions" -> transactions(role, method, p, q, in);
-            case "trips" -> Map.of("items", sample("trips"), "total", sample("trips").size());
+            case "trips" -> {
+                List<Map<String, Object>> trips = sample("trips").stream()
+                        .filter(t -> q.get("cardId") == null || q.get("cardId").equals(t.get("cardId")))
+                        .filter(t -> q.get("routeId") == null
+                                || q.get("routeId").equals(String.valueOf(t.get("routeId"))))
+                        .toList();
+                yield Map.of("items", trips, "total", trips.size());
+            }
             case "reports" -> {
                 require(role, "ADMIN");
                 yield sample(p[1]) instanceof List<?> l && p[1].equals("summary") && !l.isEmpty() ? l.get(0)
@@ -314,6 +327,11 @@ public final class FakeBackend implements AutoCloseable {
                         || payload[0] != CardState.LOCKED.code || !blacklist.containsKey(cardId))) {
             throw new HttpError(403, "Không đủ quyền");
         }
+        boolean disables = ins == CardConstants.INS_SET_STATUS
+                && (payload[0] == CardState.LOCKED.code || payload[0] == CardState.REVOKED.code);
+        if ((card.adminStatus.equals("REVOKED") || card.adminStatus.equals("REPLACED")) && !disables) {
+            throw new HttpError(409, "Thẻ đã thu hồi hoặc đã cấp lại, chỉ được khóa hoặc thu hồi chip");
+        }
         if (ins == CardConstants.INS_TOP_UP) {
             long amount = CardCodec.readAmount(payload, 0);
             if (!status(card).equals("ACTIVE") || blacklist.containsKey(cardId)) {
@@ -350,7 +368,11 @@ public final class FakeBackend implements AutoCloseable {
         }
         if (p.length == 3) {
             if (method.equals("PUT")) {
-                photos.put(id, Base64.getDecoder().decode(in.path("photoBase64").asText()));
+                byte[] jpeg = Base64.getDecoder().decode(in.path("photoBase64").asText());
+                if (jpeg.length > 8 * 1024) {
+                    throw new HttpError(400, "Ảnh tối đa 8 KB");
+                }
+                photos.put(id, jpeg);
                 return Map.of();
             }
             if (!photos.containsKey(id)) {
@@ -475,6 +497,11 @@ public final class FakeBackend implements AutoCloseable {
         if (p[2].equals("sync")) {
             require(role, "ADMIN", "KIOSK");
             syncBodies.add(in);
+            String reported = in.path("state").asText();
+            if (c.state.equals("REVOKED") || reported.equals("PERSONALIZED")
+                    && (c.state.equals("ACTIVE") || c.state.equals("LOCKED"))) {
+                throw new HttpError(409, "Trạng thái chip không hợp lệ");
+            }
             c.state = in.path("state").asText();
             c.lockReason = in.path("lockReason").asText();
             if (role.equals("ADMIN")) {
@@ -512,7 +539,10 @@ public final class FakeBackend implements AutoCloseable {
                 }
                 CardRow n = register(in.path("newCardId").asText(), in, c.passengerId, c.category);
                 n.replaces = c.cardId;
-                n.pendingTransfer = c.balance;
+                // What the old card still owed from its own reissue moves on; its TRANSFER tickets die.
+                n.pendingTransfer = c.balance + c.pendingTransfer;
+                c.pendingTransfer = 0;
+                tickets.removeIf(k -> k.cardId().equals(c.cardId) && k.transfer());
                 if (!c.passType.equals("NONE") && !LocalDate.parse(c.passExpiry).isBefore(LocalDate.now())) {
                     n.transferPass = new LinkedHashMap<>();
                     n.transferPass.put("passType", c.passType);
@@ -529,7 +559,14 @@ public final class FakeBackend implements AutoCloseable {
         return dto(c, role);
     }
 
+    private static final List<String> SEVERITY = List.of("LOST", "MANUAL", "FRAUD", "REPLACED", "REVOKED");
+
+    /** One entry per card; a heavier source replaces a lighter one, never the other way round. */
     public void block(String cardId, String reason, String source) {
+        Map<String, Object> old = blacklist.get(cardId);
+        if (old != null && SEVERITY.indexOf(old.get("source")) >= SEVERITY.indexOf(source)) {
+            return;
+        }
         blacklist.put(cardId, Map.of("cardId", cardId, "reason", reason, "source", source, "createdBy", "admin",
                 "createdAt", "2026-11-21T08:00:00"));
     }
@@ -540,8 +577,16 @@ public final class FakeBackend implements AutoCloseable {
         }
         require(role, "ADMIN");
         if (method.equals("DELETE")) {
+            CardRow c = cards.get(p[1]);
+            if (c != null && List.of("LOST", "REVOKED", "REPLACED").contains(c.adminStatus)) {
+                throw new HttpError(409, "Thẻ " + c.adminStatus + " phải nằm trong danh sách đen");
+            }
             blacklist.remove(p[1]);
             return Map.of();
+        }
+        Map<String, Object> old = blacklist.get(in.path("cardId").asText());
+        if (old != null && SEVERITY.indexOf(old.get("source")) >= SEVERITY.indexOf("MANUAL")) {
+            throw new HttpError(409, "Thẻ đã có trong danh sách đen");
         }
         block(in.path("cardId").asText(), in.path("reason").asText(), "MANUAL");
         return blacklist.get(in.path("cardId").asText());
@@ -575,6 +620,10 @@ public final class FakeBackend implements AutoCloseable {
             return txDto(known);
         }
         accepted.put(tx.cardId() + "#" + tx.counter(), tx);
+        if (blacklist.containsKey(tx.cardId())) {
+            flag(tx, "BLACKLISTED_CARD");
+        }
+        checkNeighbours(tx);
         if (tx.counter() > c.lastTxCounter) {
             c.lastTxCounter = tx.counter();
             c.balance = tx.balanceAfter();
@@ -584,7 +633,7 @@ public final class FakeBackend implements AutoCloseable {
                 Ticket used = tickets.stream().filter(k -> k.cardId().equals(tx.cardId())
                         && k.amount() == tx.amount() && k.time().equals(tx.time())).findFirst().orElse(null);
                 if (used == null) {
-                    anomalies.put(tx.cardId() + "#" + tx.counter(), "UNAUTHORIZED_TOP_UP");
+                    flag(tx, "UNAUTHORIZED_TOP_UP");
                     block(tx.cardId(), "Nạp tiền không có phiếu", "FRAUD");
                 } else {
                     tickets.remove(used);
@@ -595,7 +644,7 @@ public final class FakeBackend implements AutoCloseable {
                 }
             }
             case BUY_PASS -> {
-                c.passType = PassType.of(tx.flags()).name();
+                c.passType = tx.purchasedPassType().name();
                 c.passRoute = tx.route();
                 c.passExpiry = in.path("passExpiry").asText();
                 if (c.transferPass != null && tx.amount() == 0
@@ -607,6 +656,44 @@ public final class FakeBackend implements AutoCloseable {
             default -> { }
         }
         return txDto(tx);
+    }
+
+    private void flag(TxRecord tx, String code) {
+        anomalies.merge(tx.cardId() + "#" + tx.counter(), code, (a, b) -> a.contains(b) ? a : a + "," + b);
+    }
+
+    private static boolean follows(long before, TxRecord t) {
+        return before + (t.type() == com.buscard.common.CardConstants.TxType.TOP_UP ? t.amount() : -t.amount())
+                == t.balanceAfter();
+    }
+
+    /** BALANCE_MISMATCH against the adjacent records (fraud), COUNTER_GAP until the previous one arrives. */
+    private void checkNeighbours(TxRecord tx) {
+        TxRecord previous = accepted.get(tx.cardId() + "#" + (tx.counter() - 1));
+        if (tx.counter() > 1 && previous == null) {
+            flag(tx, "COUNTER_GAP");
+        } else if (!follows(previous == null ? 0 : previous.balanceAfter(), tx)) {
+            flag(tx, "BALANCE_MISMATCH");
+            block(tx.cardId(), "Lệch số dư", "FRAUD");
+        }
+        TxRecord next = accepted.get(tx.cardId() + "#" + (tx.counter() + 1));
+        if (next != null) {
+            String key = next.cardId() + "#" + next.counter();
+            String codes = anomalies.get(key);
+            if (codes != null) {
+                String rest = java.util.Arrays.stream(codes.split(",")).filter(x -> !x.equals("COUNTER_GAP"))
+                        .collect(java.util.stream.Collectors.joining(","));
+                if (rest.isEmpty()) {
+                    anomalies.remove(key);
+                } else {
+                    anomalies.put(key, rest);
+                }
+            }
+            if (!follows(tx.balanceAfter(), next)) {
+                flag(next, "BALANCE_MISMATCH");
+                block(tx.cardId(), "Lệch số dư", "FRAUD");
+            }
+        }
     }
 
     /** Anomaly code by "cardId#counter". */

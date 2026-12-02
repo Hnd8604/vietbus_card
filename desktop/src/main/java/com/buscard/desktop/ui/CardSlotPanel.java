@@ -4,6 +4,7 @@ import com.buscard.common.CardConstants.CardState;
 import com.buscard.common.CardConstants;
 import com.buscard.common.CardConstants.PassType;
 import com.buscard.common.CardInfo;
+import com.buscard.desktop.service.Errors;
 import com.buscard.desktop.service.KioskService;
 import com.buscard.desktop.service.Labels;
 import com.buscard.desktop.service.Money;
@@ -145,7 +146,16 @@ public class CardSlotPanel extends JPanel implements CardSlotManager.CardSlotLis
         CardSlotInfo selected = (CardSlotInfo) cardSelector.getSelectedItem();
         if (selected == null) return;
 
-        Async.card(this, () -> slotManager.insertSlot(selected), info -> { });
+        Async.card(this, () -> slotManager.insertSlot(selected), info -> { }, t -> {
+            if (t instanceof CardSlotManager.UnreadableCardImageException unreadable) {
+                if (Dialogs.confirm(this, unreadable.getMessage() + "\nLàm trắng khe này ngay? Dữ liệu trên thẻ ảo sẽ mất.")) {
+                    slotManager.resetCardSlot(unreadable.slotId());
+                    refreshCardSelector();
+                }
+            } else {
+                Dialogs.error(this, Errors.describe(t));
+            }
+        });
     }
 
     private void onEjectClicked() {

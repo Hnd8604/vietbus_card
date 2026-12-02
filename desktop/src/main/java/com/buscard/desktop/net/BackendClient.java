@@ -40,6 +40,10 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 /**
@@ -54,6 +58,8 @@ public class BackendClient {
     public static final String PURPOSE_TRANSFER = "TRANSFER";
 
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
+    /** Upper bound of one call, body included. */
+    private static final Duration DEADLINE = Duration.ofSeconds(6);
 
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(2)).build();
@@ -406,12 +412,23 @@ public class BackendClient {
                 req.header("Content-Type", "application/json")
                         .method(method, HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
             }
-            resp = http.send(req.build(), HttpResponse.BodyHandlers.ofString());
+            // The request timeout does not cover a body that stalls after the headers: bound the whole exchange.
+            CompletableFuture<HttpResponse<String>> pending =
+                    http.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString());
+            try {
+                resp = pending.get(DEADLINE.toMillis(), TimeUnit.MILLISECONDS);
+            } finally {
+                pending.cancel(true);
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new BackendUnavailableException("Yêu cầu tới Backend bị ngắt", e);
+        } catch (TimeoutException e) {
+            throw new BackendUnavailableException("Backend không trả lời kịp (" + baseUrl + ")", e);
+        } catch (ExecutionException e) {
+            throw new BackendUnavailableException("Không kết nối được Backend (" + baseUrl + ")", e.getCause());
         } catch (IOException e) {
-            throw new BackendUnavailableException("Không kết nối được Backend (" + baseUrl + ")", e);
+            throw new BackendUnavailableException("Không gửi được yêu cầu tới Backend (" + baseUrl + ")", e);
         }
         int status = resp.statusCode();
         if (status >= 200 && status < 300) {
@@ -430,7 +447,7 @@ public class BackendClient {
         }
         // A redirect or the like does not come from our backend: nothing was decided about the request.
         if (status < 400 || status >= 500 || status == 408) {
-            throw new BackendUnavailableException("Backend tạm thời lỗi (HTTP " + status + "): " + error, null);
+            throw new ServerErrorException("Backend tạm thời lỗi (HTTP " + status + "): " + error);
         }
         throw new BackendRejectedException(status, status == 403 && error.isBlank()
                 ? "Tài khoản không có quyền thực hiện thao tác này" : error + " (HTTP " + status + ")");

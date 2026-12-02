@@ -26,6 +26,26 @@ class CardSlotManagerTest extends DesktopTest {
     }
 
     @Test
+    void unreadableSavedCardIsReportedAndCanBeReset() throws Exception {
+        issued("BC01", Category.NORMAL, 50_000);
+        app.slots.eject();
+        try (var files = java.nio.file.Files.walk(dir.resolve("BC01"))) {
+            for (var f : files.filter(java.nio.file.Files::isRegularFile)
+                    .filter(f -> f.getFileName().toString().matches("[0-9A-Fa-f]{10,}")).toList()) {
+                java.nio.file.Files.write(f, new byte[] {1, 2, 3, 4, 5, 6, 7, 8}); // e.g. an older applet layout
+            }
+        }
+        CardSlotManager.UnreadableCardImageException e = assertThrows(
+                CardSlotManager.UnreadableCardImageException.class, () -> app.slots.insertSavedSimulatedCard("BC01"));
+        assertEquals("BC01", e.slotId());
+        assertTrue(e.getMessage().contains("Reset"));
+        assertEquals(false, app.slots.isCardInserted());
+        app.slots.resetCardSlot("BC01");
+        assertEquals(com.buscard.common.CardConstants.CardState.INSTALLED,
+                app.slots.insertSavedSimulatedCard("BC01").state());
+    }
+
+    @Test
     void usesOnlyItsOwnDirectory() {
         assertTrue(app.slots.listAvailableSlots().stream().anyMatch(s -> s.slotId.equals("slot_1")));
         assertTrue(dir.resolve("slot_1").toFile().isDirectory());

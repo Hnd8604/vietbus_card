@@ -89,6 +89,16 @@ class BackendClientTest {
     }
 
     @Test
+    void serverErrorIsDistinguishedFromALostConnection() {
+        client.login("admin", "admin123");
+        server.failNext("GET /api/routes", 502);
+        assertThrows(ServerErrorException.class, () -> client.routes());
+        server.setDown(true);
+        BackendUnavailableException down = assertThrows(BackendUnavailableException.class, () -> client.routes());
+        assertFalse(down instanceof ServerErrorException);
+    }
+
+    @Test
     void invalidServerAddressIsRefused() {
         assertThrows(IllegalArgumentException.class, () -> client.setBaseUrl("not a url"));
         assertEquals(server.url(), client.getBaseUrl());
