@@ -94,3 +94,10 @@ Tài khoản dev được tạo khi CSDL trống: `admin`, `kiosk`, `terminal`; 
 ### Khác
 - H2 không dùng `AUTO_SERVER` (không mở cổng TCP).
 - Giới hạn đã biết: hai lượt quẹt khác nhau cùng tuyến, trạm, số tiền, phút và bộ đếm cho bản ghi giống hệt; Backend coi là gửi lại.
+
+### Bổ sung sau kiểm định lại (Q4)
+- Đối soát giá vé không bao giờ bỏ qua một bản ghi vì thiếu bộ đếm phía trước. Mỗi bản ghi được xét với ngữ cảnh gần nhất đang có: quẹt xuống dùng bản ghi quẹt lên liền trước của chuyến đó, vé tháng tính từ các phiếu BUY_PASS đã ký. Thiếu ngữ cảnh thì giả định có lợi nhất cho hành khách mà vẫn khớp dữ liệu đã biết. Khoảng trống bộ đếm chưa được bù sau 72 giờ, trong khi thẻ đã có giao dịch mới hơn được nộp: `COUNTER_GAP_STALE` + nhật ký, không tự đưa vào danh sách đen.
+- Đối tượng dùng khi đối soát: mọi đối tượng thẻ có trong khoảng từ 30 ngày trước đến 24 giờ sau thời điểm bản ghi (bù đồng hồ máy quẹt chỉ đến phút hoặc lệch giờ). `FARE_MISMATCH` chỉ gắn khi số tiền khác giá của mọi đối tượng thẻ có trong ±10 phút quanh thời điểm đó. Quy tắc FRAUD giữ nguyên, nhưng dùng khoảng thời gian mới này.
+- Ký TOP_UP và BUY_PASS: thời điểm trong payload không được muộn hơn giờ máy chủ quá 5 phút (409). Vé tháng chỉ có hiệu lực từ ngày mua đến hạn; lượt `PASS_USED` trước ngày mua là `PASS_NOT_FOUND`.
+- Phiên chủ thẻ gắn với phiên đăng nhập (token) đã mở nó, không phải tên tài khoản.
+- Bản ghi `UNAUTHORIZED_PASS` không tính vào `passRevenue`.
