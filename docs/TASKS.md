@@ -40,6 +40,10 @@
 
 - [x] S7. Desktop: sửa 10 lỗi T3 tìm ra (treo vì HTTP trả dở, máy quẹt nhận bản ghi không do thẻ đã đăng ký ký, thẻ sao chép/quay lui không bị chặn khi online, ảnh hỏng khi phát hành dở, ...); 17 test đỏ phải xanh; FakeBackend đúng hợp đồng
 
+- [ ] Q1. Applet + common: BUY_PASS do issuer ký; INTERNAL_AUTH P1=01 chứng minh đã nhập PIN (H4: H1, M2)
+- [ ] Q2. Backend: phiếu BUY_PASS, đối soát giá vé (FARE_MISMATCH, PASS_NOT_FOUND), phiên chủ thẻ cho KIOSK, đổi đối tượng lan sang thẻ, báo gian lận từ máy quẹt, bỏ AUTO_SERVER (H4: H1, H2, M1, M2, M3, L1)
+- [ ] Q3. Desktop: mua vé qua chữ ký issuer, phiên chủ thẻ ở máy bán vé, giá theo đối tượng Backend + ghi lại chip, báo gian lận khi phát hiện thẻ quay lui (H4)
+
 ## Kiểm thử (agent test-writer, viết theo đặc tả)
 - [x] T1. Applet + common: biên, đường từ chối, tính nguyên tử, an toàn giao thức
 - [x] T2. Backend: ma trận phân quyền, đối soát, vòng đời thẻ, báo cáo

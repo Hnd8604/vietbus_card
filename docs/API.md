@@ -56,3 +56,35 @@ Tài khoản dev được tạo khi CSDL trống: `admin`, `kiosk`, `terminal`; 
 `Route = {routeId, code, name, mode, baseFare, farePerStation, maxFare, monthlyPassPrice, stations:[{stationId,sequenceOrder,name}]}`
 - `GET /api/routes`, `GET /api/fares/quote`, `GET /api/passes/pricing` (mọi vai trò, giữ như hiện có)
 - `POST /api/routes`, `PUT /api/routes/{id}`, `DELETE /api/routes/{id}` (ADMIN; xóa tuyến đã có giao dịch hoặc vé tháng: 409; tuyến đã có giao dịch không đổi được `mode`, không bỏ được trạm đã dùng: 409)
+
+## Bổ sung sau kiểm định H4 (ưu tiên hơn các mục trên nếu mâu thuẫn)
+
+### Thẻ (applet)
+- `BUY_PASS` trở thành lệnh do issuer ký, giống `TOP_UP`: cần PIN + `GET_CHALLENGE`; dữ liệu `passType(1) route(2) newExpiry(4) price(4) dateTime(6) || chữ ký issuer(128)`. Không có chữ ký hợp lệ: `6A96`, thẻ không đổi.
+- `INTERNAL_AUTH` với `P1=01`: chỉ trả lời khi PIN đã xác thực trong phiên (nếu không: `6982`), ký `challenge ‖ cardId ‖ txCounter ‖ 01`. `P1=00` giữ nguyên như cũ.
+
+### Thử thách từ Backend
+- `GET /api/cards/{id}/challenge` (mọi vai trò) → `{challengeBase64, expiresAt}`: 16 byte, dùng một lần, hết hạn sau 2 phút.
+
+### Phiên chủ thẻ (yêu cầu PIN của đặc tả 2, 3, 4 được bảo đảm ở Backend)
+- `POST /api/cards/{id}/holder-session` (KIOSK, ADMIN) `{challengeBase64, signatureBase64}`: chữ ký `INTERNAL_AUTH P1=01` của thẻ trên thử thách vừa lấy → `{token, expiresAt}` (10 phút, chỉ cho thẻ đó và hành khách của nó). Gửi kèm header `X-Card-Session: <token>`.
+- KIOSK **bắt buộc** có phiên chủ thẻ đúng thẻ/hành khách cho: `GET/PUT /api/passengers/{id}`, ảnh, `GET /api/transactions/card/{id}`, `GET /api/trips?cardId=`. KIOSK không được `GET /api/passengers` (danh sách) và `GET /api/cards` (danh sách): 403. `GET /api/cards/{id}` với KIOSK không có phiên: bỏ thông tin hành khách như TERMINAL. ADMIN không đổi.
+
+### Mua vé tháng
+- `POST /api/issuer/sign` nhận `INS_BUY_PASS` (ADMIN, KIOSK). Backend chỉ ký khi: thẻ ACTIVE, không trong danh sách đen; `price` đúng giá Backend tính theo đối tượng **của thẻ ở Backend**; `newExpiry` đúng quy tắc (cộng dồn tối đa 30 ngày khi cùng loại và tuyến với vé còn hạn đã đối soát, nếu không thì từ ngày trong payload). Vé chuyển khi cấp lại: chỉ ADMIN, `purpose:"TRANSFER"`, giá 0, đúng `transferPass`.
+- Mỗi lần ký lưu một phiếu như TOP_UP. Bản ghi BUY_PASS không khớp phiếu chưa dùng: `UNAUTHORIZED_PASS`, thẻ vào danh sách đen `FRAUD`, vé không được công nhận.
+
+### Đối soát giá vé
+- `FARE_MISMATCH`: lượt có trừ tiền mà số tiền khác giá tính từ tuyến, trạm, đối tượng (và tiền phạt nếu có cờ phạt). Quẹt xuống: theo số trạm từ trạm lên của chuyến. Lượt có `PASS_USED` mà Backend không có vé đã đối soát phủ tuyến và ngày đó (khi không còn bộ đếm thiếu phía trước): `PASS_NOT_FOUND`.
+- Đưa vào danh sách đen `FRAUD` khi số tiền thấp hơn giá của **mọi** đối tượng mà thẻ có trong 30 ngày qua, và với `PASS_NOT_FOUND`. Các trường hợp khác chỉ gắn cờ.
+- Giới hạn đã biết: đầu đọc giả khai trạm xuống sớm hơn với đúng giá của trạm đó thì không phát hiện được.
+
+### Đối tượng ưu tiên
+- ADMIN đổi `category` của hành khách thì Backend đổi category của các thẻ chưa thu hồi của người đó, lưu lịch sử đổi, và đặt `categoryPendingOnChip=true` (thêm vào Card) cho tới khi `/sync` báo chip đã đúng. Máy quẹt online tính giá theo category Backend khi khác chip; máy bán vé/admin tự ghi `UPDATE_PARAMS` lên chip ở lần chạm kế tiếp.
+
+### Báo gian lận từ máy quẹt
+- `POST /api/cards/{id}/fraud-report` (mọi vai trò) `{challengeBase64, signatureBase64, reason}`: chữ ký `INTERNAL_AUTH P1=00` trên thử thách vừa lấy. Nếu bộ đếm trong chữ ký nhỏ hơn `lastTxCounter`: thẻ vào danh sách đen `FRAUD`, trả Card (sau đó TERMINAL được ký SET_STATUS LOCKED). Không chứng minh được: 422, không đổi gì. Ghi nhật ký.
+
+### Khác
+- H2 không dùng `AUTO_SERVER` (không mở cổng TCP).
+- Giới hạn đã biết: hai lượt quẹt khác nhau cùng tuyến, trạm, số tiền, phút và bộ đếm cho bản ghi giống hệt; Backend coi là gửi lại.
