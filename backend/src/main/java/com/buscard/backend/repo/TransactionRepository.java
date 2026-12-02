@@ -24,7 +24,10 @@ public interface TransactionRepository extends JpaRepository<TransactionEntity, 
 
     Optional<TransactionEntity> findByCardIdAndTxCounter(String cardId, long txCounter);
 
-    boolean existsByCardIdAndTxTypeAndTxCounterGreaterThan(String cardId, TxType txType, long txCounter);
+    List<TransactionEntity> findByCardIdAndTxTypeOrderByTxCounterAsc(String cardId, TxType txType);
+
+    @Query("select t.txCounter from TransactionEntity t where t.cardId = :cardId order by t.txCounter")
+    List<Long> findCounters(String cardId);
 
     boolean existsByRouteId(int routeId);
 

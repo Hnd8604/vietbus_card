@@ -36,13 +36,13 @@
 - [x] S4. Desktop: 429 báo đúng là tài khoản tạm khóa
 
 - [x] S5. Applet + common: sửa 12 lỗi T1 tìm ra (tràn số phí phạt, khóa PIN bị gỡ qua khóa/mở admin, UNBLOCK kích hoạt thẻ, phạt theo ngày quẹt mới, cờ vé tháng sai, ...); 23 test đỏ phải xanh
-- [ ] S6. Backend + Desktop: thích ứng thay đổi giao thức của S5 (GET_LAST_TX thẻ chưa có giao dịch, cờ PASS_USED chỉ cho lượt hiện tại)
+- [x] S6. Backend + Desktop: thích ứng thay đổi giao thức của S5 (GET_LAST_TX thẻ chưa có giao dịch, cờ PASS_USED chỉ cho lượt hiện tại)
 
 - [x] S7. Desktop: sửa 10 lỗi T3 tìm ra (treo vì HTTP trả dở, máy quẹt nhận bản ghi không do thẻ đã đăng ký ký, thẻ sao chép/quay lui không bị chặn khi online, ảnh hỏng khi phát hành dở, ...); 17 test đỏ phải xanh; FakeBackend đúng hợp đồng
 
 ## Kiểm thử (agent test-writer, viết theo đặc tả)
 - [x] T1. Applet + common: biên, đường từ chối, tính nguyên tử, an toàn giao thức
-- [ ] T2. Backend: ma trận phân quyền, đối soát, vòng đời thẻ, báo cáo
+- [x] T2. Backend: ma trận phân quyền, đối soát, vòng đời thẻ, báo cáo
 - [x] T3. Desktop: service với JCardSim, mất mạng, gián đoạn giữa chừng
 - [ ] T4. Mọi tính năng 1-10 có test; bảng truy vết ở `docs/TEST_MATRIX.md`
 

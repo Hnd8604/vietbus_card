@@ -129,7 +129,7 @@ public class TransactionService {
             }
         }
         if (record.type() == TxType.BUY_PASS) {
-            applyPass(card, record, passExpiry, anomalies);
+            recordPassPurchase(card, entity, record, passExpiry);
         }
         if (record.counter() > card.getLastTxCounter()) {
             card.setBalance(record.balanceAfter());
@@ -138,6 +138,8 @@ public class TransactionService {
         card.setUpdatedAt(clock.instant());
 
         setAnomalies(entity, anomalies);
+        replayPasses(card);
+        anomalies = anomaliesOf(entity);
         if (!anomalies.isEmpty()) {
             audit.record("TX_ANOMALY", card.getCardId(),
                     "Bộ đếm " + record.counter() + ": " + entity.getAnomaly(), false);
@@ -182,48 +184,89 @@ public class TransactionService {
         return balanceBefore + delta == t.getBalanceAfter();
     }
 
-    /** The type is signed (flags) and so is the route; an underpaid pass is never recognised by the backend. */
-    private void applyPass(CardEntity card, TxRecord record, LocalDate claimedExpiry, Set<Anomaly> anomalies) {
-        PassType type = record.flags() == PassType.SINGLE_ROUTE.code ? PassType.SINGLE_ROUTE
-                : record.flags() == PassType.INTERLINE.code ? PassType.INTERLINE : null;
+    /**
+     * Notes what a BUY_PASS record bought. The card's pass itself is derived by {@link #replayPasses}. The type and
+     * route are signed; the expiry is only the terminal's claim.
+     */
+    private void recordPassPurchase(CardEntity card, TransactionEntity entity, TxRecord record, LocalDate claim) {
+        PassType type = record.purchasedPassType();
         if (type == null) {
-            anomalies.add(Anomaly.PASS_PRICE_MISMATCH);
+            entity.setPassPurchase(claim, false, false);
             return;
         }
         int route = type == PassType.INTERLINE ? 0 : record.route();
-        LocalDate expiry;
-        if (record.amount() == 0 && type == card.getTransferPassType()
+        boolean transfer = record.amount() == 0 && type == card.getTransferPassType()
                 && (type == PassType.INTERLINE || Integer.valueOf(route).equals(card.getTransferPassRoute()))
-                && claimedExpiry != null && claimedExpiry.equals(card.getTransferPassExpiry())) {
+                && claim != null && claim.equals(card.getTransferPassExpiry());
+        if (transfer) {
             card.setTransferPassType(null);
             card.setTransferPassRoute(null);
             card.setTransferPassExpiry(null);
-            audit.record("CARD_PASS_TRANSFER_DONE", card.getCardId(), type + " đến " + claimedExpiry, true);
-            expiry = claimedExpiry;
-        } else {
-            if (record.amount() == 0 || record.amount() < price(type, route, card)) {
-                anomalies.add(Anomaly.PASS_PRICE_MISMATCH);
-                return;
-            }
-            LocalDate start = record.time().toLocalDate();
-            if (card.getPassType() == type && card.getPassRoute() == route && card.getPassExpiry() != null
-                    && card.getPassExpiry().isAfter(start)) {
-                start = card.getPassExpiry();
-            }
-            LocalDate latest = start.plusDays(MAX_PASS_DAYS);
-            expiry = claimedExpiry == null ? start.plusDays(30) : claimedExpiry;
-            // With earlier records still missing, a renewal may build on a pass we have not seen yet.
-            if (expiry.isAfter(latest) && !anomalies.contains(Anomaly.COUNTER_GAP)) {
-                anomalies.add(Anomaly.PASS_PRICE_MISMATCH); // paid for one month, claims more
-                expiry = latest;
-            }
+            audit.record("CARD_PASS_TRANSFER_DONE", card.getCardId(), type + " đến " + claim, true);
         }
-        if (!transactions.existsByCardIdAndTxTypeAndTxCounterGreaterThan(
-                card.getCardId(), TxType.BUY_PASS, record.counter())) {
-            card.setPassType(type);
-            card.setPassRoute(route);
-            card.setPassExpiry(expiry);
+        entity.setPassPurchase(claim, transfer || record.amount() > 0 && record.amount() >= price(type, route, card),
+                transfer);
+    }
+
+    /**
+     * Rebuilds the card's pass from all its BUY_PASS records in counter order, so a late or withheld record is judged
+     * as if it had arrived in order. Each paid purchase adds at most {@value #MAX_PASS_DAYS} days to the pass it
+     * extends; a longer claim is capped, and flagged once no earlier record is missing. An underpaid or unknown
+     * purchase is flagged and ignored. The caller holds the card lock.
+     */
+    private void replayPasses(CardEntity card) {
+        List<TransactionEntity> purchases =
+                transactions.findByCardIdAndTxTypeOrderByTxCounterAsc(card.getCardId(), TxType.BUY_PASS);
+        if (purchases.isEmpty()) {
+            return; // cards without signed purchases keep what an older version stored
         }
+        List<Long> counters = transactions.findCounters(card.getCardId());
+        PassType type = PassType.NONE;
+        int route = 0;
+        LocalDate expiry = null;
+        for (TransactionEntity t : purchases) {
+            Set<Anomaly> flags = anomaliesOf(t);
+            flags.remove(Anomaly.PASS_PRICE_MISMATCH);
+            PassType bought = t.getFlags() == PassType.SINGLE_ROUTE.code ? PassType.SINGLE_ROUTE
+                    : t.getFlags() == PassType.INTERLINE.code ? PassType.INTERLINE : null;
+            int boughtRoute = bought == PassType.INTERLINE ? 0 : t.getRouteId();
+            Boolean paid = t.getPassPaid() != null ? t.getPassPaid()
+                    : bought != null && t.getAmount() > 0 && t.getAmount() >= price(bought, boughtRoute, card);
+            if (bought == null || !paid) {
+                flags.add(Anomaly.PASS_PRICE_MISMATCH);
+            } else if (t.isPassTransfer()) {
+                type = bought;
+                route = boughtRoute;
+                expiry = t.getPassClaim();
+            } else {
+                LocalDate start = t.getTxTime().toLocalDate();
+                if (type == bought && route == boughtRoute && expiry != null && expiry.isAfter(start)) {
+                    start = expiry;
+                }
+                LocalDate latest = start.plusDays(MAX_PASS_DAYS);
+                LocalDate claimed = t.getPassClaim() == null ? start.plusDays(30) : t.getPassClaim();
+                if (claimed.isAfter(latest)) {
+                    // with earlier records missing, the pass this one renews may not be known yet
+                    if (!missingBefore(counters, t.getTxCounter())) {
+                        flags.add(Anomaly.PASS_PRICE_MISMATCH); // paid for one month, claims more
+                    }
+                    claimed = latest;
+                }
+                type = bought;
+                route = boughtRoute;
+                expiry = claimed;
+            }
+            setAnomalies(t, flags);
+        }
+        card.setPassType(type);
+        card.setPassRoute(route);
+        card.setPassExpiry(expiry);
+    }
+
+    /** Counters start at 1 and are unique, so fewer stored counters below {@code counter} means a gap. */
+    private static boolean missingBefore(List<Long> sortedCounters, long counter) {
+        long below = sortedCounters.stream().filter(c -> c < counter).count();
+        return below < counter - 1;
     }
 
     private long price(PassType type, int route, CardEntity card) {

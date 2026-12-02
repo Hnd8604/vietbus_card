@@ -56,6 +56,11 @@ final class Specs {
         if (page < 0 || size < 1) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "page phải >= 0 và size phải >= 1");
         }
-        return PageRequest.of(page, Math.min(size, MAX_PAGE_SIZE), sort);
+        int clamped = Math.min(size, MAX_PAGE_SIZE);
+        // the database takes the row offset as an int
+        if ((long) page * clamped > Integer.MAX_VALUE) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "page quá lớn");
+        }
+        return PageRequest.of(page, clamped, sort);
     }
 }

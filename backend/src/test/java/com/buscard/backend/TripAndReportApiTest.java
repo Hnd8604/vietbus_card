@@ -109,8 +109,8 @@ class TripAndReportApiTest extends ApiTestSupport {
         tx(c, 2, TxType.BUY_PASS, 250_000, 250_000, 86, 0, at(4, 7), 1).expect(200);
         tx(c, 3, TxType.TAP_IN, 0, 250_000, 86, 8601, at(4, 8), PASS).expect(200);
         assertTrip(trips(c).get(0), "OPEN", 0, 0, true);
-        // forgotten, but covered by the pass => no penalty; the PASS flag is about the old trip, this one is paid
-        tx(c, 4, TxType.TAP_IN, 7_000, 243_000, 1, 101, at(4, 10), PASS).expect(200);
+        // forgotten, but covered by the pass => no penalty; the new ride on route 1 is not covered and pays
+        tx(c, 4, TxType.TAP_IN, 7_000, 243_000, 1, 101, at(4, 10), 0).expect(200);
         List<JsonNode> t = trips(c);
         assertTrip(t.get(0), "UNCLOSED", 0, 0, true);
         assertTrip(t.get(1), "COMPLETED", 7_000, 0, false);
@@ -118,6 +118,28 @@ class TripAndReportApiTest extends ApiTestSupport {
         tx(c, 5, TxType.TAP_IN, 0, 243_000, 86, 8601, at(4, 12), PASS).expect(200);
         tx(c, 6, TxType.TAP_OUT, 0, 243_000, 86, 8607, at(4, 13), PASS).expect(200);
         assertTrip(trips(c).get(2), "COMPLETED", 0, 0, true);
+    }
+
+    /** Before S5 the card also set PASS_USED when the pass only covered the forgotten previous trip. */
+    @Test
+    void recordFromAnOlderAppletDoesNotMakeAPaidRideAPassRide() throws Exception {
+        Card c = activeCard();
+        topUp(c, 1, 500_000, 500_000).expect(200);
+        tx(c, 2, TxType.BUY_PASS, 250_000, 250_000, 86, 0, at(4, 7), 1).expect(200);
+        tx(c, 3, TxType.TAP_IN, 0, 250_000, 86, 8601, at(4, 8), PASS).expect(200);
+        tx(c, 4, TxType.TAP_IN, 7_000, 243_000, 1, 101, at(4, 10), PASS).expect(200);
+        assertTrip(trips(c).get(0), "UNCLOSED", 0, 0, true);
+        assertTrip(trips(c).get(1), "COMPLETED", 7_000, 0, false);
+    }
+
+    @Test
+    void passFlagOnARideIsTakenAsIs() throws Exception {
+        Card c = activeCard(Category.ELDERLY);
+        // an interline pass bought for free is not recognised, yet the card says the ride used a pass: trust the card
+        tx(c, 1, TxType.TAP_IN, 0, 0, 1, 101, at(4, 8), PASS).expect(200);
+        tx(c, 2, TxType.TAP_IN, 0, 0, 32, 3201, at(4, 9), 0).expect(200);
+        assertTrip(trips(c).get(0), "COMPLETED", 0, 0, true);
+        assertTrip(trips(c).get(1), "COMPLETED", 0, 0, false);
     }
 
     @Test

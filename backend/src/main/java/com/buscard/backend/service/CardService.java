@@ -232,10 +232,7 @@ public class CardService {
     public CardEntity linkPassenger(String cardId, long passengerId) {
         return audit.audited("CARD_LINK_PASSENGER", cardId, "hành khách " + passengerId, () -> {
             CardEntity card = lockRow(cardId);
-            CardStatus status = statusOf(card);
-            if (status == CardStatus.REVOKED || status == CardStatus.REPLACED) {
-                throw new ApiException(HttpStatus.CONFLICT, "Thẻ đã " + status + ", không thể thay đổi");
-            }
+            requireNotTerminal(card);
             if (card.getPassengerId() != null) {
                 throw new ApiException(HttpStatus.CONFLICT, "Thẻ đã gắn với hành khách");
             }
@@ -349,9 +346,11 @@ public class CardService {
         card.setUpdatedAt(clock.instant());
     }
 
-    private static void requireNotTerminal(CardEntity card) {
-        if (card.getAdminStatus().isTerminal()) {
-            throw new ApiException(HttpStatus.CONFLICT, "Thẻ đã " + card.getAdminStatus() + ", không thể thay đổi");
+    /** Judged by the effective status: a card revoked on the chip is as final as one revoked by an admin. */
+    private void requireNotTerminal(CardEntity card) {
+        CardStatus status = statusOf(card);
+        if (status == CardStatus.REVOKED || status == CardStatus.REPLACED) {
+            throw new ApiException(HttpStatus.CONFLICT, "Thẻ đã " + status + ", không thể thay đổi");
         }
     }
 

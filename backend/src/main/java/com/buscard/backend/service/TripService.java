@@ -10,7 +10,6 @@ import com.buscard.backend.repo.BusRouteRepository;
 import com.buscard.backend.repo.TransactionRepository;
 import com.buscard.backend.repo.TripRepository;
 import com.buscard.common.CardConstants;
-import com.buscard.common.CardConstants.PassType;
 import com.buscard.common.CardConstants.RouteMode;
 import com.buscard.common.CardConstants.TxType;
 import jakarta.persistence.EntityManager;
@@ -64,17 +63,15 @@ public class TripService {
         trips.findByCardId(card.getCardId()).forEach(t -> stale.put(t.getId(), t));
 
         TripEntity open = null;
-        TransactionEntity lastPass = null;
         for (TransactionEntity tx : transactions.findByCardIdOrderByTxCounterAsc(card.getCardId())) {
             BusRouteEntity route = routeById.get(tx.getRouteId());
-            if (tx.getTxType() == TxType.BUY_PASS) {
-                lastPass = tx;
-                setParts(tx, 0, 0, null, null);
-            } else if (tx.getTxType() == TxType.TOP_UP) {
+            if (tx.getTxType() == TxType.BUY_PASS || tx.getTxType() == TxType.TOP_UP) {
                 setParts(tx, 0, 0, null, null);
             } else if (tx.getTxType() == TxType.TAP_IN) {
                 split(tx, route, open, card, routeById);
-                boolean passUsed = boardedWithPass(tx, open, lastPass);
+                // PASS_USED describes this ride only. A record from an older applet could also carry it for a
+                // forgotten trip covered by the pass; a ride that paid a fare was certainly not covered.
+                boolean passUsed = flag(tx, CardConstants.FLAG_PASS_USED) && tx.getFarePart() == 0;
                 if (open != null) {
                     open.markUnclosed(tx.getPenaltyPart());
                 }
@@ -136,23 +133,6 @@ public class TripService {
         tx.setPenaltyPart(penalty);
         tx.setPenaltyRouteId(penaltyRoute);
         tx.setPenaltyTripId(penaltyTrip);
-    }
-
-    /**
-     * The card sets PASS_USED on a tap-in when the pass covers either the new route or the forgotten previous trip,
-     * so with an open trip the flag alone is ambiguous.
-     */
-    private static boolean boardedWithPass(TransactionEntity tx, TripEntity open, TransactionEntity lastPass) {
-        if (!flag(tx, CardConstants.FLAG_PASS_USED)) {
-            return false;
-        }
-        if (open == null || flag(tx, CardConstants.FLAG_PENALTY)) {
-            return true; // only the new trip can have set it
-        }
-        if (lastPass != null) {
-            return lastPass.getFlags() == PassType.INTERLINE.code || lastPass.getRouteId() == tx.getRouteId();
-        }
-        return tx.getAmount() == 0;
     }
 
     private static Integer stops(BusRouteEntity route, int from, int to) {

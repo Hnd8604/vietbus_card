@@ -1,7 +1,7 @@
 # Hợp đồng REST
 
 JSON, lỗi dạng `{"error":"..."}`. Ngày `yyyy-MM-dd`, ngày giờ `yyyy-MM-ddTHH:mm:ss`. Mọi API trừ mục "Công khai" cần `Authorization: Bearer <token>`; thiếu/sai token: 401, sai vai trò: 403.
-Vai trò: `ADMIN` (toàn quyền), `KIOSK` (máy bán vé), `TERMINAL` (máy quẹt). Danh sách phân trang: `?page=0&size=50` trả `{"items":[...],"total":n}`.
+Vai trò: `ADMIN` (toàn quyền), `KIOSK` (máy bán vé), `TERMINAL` (máy quẹt). Danh sách phân trang: `?page=0&size=50` trả `{"items":[...],"total":n}`; `size` tối đa 500, `page` âm, `size` < 1 hoặc page×size vượt 2^31: 400. Thân yêu cầu trên 1 MB: 413.
 
 ## Công khai
 - `GET /api/health` → `{"status":"UP"}`
@@ -40,7 +40,8 @@ Tài khoản dev được tạo khi CSDL trống: `admin`, `kiosk`, `terminal`; 
 - `POST /api/transactions` (mọi vai trò) `{rawBase64,signatureBase64,passType?,passRoute?,passExpiry?}`
   - gửi lại y hệt: 200, trả bản ghi cũ. Cùng bộ đếm nhưng nội dung khác và chữ ký hợp lệ: 409, tự đưa thẻ vào danh sách đen (`FRAUD`). Chữ ký sai: 403. Thẻ không tồn tại: 404.
   - bộ đếm nhỏ hơn bộ đếm cuối nhưng chưa có: **chấp nhận** (đồng bộ offline muộn), không hạ số dư/bộ đếm của thẻ.
-  - `BALANCE_MISMATCH` (không khớp bản ghi liền kề), `COUNTER_GAP` (còn thiếu bộ đếm trước; tự xóa khi bù đủ), `BLACKLISTED_CARD`, `FUTURE_TIME`, `UNAUTHORIZED_TOP_UP` (không khớp phiếu TOP_UP chưa dùng nào của thẻ theo số tiền và thời điểm; thẻ phát hành trước khi có phiếu: bỏ qua với bản ghi có thời điểm trước lúc nâng cấp; thẻ vào danh sách đen `FRAUD`), `PASS_PRICE_MISMATCH` (giá vé tháng thấp hơn giá tính ở Backend, hoặc hạn khai vượt quá một tháng; vé trả thiếu tiền không được ghi nhận). Loại vé và tuyến lấy từ bản ghi đã ký. `BALANCE_MISMATCH` tự đưa vào danh sách đen (`FRAUD`).
+  - `BALANCE_MISMATCH` (không khớp bản ghi liền kề), `COUNTER_GAP` (còn thiếu bộ đếm trước; tự xóa khi bù đủ), `BLACKLISTED_CARD`, `FUTURE_TIME`, `UNAUTHORIZED_TOP_UP` (không khớp phiếu TOP_UP chưa dùng nào của thẻ theo số tiền và thời điểm; thẻ phát hành trước khi có phiếu: bỏ qua với bản ghi có thời điểm trước lúc nâng cấp; thẻ vào danh sách đen `FRAUD`), `PASS_PRICE_MISMATCH` (giá vé tháng thấp hơn giá tính ở Backend, hoặc hạn khai vượt quá một tháng; vé trả thiếu tiền không được ghi nhận). Loại vé và tuyến lấy từ bản ghi đã ký. Vé tháng của thẻ được tính lại từ mọi bản ghi BUY_PASS theo thứ tự bộ đếm mỗi khi nhận bản ghi: mỗi lần mua cộng tối đa 31 ngày vào vé đang gia hạn; khi còn thiếu bản ghi trước thì hạn khai dài hơn bị cắt nhưng chưa gắn cờ, bù đủ thì gắn cờ.
+  - Cờ của bản ghi lên/xuống: `PASS_USED` chỉ nói về lượt hiện tại (`TxRecord.passUsed()`), `PENALTY` là tiền phạt của chuyến trước; với BUY_PASS byte cờ là loại vé (`purchasedPassType()`). Bản ghi từ applet cũ (trước S5) có thể đặt `PASS_USED` khi vé chỉ phủ chuyến bị quên: Backend coi lượt có trả tiền là không dùng vé, nhưng lượt giá 0 (người cao tuổi, khuyết tật, lên tuyến theo chặng) từ applet cũ vẫn có thể bị tính là lượt vé tháng. `BALANCE_MISMATCH` tự đưa vào danh sách đen (`FRAUD`).
 - `GET /api/transactions?cardId=&type=&from=&to=&anomaly=true&page=&size=` (ADMIN), `GET /api/transactions/card/{cardId}` (ADMIN, KIOSK) → mảng
 
 ## Chuyến đi, báo cáo, nhật ký (ADMIN; chuyến của một thẻ: KIOSK đọc được)

@@ -226,6 +226,34 @@ class ReconciliationApiTest extends ApiTestSupport {
     }
 
     @Test
+    void passBoughtWhileAnEarlierRecordIsMissingIsCappedAndJudgedWhenItArrives() throws Exception {
+        Card c = activeCard();
+        topUp(c, 1, 600_000, 600_000).expect(200);
+        LocalDate day = when.toLocalDate();
+        // counter 3 renews the pass bought at counter 2, which arrives late: the renewal is legitimate
+        assertEquals("COUNTER_GAP", buyPassAt(c, 3, 140_000, 320_000, day.plusDays(60)).text("anomaly"));
+        assertEquals(day.plusDays(31).toString(), card(c.id()).text("passExpiry"), "capped while counter 2 is missing");
+        assertNull(buyPassAt(c, 2, 140_000, 460_000, day.plusDays(30)).text("anomaly"));
+        assertNull(anomaly(c, 3));
+        assertEquals(day.plusDays(60).toString(), card(c.id()).text("passExpiry"));
+
+        // a ten-year claim behind a withheld tap stays capped and is flagged once the tap arrives
+        Card d = activeCard();
+        topUp(d, 1, 600_000, 600_000).expect(200);
+        buyPassAt(d, 3, 140_000, 453_000, day.plusYears(10));
+        assertEquals(day.plusDays(31).toString(), card(d.id()).text("passExpiry"));
+        tap(d, 2, 7_000, 593_000).expect(200);
+        assertEquals("PASS_PRICE_MISMATCH", anomaly(d, 3));
+        assertEquals(day.plusDays(31).toString(), card(d.id()).text("passExpiry"));
+    }
+
+    private Reply buyPassAt(Card c, long counter, long price, long balanceAfter, LocalDate claim) throws Exception {
+        Map<String, Object> body = signed(c, raw(c, counter, TxType.BUY_PASS, price, balanceAfter, 1, 0, when, 1));
+        body.put("passExpiry", claim.toString());
+        return post(KIOSK, "/api/transactions", body).expect(200);
+    }
+
+    @Test
     void latePassPurchaseDoesNotOverrideANewerOne() throws Exception {
         Card c = activeCard();
         topUp(c, 1, 500_000, 500_000).expect(200);

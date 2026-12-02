@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import org.hibernate.annotations.ColumnDefault;
 
@@ -87,6 +88,19 @@ public class TransactionEntity {
 
     @Column(name = "penalty_trip_id")
     private Long penaltyTripId;
+
+    /** BUY_PASS: the expiry the terminal claimed (not signed). */
+    @Column(name = "pass_claim")
+    private LocalDate passClaim;
+
+    /** BUY_PASS: price at least the backend price when it was recorded; null for records stored before this. */
+    @Column(name = "pass_paid")
+    private Boolean passPaid;
+
+    /** BUY_PASS: free re-issue of a replaced card's pass. */
+    @ColumnDefault("false")
+    @Column(name = "pass_transfer", nullable = false)
+    private boolean passTransfer;
 
     protected TransactionEntity() {
     }
@@ -211,5 +225,23 @@ public class TransactionEntity {
 
     public void setPenaltyTripId(Long penaltyTripId) {
         this.penaltyTripId = penaltyTripId;
+    }
+
+    public LocalDate getPassClaim() {
+        return passClaim;
+    }
+
+    public Boolean getPassPaid() {
+        return passPaid;
+    }
+
+    public boolean isPassTransfer() {
+        return passTransfer;
+    }
+
+    public void setPassPurchase(LocalDate claim, Boolean paid, boolean transfer) {
+        this.passClaim = claim;
+        this.passPaid = paid;
+        this.passTransfer = transfer;
     }
 }
