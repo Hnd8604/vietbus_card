@@ -2,6 +2,7 @@ package com.buscard.desktop.service;
 
 import com.buscard.common.BusCardClient;
 import com.buscard.common.CardConstants.CardState;
+import com.buscard.common.CardConstants.Category;
 import com.buscard.common.CardConstants.PassType;
 import com.buscard.common.CardConstants.RouteMode;
 import com.buscard.common.CardConstants.TxType;
@@ -117,6 +118,11 @@ public class TerminalService {
         }
     }
 
+    /** The backend's category wins: an admin may have changed it before the chip was updated. */
+    private static Category category(CardInfo info, Check check) {
+        return check.card() != null && check.card().category() != null ? check.card().category() : info.category();
+    }
+
     private static boolean passForOtherRoute(CardInfo info, Route route, LocalDateTime now) {
         return info.passType() == PassType.SINGLE_ROUTE && info.hasValidPass(now.toLocalDate())
                 && info.passRoute() != route.routeId();
@@ -127,7 +133,7 @@ public class TerminalService {
         TapResult r = denied(true, info, false, check.online(), "Vé tháng không áp dụng cho tuyến này", List.of(
                 "Vé tháng của thẻ: " + Labels.pass(info.passType(), info.passRoute(), info.passExpiry()),
                 "Giá lượt tuyến " + route.code() + ": " + Money.format(FareCalculator.boarding(route,
-                        info.category())) + (route.mode() == RouteMode.DISTANCE ? " trở lên, theo chặng" : "")));
+                        category(info, check))) + (route.mode() == RouteMode.DISTANCE ? " trở lên, theo chặng" : "")));
         return new TapResult(false, true, false, r.message(), r.balance(), 0, false, false, r.lowBalance(), r.online(),
                 null, r.notes(), info.cardId());
     }
@@ -147,7 +153,8 @@ public class TerminalService {
 
     private TapResult boardCard(BusCardClient client, CardInfo info, Check check, Route route, Station station,
                                 LocalDateTime now) {
-        long fare = FareCalculator.boarding(route, info.category());
+        Category category = category(info, check);
+        long fare = FareCalculator.boarding(route, category);
         long penalty = 0;
         if (info.onBoard()) {
             Route previous = routes.find(info.tripRoute());
@@ -155,7 +162,7 @@ public class TerminalService {
                 return denied(true, info, false, check.online(), "Chuyến trước (tuyến " + info.tripRoute()
                         + ") chưa quẹt xuống và máy chưa có bảng giá tuyến đó", List.of());
             }
-            penalty = FareCalculator.penalty(previous, info.category());
+            penalty = FareCalculator.penalty(previous, category);
         }
         TxRecord tx;
         try {
@@ -189,7 +196,7 @@ public class TerminalService {
 
     private TapResult closeTrip(BusCardClient client, CardInfo info, Check check, Route route, Station station,
                                 LocalDateTime now) {
-        long fare = FareCalculator.distance(route, route.station(info.tripStation()), station, info.category());
+        long fare = FareCalculator.distance(route, route.station(info.tripStation()), station, category(info, check));
         TxRecord tx;
         try {
             tx = client.tapOut(route.routeId(), station.stationId(), now, fare);
@@ -233,6 +240,9 @@ public class TerminalService {
             default -> false;
         };
         List<String> notes = new ArrayList<>();
+        if (check.verdict() == Verdict.ROLLBACK && check.online()) {
+            notes.add(reportFraud(client, info, check));
+        }
         if ((check.verdict() == Verdict.BLACKLISTED || check.verdict() == Verdict.ROLLBACK) && check.online()) {
             try {
                 client.setStatus(backend.issuer(), CardState.LOCKED);
@@ -242,6 +252,22 @@ public class TerminalService {
             }
         }
         return denied(tapIn, info, alert, check.online(), check.message(), notes);
+    }
+
+    /**
+     * Proves to the backend, with the card's own signature over a fresh backend challenge, that its counter is behind:
+     * the backend blacklists it, and the terminal may then lock the chip.
+     */
+    private String reportFraud(BusCardClient client, CardInfo info, Check check) {
+        try {
+            byte[] challenge = backend.cardChallenge(info.cardId());
+            long counter = client.getInfo().txCounter(); // the counter the card signs with
+            byte[] signature = client.internalAuth(challenge);
+            backend.fraudReport(info.cardId(), challenge, signature, counter, check.message());
+            return "Đã báo gian lận về Backend, thẻ vào danh sách đen";
+        } catch (BackendException | CardStatusException e) {
+            return "Chưa báo được gian lận về Backend: " + Errors.describe(e);
+        }
     }
 
     private static TapResult denied(boolean tapIn, CardInfo info, boolean alert, boolean online, String message,

@@ -46,15 +46,18 @@ public class CardService {
     private final PassengerRepository passengers;
     private final BlacklistService blacklist;
     private final TopUpVoucherService vouchers;
+    private final CategoryHistoryService categoryHistory;
     private final AuditService audit;
     private final Clock clock;
 
     public CardService(CardRepository cards, PassengerRepository passengers, BlacklistService blacklist,
-                       TopUpVoucherService vouchers, AuditService audit, Clock clock) {
+                       TopUpVoucherService vouchers, CategoryHistoryService categoryHistory, AuditService audit,
+                       Clock clock) {
         this.cards = cards;
         this.passengers = passengers;
         this.blacklist = blacklist;
         this.vouchers = vouchers;
+        this.categoryHistory = categoryHistory;
         this.audit = audit;
         this.clock = clock;
     }
@@ -94,7 +97,28 @@ public class CardService {
                 category, cardExpiry, clock.instant());
         card.setPublicKeyHash(hash);
         card.setPassengerId(passengerId);
+        categoryHistory.record(cardId, category, card.getIssuedAt());
         return cards.save(card);
+    }
+
+    /**
+     * After an admin changed a passenger's category: every card of theirs that is still in use follows, and stays
+     * marked until a counter reports that the chip was updated too. Runs in the caller's transaction.
+     */
+    void followPassengerCategory(long passengerId, Category category) {
+        for (CardEntity listed : cards.findByPassengerId(passengerId)) {
+            CardEntity card = lockRow(listed.getCardId());
+            CardStatus status = statusOf(card);
+            if (status == CardStatus.REVOKED || status == CardStatus.REPLACED || card.getCategory() == category) {
+                continue;
+            }
+            Category old = card.getCategory();
+            card.setCategory(category);
+            card.setCategoryPendingOnChip(true);
+            card.setUpdatedAt(clock.instant());
+            categoryHistory.record(card.getCardId(), category, clock.instant());
+            audit.record("CARD_CATEGORY", card.getCardId(), old + " -> " + category + " (theo hành khách)", true);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -316,13 +340,21 @@ public class CardService {
             }
             card.setState(state);
             card.setLockReason(lockReason);
-            if (CurrentUser.get().is(Role.ADMIN)) {
-                if (category != null) {
+            boolean admin = CurrentUser.get().is(Role.ADMIN);
+            if (admin && cardExpiry != null) {
+                card.setCardExpiry(cardExpiry);
+            }
+            // A passenger's card follows the passenger's category; the chip is reported, not obeyed.
+            if (category != null && category != card.getCategory()) {
+                if (admin && card.getPassengerId() == null) {
                     card.setCategory(category);
+                    categoryHistory.record(cardId, category, clock.instant());
+                } else {
+                    card.setCategoryPendingOnChip(true);
                 }
-                if (cardExpiry != null) {
-                    card.setCardExpiry(cardExpiry);
-                }
+            }
+            if (category == card.getCategory()) {
+                card.setCategoryPendingOnChip(false);
             }
             card.setUpdatedAt(clock.instant());
             return cards.save(card);

@@ -556,11 +556,11 @@ class PinAndProfileTest {
     @Test
     void buyingAPassNeedsThePinInEverySession() {
         f.topUp(100_000);
-        expectSw(SECURITY, () -> f.client.buyPass(PassType.INTERLINE, 0, TODAY.plusDays(30), 10_000, NOW));
+        expectSw(SECURITY, () -> f.client.buyPass(ISSUER, PassType.INTERLINE, 0, TODAY.plusDays(30), 10_000, NOW));
         f.client.verifyPin(PIN);
-        f.client.buyPass(PassType.INTERLINE, 0, TODAY.plusDays(30), 10_000, NOW);
+        f.client.buyPass(ISSUER, PassType.INTERLINE, 0, TODAY.plusDays(30), 10_000, NOW);
         f.client.select();
-        expectSw(SECURITY, () -> f.client.buyPass(PassType.INTERLINE, 0, TODAY.plusDays(60), 10_000, NOW));
+        expectSw(SECURITY, () -> f.client.buyPass(ISSUER, PassType.INTERLINE, 0, TODAY.plusDays(60), 10_000, NOW));
     }
 
     private static byte[] randomBytes(int len) {

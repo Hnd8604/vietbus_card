@@ -1,87 +1,88 @@
 package com.buscard.backend.service;
 
 import com.buscard.backend.domain.CardEntity;
-import com.buscard.backend.domain.SystemSettingEntity;
 import com.buscard.backend.domain.TopUpVoucherEntity;
+import com.buscard.backend.domain.TopUpVoucherEntity.Kind;
 import com.buscard.backend.domain.TopUpVoucherEntity.Status;
-import com.buscard.backend.repo.SystemSettingRepository;
 import com.buscard.backend.repo.TopUpVoucherRepository;
+import com.buscard.common.CardConstants.PassType;
 import com.buscard.common.TxRecord;
 import java.time.Clock;
-import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
-import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.stereotype.Service;
 
 /**
- * Ties every TOP_UP record to a signature the issuer gave out. All calls happen while the card row is locked, so
- * signing and posting for one card cannot interleave.
+ * Ties every TOP_UP and BUY_PASS record to a signature the issuer gave out. All calls happen while the card row is
+ * locked, so signing and posting for one card cannot interleave.
  */
 @Service
-public class TopUpVoucherService implements SmartInitializingSingleton {
+public class TopUpVoucherService {
 
     enum Match {
-        TOP_UP, TRANSFER, EXEMPT, NONE
+        PAID, TRANSFER, EXEMPT, NONE
     }
 
-    private static final String VOUCHERS_SINCE = "top_up_vouchers_since";
+    /** The outcome, and for a pass the voucher whose signed expiry the pass gets. */
+    record Redemption(Match match, TopUpVoucherEntity voucher) {
+    }
 
     private final TopUpVoucherRepository vouchers;
-    private final SystemSettingRepository settings;
+    private final UpgradeMarkers markers;
     private final Clock clock;
 
-    private Instant since;
-
-    public TopUpVoucherService(TopUpVoucherRepository vouchers, SystemSettingRepository settings, Clock clock) {
+    public TopUpVoucherService(TopUpVoucherRepository vouchers, UpgradeMarkers markers, Clock clock) {
         this.vouchers = vouchers;
-        this.settings = settings;
+        this.markers = markers;
         this.clock = clock;
-    }
-
-    /** Remembers when this database first ran with vouchers, i.e. the upgrade time of an older database. */
-    @Override
-    public void afterSingletonsInstantiated() {
-        since = settings.findById(VOUCHERS_SINCE)
-                .map(s -> Instant.parse(s.getValue()))
-                .orElseGet(() -> {
-                    Instant now = clock.instant();
-                    settings.save(new SystemSettingEntity(VOUCHERS_SINCE, now.toString()));
-                    return now;
-                });
     }
 
     void issue(String cardId, long amount, LocalDateTime payloadTime, boolean transfer) {
         vouchers.save(new TopUpVoucherEntity(cardId, amount, payloadTime, transfer, clock.instant()));
     }
 
+    void issuePass(String cardId, long price, LocalDateTime payloadTime, boolean transfer, PassType type, int route,
+                   LocalDate expiry) {
+        vouchers.save(new TopUpVoucherEntity(cardId, price, payloadTime, transfer, type, route, expiry,
+                clock.instant()));
+    }
+
     /** Uses up the voucher behind a TOP_UP record. One accepted transfer voids the card's other transfer vouchers. */
     Match redeem(CardEntity card, TxRecord record) {
-        List<TopUpVoucherEntity> matching =
-                vouchers.findMatching(card.getCardId(), record.amount(), record.time());
+        return redeem(card, record, vouchers.findMatching(card.getCardId(), record.amount(), record.time()),
+                Kind.TOP_UP, UpgradeMarkers.TOP_UP_VOUCHERS).match();
+    }
+
+    /** The same for a BUY_PASS record, matched on price, minute, signed type and route. */
+    Redemption redeemPass(CardEntity card, TxRecord record) {
+        PassType type = record.purchasedPassType();
+        List<TopUpVoucherEntity> matching = type == null ? List.of()
+                : vouchers.findMatchingPass(card.getCardId(), record.amount(), record.time(), type, record.route());
+        return redeem(card, record, matching, Kind.BUY_PASS, UpgradeMarkers.PASS_VOUCHERS);
+    }
+
+    private Redemption redeem(CardEntity card, TxRecord record, List<TopUpVoucherEntity> matching, Kind kind,
+                              String marker) {
         for (TopUpVoucherEntity v : matching) {
             if (v.getStatus() == Status.UNUSED) {
                 v.use(record.counter());
                 if (v.isTransfer()) {
-                    vouchers.voidUnusedTransfers(card.getCardId());
-                    return Match.TRANSFER;
+                    vouchers.voidUnusedTransfers(card.getCardId(), kind);
+                    return new Redemption(Match.TRANSFER, v);
                 }
-                return Match.TOP_UP;
+                return new Redemption(Match.PAID, v);
             }
         }
         // A used or void voucher means it was signed after the upgrade, whatever date the payload carried.
-        return matching.isEmpty() && predatesVouchers(card, record) ? Match.EXEMPT : Match.NONE;
+        boolean exempt = matching.isEmpty() && card.getIssuedAt().isBefore(markers.since(marker))
+                && markers.before(marker, record.time());
+        return new Redemption(exempt ? Match.EXEMPT : Match.NONE, null);
     }
 
-    /** Called when the amount to transfer moves on to yet another card. */
+    /** Called when what is owed moves on to yet another card. */
     void voidTransfers(String cardId) {
-        vouchers.voidUnusedTransfers(cardId);
-    }
-
-    /** Card clocks have minute precision, so the minute of the upgrade itself is not exempt. */
-    private boolean predatesVouchers(CardEntity card, TxRecord record) {
-        LocalDateTime upgrade = LocalDateTime.ofInstant(since, clock.getZone()).truncatedTo(ChronoUnit.MINUTES);
-        return card.getIssuedAt().isBefore(since) && record.time().isBefore(upgrade);
+        vouchers.voidUnusedTransfers(cardId, Kind.TOP_UP);
+        vouchers.voidUnusedTransfers(cardId, Kind.BUY_PASS);
     }
 }

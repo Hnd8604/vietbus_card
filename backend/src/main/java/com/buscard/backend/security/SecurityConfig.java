@@ -51,13 +51,16 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/logout").authenticated()
 
-                        .requestMatchers(HttpMethod.GET, "/api/passengers", "/api/passengers/**")
+                        // KIOSK reaches one passenger at a time, with a holder session checked by the controllers
+                        .requestMatchers(HttpMethod.GET, "/api/passengers/*", "/api/passengers/*/photo")
                         .hasAnyRole(ADMIN, KIOSK)
-                        .requestMatchers(HttpMethod.PUT, "/api/passengers/**").hasAnyRole(ADMIN, KIOSK)
+                        .requestMatchers(HttpMethod.PUT, "/api/passengers/*", "/api/passengers/*/photo")
+                        .hasAnyRole(ADMIN, KIOSK)
 
-                        .requestMatchers(HttpMethod.GET, "/api/cards").hasAnyRole(ADMIN, KIOSK)
-                        .requestMatchers(HttpMethod.GET, "/api/cards/*").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/cards/*", "/api/cards/*/challenge").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/cards/*/sync").hasAnyRole(ADMIN, KIOSK)
+                        .requestMatchers(HttpMethod.POST, "/api/cards/*/holder-session").hasAnyRole(ADMIN, KIOSK)
+                        .requestMatchers(HttpMethod.POST, "/api/cards/*/fraud-report").authenticated()
 
                         .requestMatchers(HttpMethod.GET, "/api/blacklist").authenticated()
 

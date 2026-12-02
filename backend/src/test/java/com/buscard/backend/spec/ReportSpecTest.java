@@ -93,6 +93,8 @@ class ReportSpecTest extends SpecSupport {
         SimCard n = activeCard("NORMAL");
         signTopUp(KIOSK, n.id, 200_000, at(D1, 7, 0)).expect(200);
         signTopUp(KIOSK, n.id, 100_000, at(D2, 13, 0)).expect(200);
+        // Q2: the pass purchase is issuer-signed too
+        signPass(KIOSK, n.id, PASS_SINGLE, FLAT, D2.plusDays(30), 200_000, at(D2, 13, 5), null).expect(200);
         List<Rec> nr = List.of(
                 n.next(TOP_UP, 200_000, 0, 0, at(D1, 7, 0), 0),                                  // 1
                 n.next(TAP_IN, 10_000, FLAT, st(FLAT, 1), at(D1, 8, 0), 0),                       // 2
@@ -124,6 +126,7 @@ class ReportSpecTest extends SpecSupport {
         SimCard s = activeCard("STUDENT");
         signTopUp(KIOSK, s.id, 50_000, at(D1, 7, 30)).expect(200);
         signTopUp(KIOSK, s.id, 150_000, at(D2, 9, 0)).expect(200);
+        signPass(KIOSK, s.id, PASS_INTERLINE, 0, D2.plusDays(30), 140_000, at(D2, 9, 5), null).expect(200); // Q2
         List<Rec> sr = List.of(
                 s.next(TOP_UP, 50_000, 0, 0, at(D1, 7, 30), 0),                                   // 1
                 s.next(TAP_IN, 5_000, FLAT, st(FLAT, 1), at(D1, 8, 15), 0),                       // 2
@@ -170,6 +173,7 @@ class ReportSpecTest extends SpecSupport {
         m.put("n", n.id);
         m.put("s", s.id);
         m.put("e", e.id);
+        m.put("eKeys", e.keys);
         return m;
     }
 
@@ -406,6 +410,10 @@ class ReportSpecTest extends SpecSupport {
         JsonNode paged = get(ADMIN, "/api/trips?cardId=" + n + "&page=1&size=4").expect(200).body();
         assertEquals(6, paged.path("total").asLong());
         assertEquals(2, paged.path("items").size());
+        get(KIOSK, "/api/trips?cardId=" + data.get("e")).expect(403); // Q2: needs the holder session
+        SimCard elderly = new SimCard((String) data.get("e"), (java.security.KeyPair) data.get("eKeys"));
+        elderly.counter = 4;
+        asHolderOf(elderly);
         JsonNode kiosk = get(KIOSK, "/api/trips?cardId=" + data.get("e")).expect(200).body();
         assertEquals(4, kiosk.path("total").asLong());
     }

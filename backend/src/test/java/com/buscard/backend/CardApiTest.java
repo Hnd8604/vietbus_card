@@ -80,6 +80,10 @@ class CardApiTest extends ApiTestSupport {
         assertTrue(r.at("passengerId").isNull());
         assertTrue(r.at("passengerName").isNull());
         assertEquals(c.publicKey(), r.text("publicKeyX509"));
+        // Q2: a kiosk sees the passenger only during a holder session for that card
+        assertTrue(get(KIOSK, "/api/cards/" + c.id()).at("passengerName").isNull());
+        activate(c.id());
+        asHolderOf(c, 0);
         assertEquals("Nguyễn Văn A", get(KIOSK, "/api/cards/" + c.id()).text("passengerName"));
         get(TERMINAL, "/api/cards/UNKNOWN").expect(404);
     }
@@ -128,15 +132,15 @@ class CardApiTest extends ApiTestSupport {
             }
         }
         // the replacement card is NOT_ACTIVATED too
-        assertEquals(8, get(KIOSK, "/api/cards?q=" + name).expect(200).num("total"));
+        assertEquals(8, get(ADMIN, "/api/cards?q=" + name).expect(200).num("total"));
         for (var e : idByStatus.entrySet()) {
-            Reply r = get(KIOSK, "/api/cards?q=" + name + "&status=" + e.getKey()).expect(200);
+            Reply r = get(ADMIN, "/api/cards?q=" + name + "&status=" + e.getKey()).expect(200);
             assertEquals(e.getKey().equals("NOT_ACTIVATED") ? 2 : 1, r.num("total"), e.getKey());
             for (JsonNode c : r.at("items")) {
                 assertEquals(e.getKey(), c.path("status").asText());
                 assertEquals(name, c.path("passengerName").asText());
             }
-            Reply byId = get(KIOSK, "/api/cards?q=" + e.getValue().toLowerCase()).expect(200);
+            Reply byId = get(ADMIN, "/api/cards?q=" + e.getValue().toLowerCase()).expect(200);
             assertEquals(e.getValue(), byId.at("items").get(0).path("cardId").asText());
             assertEquals(e.getKey(), byId.at("items").get(0).path("status").asText());
         }
@@ -171,9 +175,17 @@ class CardApiTest extends ApiTestSupport {
         assertEquals("LOCKED", r.text("state"));
         assertEquals("NORMAL", r.text("category"));
         assertEquals(EXPIRY.toString(), r.text("cardExpiry"));
+        // Q2: a passenger's card follows the passenger; the chip's other category is only reported
         r = syncFull(ADMIN, c.id(), "ACTIVE", "STUDENT", LocalDate.of(2099, 1, 1)).expect(200);
-        assertEquals("STUDENT", r.text("category"));
+        assertEquals("NORMAL", r.text("category"));
+        assertTrue(r.at("categoryPendingOnChip").asBoolean());
         assertEquals("2099-01-01", r.text("cardExpiry"));
+        // an anonymous card still takes the category an admin wrote to its chip
+        Card anonymous = unregistered(0);
+        post(ADMIN, "/api/cards", cardBody(anonymous.id(), anonymous.publicKey(), Category.NORMAL, null)).expect(200);
+        r = syncFull(ADMIN, anonymous.id(), "ACTIVE", "STUDENT", EXPIRY).expect(200);
+        assertEquals("STUDENT", r.text("category"));
+        assertFalse(r.at("categoryPendingOnChip").asBoolean());
     }
 
     @Test
@@ -263,7 +275,7 @@ class CardApiTest extends ApiTestSupport {
     @Test
     void reissueMovesBalanceAndPassToTheNewCard() throws Exception {
         Card old = activeCard();
-        LocalDate passExpiry = LocalDate.now().plusDays(30);
+        LocalDate passExpiry = PASS_TIME.toLocalDate().plusDays(30);
         topUp(old, 1, 200_000, 200_000).expect(200);
         buyPass(old, 2, 1, 1, 140_000, 60_000, passExpiry).expect(200);
         action(old.id(), "report-lost").expect(200);
@@ -429,30 +441,31 @@ class CardApiTest extends ApiTestSupport {
     @Test
     void freePassIsAcceptedOnlyWhenItMatchesTheTransferExactly() throws Exception {
         Card old = activeCard();
-        LocalDate expiry = LocalDate.now().plusDays(30);
+        LocalDate expiry = PASS_TIME.toLocalDate().plusDays(30);
         topUp(old, 1, 300_000, 300_000).expect(200);
         buyPass(old, 2, 1, 1, 140_000, 160_000, expiry).expect(200);
         Card fresh = unregistered(old.passengerId());
         reissue(old, fresh).expect(200);
         activate(fresh.id());
 
-        // longer expiry, other route, other type, expiry not stated: all flagged, none recognised
-        assertEquals("PASS_PRICE_MISMATCH", buyPass(fresh, 1, 1, 1, 0, 0, expiry.plusDays(1)).expect(200).text("anomaly"));
-        assertEquals("PASS_PRICE_MISMATCH", buyPass(fresh, 2, 1, 32, 0, 0, expiry).expect(200).text("anomaly"));
-        assertEquals("PASS_PRICE_MISMATCH", buyPass(fresh, 3, 2, 0, 0, 0, expiry).expect(200).text("anomaly"));
-        assertEquals("PASS_PRICE_MISMATCH", buyPass(fresh, 4, 1, 1, 0, 0, null).expect(200).text("anomaly"));
+        // Q2: longer expiry, other route, other type: the issuer refuses to sign, none recognised
+        signPass(ADMIN, fresh, 1, 1, expiry.plusDays(1), 0, PASS_TIME, "TRANSFER").expect(409);
+        signPass(ADMIN, fresh, 1, 32, expiry, 0, PASS_TIME, "TRANSFER").expect(409);
+        signPass(ADMIN, fresh, 2, 0, expiry, 0, PASS_TIME, "TRANSFER").expect(409);
         Reply c = card(fresh.id());
         assertFalse(c.at("transferPass").isNull());
         assertEquals("NONE", c.text("passType"));
 
-        assertNull(buyPass(fresh, 5, 1, 1, 0, 0, expiry).expect(200).text("anomaly"));
+        assertNull(buyPass(fresh, 1, 1, 1, 0, 0, expiry).expect(200).text("anomaly"));
         c = card(fresh.id());
         assertTrue(c.at("transferPass").isNull());
         assertEquals("SINGLE_ROUTE", c.text("passType"));
         assertEquals(1, c.num("passRoute"));
         assertEquals(expiry.toString(), c.text("passExpiry"));
-        // it can be used once only
-        assertEquals("PASS_PRICE_MISMATCH", buyPass(fresh, 6, 1, 1, 0, 0, expiry).expect(200).text("anomaly"));
+        // it can be used once only: no second signature, and an unsigned copy is unauthorized
+        signPass(ADMIN, fresh, 1, 1, expiry, 0, PASS_TIME, "TRANSFER").expect(409);
+        assertEquals("UNAUTHORIZED_PASS", postPass(fresh, 2, 1, 1, 0, 0, expiry).expect(200).text("anomaly"));
+        assertEquals("FRAUD", blacklistEntry(fresh.id()).path("source").asText());
     }
 
     @Test

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -115,6 +116,7 @@ class InputValidationSpecTest extends SpecSupport {
         jpeg[1] = (byte) 0xD8;
         jpeg[2] = (byte) 0xFF;
         put(ADMIN, "/api/passengers/" + p + "/photo", Map.of("photoBase64", b64(jpeg))).expect(204);
+        asHolderOfPassenger(p, "NORMAL"); // Q2: kiosks read a passenger during their holder session
         assertEquals(b64(jpeg), get(KIOSK, "/api/passengers/" + p + "/photo").expect(200).text("photoBase64"));
         assertTrue(get(KIOSK, "/api/passengers/" + p).expect(200).at("hasPhoto").asBoolean());
         byte[] big = Arrays.copyOf(jpeg, 8 * 1024 + 1);
@@ -188,8 +190,11 @@ class InputValidationSpecTest extends SpecSupport {
         post(ADMIN, "/api/routes", second).expect(200);
         SimCard holder = activeCard();
         topUp(holder, 200_000, now().minusHours(2)).expect(200);
-        postPass(KIOSK, holder.next(BUY_PASS, 120_000, passRoute, 0, now().minusHours(1), PASS_SINGLE), "SINGLE_ROUTE",
-                passRoute, today().plusDays(29)).expect(200);
+        LocalDateTime boughtAt = now().minusHours(1);
+        signPass(KIOSK, holder.id, PASS_SINGLE, passRoute, boughtAt.toLocalDate().plusDays(29), 120_000, boughtAt, null)
+                .expect(200); // Q2
+        postPass(KIOSK, holder.next(BUY_PASS, 120_000, passRoute, 0, boughtAt, PASS_SINGLE), "SINGLE_ROUTE",
+                passRoute, boughtAt.toLocalDate().plusDays(29)).expect(200);
         assertEquals(passRoute, card(holder.id).path("passRoute").asInt());
         delete(ADMIN, "/api/routes/" + passRoute).expect(409);
     }
@@ -314,7 +319,8 @@ class InputValidationSpecTest extends SpecSupport {
         JsonNode card = card(c.id);
         assertEquals(sorted("cardId, passengerId, passengerName, publicKeyX509, state, lockReason, adminStatus, status,"
                 + " statusReason, category, cardExpiry, balance, passType, passRoute, passExpiry, lastTxCounter,"
-                + " blacklisted, replacedBy, replaces, pendingTransfer, transferPass, issuedAt, updatedAt"), fields(card));
+                + " blacklisted, replacedBy, replaces, pendingTransfer, transferPass, categoryPendingOnChip, issuedAt,"
+                + " updatedAt"), fields(card)); // Q2 added categoryPendingOnChip
         assertTrue(card.path("issuedAt").asText().matches(DATE_TIME), card.toString());
         assertTrue(card.path("cardExpiry").asText().matches(DATE), card.toString());
 
@@ -325,6 +331,7 @@ class InputValidationSpecTest extends SpecSupport {
         assertTrue(tx.path("recordedAt").asText().matches(DATE_TIME), tx.toString());
         assertTrue(tx.path("verified").asBoolean());
 
+        asHolderOf(c); // Q2: kiosks read a passenger during their holder session
         JsonNode passenger = get(KIOSK, "/api/passengers/" + c.passengerId).expect(200).body();
         assertEquals(sorted("id, fullName, dateOfBirth, phone, category, hasPhoto, createdAt, updatedAt"),
                 fields(passenger));

@@ -7,6 +7,8 @@ import com.buscard.common.CardConstants;
 import com.buscard.common.CardConstants.CardState;
 import com.buscard.common.CardInfo;
 import com.buscard.common.CardStatusException;
+import com.buscard.desktop.net.Api.Login;
+import com.buscard.desktop.net.Api.Role;
 import com.buscard.desktop.net.BackendException;
 import com.buscard.common.RsaKeys;
 import com.buscard.desktop.net.Api.Card;
@@ -128,6 +130,56 @@ public class CardVerifier {
             }
             throw e;
         }
+        try {
+            if (isKiosk()) {
+                ensureHolderSession(client, client.getInfo().cardId());
+            }
+        } catch (BackendException e) {
+            // Offline: the reads that need it will ask again.
+        }
+    }
+
+    /**
+     * A KIOSK reads a card's personal data only within a cardholder session: the card proves, with a signature over a
+     * backend challenge, that its PIN was entered. Needs the PIN verified in the current card session.
+     */
+    public void ensureHolderSession(BusCardClient client, String cardId) {
+        if (!isKiosk() || backend.hasHolderSession(cardId)) {
+            return;
+        }
+        byte[] challenge = backend.cardChallenge(cardId);
+        long counter = client.getInfo().txCounter(); // the counter the card signs with
+        byte[] signature;
+        try {
+            signature = client.attestPin(challenge);
+        } catch (CardStatusException e) {
+            if (e.sw() == CardConstants.SW_SECURITY_STATUS) {
+                throw new ServiceException("Nhập PIN của thẻ trước khi xem hoặc sửa thông tin hành khách");
+            }
+            throw e;
+        }
+        backend.openHolderSession(cardId, challenge, signature, counter);
+    }
+
+    private boolean isKiosk() {
+        Login login = backend.getSession();
+        return login != null && login.role() == Role.KIOSK;
+    }
+
+    /**
+     * After an admin changed the passenger's category, the backend marks the card; the chip gets the new category at
+     * the next kiosk or admin contact. Returns the chip data afterwards.
+     */
+    public CardInfo alignCategory(BusCardClient client, CardInfo info, Card card) {
+        if (!card.categoryPendingOnChip()) {
+            return info;
+        }
+        if (info.category() != card.category()) {
+            client.updateParams(backend.issuer(), card.category(), info.cardExpiry());
+        }
+        CardInfo updated = client.getInfo();
+        remember(backend.syncCard(updated));
+        return updated;
     }
 
     /** Reports the chip state of a genuine card to the backend, if it can be reached. */

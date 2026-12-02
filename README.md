@@ -108,14 +108,14 @@ Chạy Backend, rồi Desktop, đăng nhập `admin`:
 |---|---|---|
 | 10 | GET_INFO — 52 byte thông tin công khai | — |
 | 11 | GET_PUBLIC_KEY | đã cá nhân hóa |
-| 12 | INTERNAL_AUTH — ký challenge ‖ cardId ‖ txCounter | đã cá nhân hóa |
+| 12 | INTERNAL_AUTH — P1=00: ký challenge ‖ cardId ‖ txCounter; P1=01: ký challenge ‖ cardId ‖ txCounter ‖ 01 | đã cá nhân hóa; P1=01 thêm PIN trong phiên |
 | 13 | GET_CHALLENGE — cho 1 lệnh issuer | — |
 | 20 / 21 / 22 | VERIFY_PIN / CHANGE_PIN / UNBLOCK_PIN | — / PIN / issuer |
 | 30 / 31 | READ_PROFILE / UPDATE_PROFILE (AES) | PIN |
 | 32 / 33 | READ_PHOTO / WRITE_PHOTO (khối 224 byte, AES) | PIN |
 | 40 | TOP_UP | PIN + issuer |
 | 41 / 42 | TAP_IN / TAP_OUT | thẻ ACTIVE |
-| 43 | BUY_PASS | PIN |
+| 43 | BUY_PASS | PIN + issuer |
 | 44 | GET_LAST_TX | — |
 | 50 / 51 | SET_STATUS / UPDATE_PARAMS | issuer |
 | 60 / 61 | PERSONALIZE / ACTIVATE | INSTALLED / PERSONALIZED + issuer |
@@ -130,6 +130,8 @@ Mọi lệnh thay đổi số dư trả về bản ghi 40 byte + chữ ký RSA c
 Status word riêng: `6A90` không đủ số dư · `6A91` thẻ hết hạn · `6A92` thẻ bị khóa/thu hồi · `6A93` chưa quẹt lên · `6A94` vé tháng sai tuyến · `6A95` vượt hạn mức · `6A96` sai chữ ký issuer · `6A88` thẻ chưa có giao dịch nào · `63Cx` sai PIN còn x lần · `6983` PIN bị khóa.
 
 Quy tắc thẻ:
+- TOP_UP và BUY_PASS cần PIN + chữ ký issuer trên challenge vừa lấy (`GET_CHALLENGE`). Dữ liệu BUY_PASS: `passType(1) route(2) newExpiry(4) price(4) dateTime(6) ‖ chữ ký(128)`. Chữ ký sai hoặc thiếu (chỉ gửi phần payload) ⇒ `6A96`; chưa lấy challenge hoặc challenge đã dùng ⇒ `6985`. Mọi lần thử, kể cả thất bại, đều tiêu challenge; thẻ không đổi. Mục đích ký (ví dụ `TRANSFER`) đi theo `IssuerAuthority` truyền vào `BusCardClient.topUp` / `buyPass`.
+- INTERNAL_AUTH `P1=01` (`BusCardClient.attestPin`) chỉ trả lời khi PIN đã xác thực trong phiên hiện tại, nếu không ⇒ `6982`. Chọn lại ứng dụng, reset thẻ hoặc nhập sai PIN đều kết thúc phiên. `P1` khác `00`/`01` ⇒ `6A86`. Kiểm tra cả hai dạng bằng `BusCardClient.verifyAuth(...)`.
 - GET_LAST_TX trên thẻ chưa có giao dịch trả `6A88`; `BusCardClient.getLastTx()` trả `null`.
 - PERSONALIZE / UPDATE_PARAMS từ chối đối tượng ngoài `0..3` bằng `6A80`, không ghi gì lên thẻ.
 - Vé tháng cho chuyến theo chặng được xét theo **ngày lên xe**: chuyến lên xe trong ngày cuối của vé và quẹt xuống sau nửa đêm vẫn miễn phí (TAP_OUT), giống như khi quên quẹt xuống.

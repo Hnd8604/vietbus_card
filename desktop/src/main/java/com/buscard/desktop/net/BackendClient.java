@@ -68,6 +68,11 @@ public class BackendClient {
     private volatile String baseUrl;
     private volatile Login session;
     private volatile Runnable onAuthRequired = () -> { };
+    /** Cardholder session (PIN proven by the card) a KIOSK needs to read that card's personal data. */
+    private volatile HolderSession holder;
+
+    private record HolderSession(String cardId, String token) {
+    }
 
     public BackendClient(String baseUrl) {
         setBaseUrl(baseUrl);
@@ -117,6 +122,7 @@ public class BackendClient {
             Login login = parse(send("POST", "/api/auth/login", Map.of("username", username, "password", password),
                     false), type(Login.class));
             session = login;
+            holder = null;
             return login;
         } catch (AuthRequiredException e) {
             throw new BackendRejectedException(401, "Sai tên đăng nhập hoặc mật khẩu");
@@ -136,6 +142,7 @@ public class BackendClient {
             // The local token is dropped below whatever the backend answered.
         } finally {
             session = null;
+            holder = null;
         }
     }
 
@@ -148,6 +155,39 @@ public class BackendClient {
         } catch (BackendException e) {
             return false;
         }
+    }
+
+    // ------------------------------------------------------------------ cardholder session & fraud reports
+
+    /** One-use 16-byte challenge from the backend, valid 2 minutes. */
+    public byte[] cardChallenge(String cardId) {
+        JsonNode n = parse(send("GET", "/api/cards/" + enc(cardId) + "/challenge", null, true), type(JsonNode.class));
+        return Base64.getDecoder().decode(n.path("challengeBase64").asText());
+    }
+
+    /** Opens a cardholder session from an INTERNAL_AUTH P1=01 signature; {@code txCounter} as GET_INFO reported it. */
+    public void openHolderSession(String cardId, byte[] challenge, byte[] signature, long txCounter) {
+        JsonNode n = parse(send("POST", "/api/cards/" + enc(cardId) + "/holder-session", Map.of("challengeBase64",
+                b64(challenge), "signatureBase64", b64(signature), "txCounter", txCounter), true),
+                type(JsonNode.class));
+        holder = new HolderSession(cardId, n.path("token").asText());
+    }
+
+    public boolean hasHolderSession(String cardId) {
+        HolderSession h = holder;
+        return h != null && h.cardId().equals(cardId);
+    }
+
+    /** Called when the card leaves the slot, another card arrives, or the operator changes. */
+    public void clearHolderSession() {
+        holder = null;
+    }
+
+    /** Proves with an INTERNAL_AUTH P1=00 signature that the card's counter is behind the backend. */
+    public Card fraudReport(String cardId, byte[] challenge, byte[] signature, long txCounter, String reason) {
+        return parse(send("POST", "/api/cards/" + enc(cardId) + "/fraud-report", Map.of("challengeBase64",
+                b64(challenge), "signatureBase64", b64(signature), "txCounter", txCounter, "reason", reason), true),
+                type(Card.class));
     }
 
     // ------------------------------------------------------------------ issuer
@@ -405,6 +445,10 @@ public class BackendClient {
             HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(baseUrl + path)).timeout(TIMEOUT);
             if (authenticated) {
                 req.header("Authorization", "Bearer " + current.token());
+                HolderSession h = holder;
+                if (h != null && needsHolder(path, h.cardId())) {
+                    req.header("X-Card-Session", h.token());
+                }
             }
             if (body == null) {
                 req.method(method, HttpRequest.BodyPublishers.noBody());
@@ -451,6 +495,12 @@ public class BackendClient {
         }
         throw new BackendRejectedException(status, status == 403 && error.isBlank()
                 ? "Tài khoản không có quyền thực hiện thao tác này" : error + " (HTTP " + status + ")");
+    }
+
+    /** The calls on one card's personal data that a KIOSK may only make within a cardholder session. */
+    private static boolean needsHolder(String path, String cardId) {
+        return path.startsWith("/api/passengers/") || path.startsWith("/api/transactions/card/")
+                || path.startsWith("/api/trips?") || path.equals("/api/cards/" + enc(cardId));
     }
 
     private String errorText(String body) {

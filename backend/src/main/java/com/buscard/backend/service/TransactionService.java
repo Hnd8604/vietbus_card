@@ -7,6 +7,7 @@ import com.buscard.backend.repo.CardRepository;
 import com.buscard.backend.repo.TransactionRepository;
 import com.buscard.common.CardCodec;
 import com.buscard.common.CardConstants;
+import com.buscard.common.CardConstants.Category;
 import com.buscard.common.CardConstants.PassType;
 import com.buscard.common.CardConstants.TxType;
 import com.buscard.common.RsaKeys;
@@ -19,6 +20,9 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -37,11 +41,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class TransactionService {
 
-    /** Anomaly codes, in the order they are listed in the API. */
-    enum Anomaly {
-        BALANCE_MISMATCH, COUNTER_GAP, BLACKLISTED_CARD, FUTURE_TIME, UNAUTHORIZED_TOP_UP, PASS_PRICE_MISMATCH
-    }
-
     private static final Duration CLOCK_TOLERANCE = Duration.ofMinutes(5);
     /** A monthly pass is sold for 30 days; allow for a calendar month. */
     private static final int MAX_PASS_DAYS = 31;
@@ -52,12 +51,15 @@ public class TransactionService {
     private final TopUpVoucherService vouchers;
     private final FareService fares;
     private final TripService trips;
+    private final CategoryHistoryService categories;
+    private final UpgradeMarkers markers;
     private final AuditService audit;
     private final TransactionTemplate tx;
     private final Clock clock;
 
     public TransactionService(CardRepository cards, TransactionRepository transactions, BlacklistService blacklist,
-                              TopUpVoucherService vouchers, FareService fares, TripService trips, AuditService audit,
+                              TopUpVoucherService vouchers, FareService fares, TripService trips,
+                              CategoryHistoryService categories, UpgradeMarkers markers, AuditService audit,
                               TransactionTemplate tx, Clock clock) {
         this.cards = cards;
         this.transactions = transactions;
@@ -65,6 +67,8 @@ public class TransactionService {
         this.vouchers = vouchers;
         this.fares = fares;
         this.trips = trips;
+        this.categories = categories;
+        this.markers = markers;
         this.audit = audit;
         this.tx = tx;
         this.clock = clock;
@@ -125,11 +129,26 @@ public class TransactionService {
                             record.amount() + " đ từ " + card.getReplaces(), true);
                 }
                 case NONE -> anomalies.add(Anomaly.UNAUTHORIZED_TOP_UP);
-                case TOP_UP, EXEMPT -> { }
+                case PAID, EXEMPT -> { }
             }
         }
         if (record.type() == TxType.BUY_PASS) {
-            recordPassPurchase(card, entity, record, passExpiry);
+            TopUpVoucherService.Redemption r = vouchers.redeemPass(card, record);
+            switch (r.match()) {
+                case PAID, TRANSFER -> {
+                    boolean transfer = r.match() == TopUpVoucherService.Match.TRANSFER;
+                    entity.setPassPurchase(r.voucher().getPassExpiry(), true, transfer);
+                    entity.setPassSigned(true);
+                    if (transfer) {
+                        clearTransferPass(card, r.voucher().getPassExpiry());
+                    }
+                }
+                case EXEMPT -> recordPassPurchase(card, entity, record, passExpiry);
+                case NONE -> {
+                    entity.setPassPurchase(passExpiry, false, false);
+                    anomalies.add(Anomaly.UNAUTHORIZED_PASS);
+                }
+            }
         }
         if (record.counter() > card.getLastTxCounter()) {
             card.setBalance(record.balanceAfter());
@@ -137,9 +156,11 @@ public class TransactionService {
         }
         card.setUpdatedAt(clock.instant());
 
-        setAnomalies(entity, anomalies);
-        replayPasses(card);
-        anomalies = anomaliesOf(entity);
+        Anomaly.set(entity, anomalies);
+        NavigableMap<Long, PassState> passes = replayPasses(card);
+        Map<Long, TripService.TapContext> taps = trips.rebuild(card);
+        checkFares(card, taps, passes);
+        anomalies = Anomaly.of(entity);
         if (!anomalies.isEmpty()) {
             audit.record("TX_ANOMALY", card.getCardId(),
                     "Bộ đếm " + record.counter() + ": " + entity.getAnomaly(), false);
@@ -151,7 +172,10 @@ public class TransactionService {
             reportFraud(card.getCardId(), "Nạp tiền không có phiếu tại bộ đếm " + record.counter(),
                     record.amount() + " đ lúc " + record.time());
         }
-        trips.rebuild(card);
+        if (anomalies.contains(Anomaly.UNAUTHORIZED_PASS)) {
+            reportFraud(card.getCardId(), "Mua vé tháng không có phiếu tại bộ đếm " + record.counter(),
+                    record.amount() + " đ lúc " + record.time());
+        }
         return entity;
     }
 
@@ -169,13 +193,13 @@ public class TransactionService {
             anomalies.add(Anomaly.BALANCE_MISMATCH);
         }
         transactions.findByCardIdAndTxCounter(entity.getCardId(), counter + 1).ifPresent(next -> {
-            Set<Anomaly> nextAnomalies = anomaliesOf(next);
+            Set<Anomaly> nextAnomalies = Anomaly.of(next);
             nextAnomalies.remove(Anomaly.COUNTER_GAP);
             if (!follows(entity.getBalanceAfter(), next)) {
                 nextAnomalies.add(Anomaly.BALANCE_MISMATCH);
                 anomalies.add(Anomaly.BALANCE_MISMATCH);
             }
-            setAnomalies(next, nextAnomalies);
+            Anomaly.set(next, nextAnomalies);
         });
     }
 
@@ -199,42 +223,62 @@ public class TransactionService {
                 && (type == PassType.INTERLINE || Integer.valueOf(route).equals(card.getTransferPassRoute()))
                 && claim != null && claim.equals(card.getTransferPassExpiry());
         if (transfer) {
-            card.setTransferPassType(null);
-            card.setTransferPassRoute(null);
-            card.setTransferPassExpiry(null);
-            audit.record("CARD_PASS_TRANSFER_DONE", card.getCardId(), type + " đến " + claim, true);
+            clearTransferPass(card, claim);
         }
         entity.setPassPurchase(claim, transfer || record.amount() > 0 && record.amount() >= price(type, route, card),
                 transfer);
+    }
+
+    private void clearTransferPass(CardEntity card, LocalDate expiry) {
+        audit.record("CARD_PASS_TRANSFER_DONE", card.getCardId(), card.getTransferPassType() + " đến " + expiry, true);
+        card.setTransferPassType(null);
+        card.setTransferPassRoute(null);
+        card.setTransferPassExpiry(null);
+    }
+
+    /** The pass a card holds after a purchase. */
+    record PassState(PassType type, int route, LocalDate expiry) {
+
+        boolean covers(int routeId, LocalDate day) {
+            return type != PassType.NONE && expiry != null && !day.isAfter(expiry)
+                    && (type == PassType.INTERLINE || route == routeId);
+        }
     }
 
     /**
      * Rebuilds the card's pass from all its BUY_PASS records in counter order, so a late or withheld record is judged
      * as if it had arrived in order. Each paid purchase adds at most {@value #MAX_PASS_DAYS} days to the pass it
      * extends; a longer claim is capped, and flagged once no earlier record is missing. An underpaid or unknown
-     * purchase is flagged and ignored. The caller holds the card lock.
+     * purchase is flagged and ignored. A purchase the issuer signed gets exactly the signed expiry; one nobody signed
+     * is not recognised at all. The caller holds the card lock.
+     *
+     * @return the pass after each purchase, by counter
      */
-    private void replayPasses(CardEntity card) {
+    private NavigableMap<Long, PassState> replayPasses(CardEntity card) {
+        NavigableMap<Long, PassState> states = new TreeMap<>();
         List<TransactionEntity> purchases =
                 transactions.findByCardIdAndTxTypeOrderByTxCounterAsc(card.getCardId(), TxType.BUY_PASS);
         if (purchases.isEmpty()) {
-            return; // cards without signed purchases keep what an older version stored
+            return states; // cards without purchase records keep what an older version stored
         }
         List<Long> counters = transactions.findCounters(card.getCardId());
         PassType type = PassType.NONE;
         int route = 0;
         LocalDate expiry = null;
         for (TransactionEntity t : purchases) {
-            Set<Anomaly> flags = anomaliesOf(t);
+            Set<Anomaly> flags = Anomaly.of(t);
             flags.remove(Anomaly.PASS_PRICE_MISMATCH);
             PassType bought = t.getFlags() == PassType.SINGLE_ROUTE.code ? PassType.SINGLE_ROUTE
                     : t.getFlags() == PassType.INTERLINE.code ? PassType.INTERLINE : null;
             int boughtRoute = bought == PassType.INTERLINE ? 0 : t.getRouteId();
             Boolean paid = t.getPassPaid() != null ? t.getPassPaid()
                     : bought != null && t.getAmount() > 0 && t.getAmount() >= price(bought, boughtRoute, card);
-            if (bought == null || !paid) {
+            if (flags.contains(Anomaly.UNAUTHORIZED_PASS)) {
+                states.put(t.getTxCounter(), new PassState(type, route, expiry));
+                continue;
+            } else if (bought == null || !paid) {
                 flags.add(Anomaly.PASS_PRICE_MISMATCH);
-            } else if (t.isPassTransfer()) {
+            } else if (t.isPassTransfer() || t.isPassSigned()) {
                 type = bought;
                 route = boughtRoute;
                 expiry = t.getPassClaim();
@@ -256,11 +300,87 @@ public class TransactionService {
                 route = boughtRoute;
                 expiry = claimed;
             }
-            setAnomalies(t, flags);
+            Anomaly.set(t, flags);
+            states.put(t.getTxCounter(), new PassState(type, route, expiry));
         }
         card.setPassType(type);
         card.setPassRoute(route);
         card.setPassExpiry(expiry);
+        return states;
+    }
+
+    /**
+     * Compares what each ride charged with the backend fare for the card's category on that day, once no earlier
+     * record is missing (the forgotten trip, the boarding stop and the pass in force are then known). Records stored
+     * before fare checks existed are not judged.
+     */
+    private void checkFares(CardEntity card, Map<Long, TripService.TapContext> taps,
+                            NavigableMap<Long, PassState> passes) {
+        List<Long> counters = transactions.findCounters(card.getCardId());
+        for (TransactionEntity t : transactions.findByCardIdOrderByTxCounterAsc(card.getCardId())) {
+            if (t.isFareChecked() || (t.getTxType() != TxType.TAP_IN && t.getTxType() != TxType.TAP_OUT)
+                    || t.getRecordedAt().isBefore(markers.since(UpgradeMarkers.FARE_CHECKS))
+                    || missingBefore(counters, t.getTxCounter())) {
+                continue;
+            }
+            t.setFareChecked(true);
+            TripService.TapContext context = taps.get(t.getId());
+            Set<Anomaly> flags = Anomaly.of(t);
+            Long expected = expectedAmount(t, context, categories.at(card, t.getTxTime()));
+            if (expected == null || expected != t.getAmount()) {
+                flags.add(Anomaly.FARE_MISMATCH);
+            }
+            // underpaid for every category the card had lately: not an offline terminal behind a category change
+            long cheapest = Long.MAX_VALUE;
+            for (Category c : categories.within(card, t.getTxTime().minusDays(30), t.getTxTime())) {
+                Long price = expectedAmount(t, context, c);
+                cheapest = price == null ? cheapest : Math.min(cheapest, price);
+            }
+            boolean underpaid = cheapest != Long.MAX_VALUE && t.getAmount() < cheapest;
+            boolean passMissing = false;
+            if ((t.getFlags() & CardConstants.FLAG_PASS_USED) != 0) {
+                LocalDate day = t.getTxType() == TxType.TAP_OUT && context != null && context.boardTime() != null
+                        ? context.boardTime().toLocalDate() : t.getTxTime().toLocalDate();
+                Map.Entry<Long, PassState> before = passes.lowerEntry(t.getTxCounter());
+                PassState pass = before != null ? before.getValue() : passes.isEmpty()
+                        ? new PassState(card.getPassType(), card.getPassRoute(), card.getPassExpiry()) : null;
+                passMissing = pass == null || !pass.covers(t.getRouteId(), day);
+                if (passMissing) {
+                    flags.add(Anomaly.PASS_NOT_FOUND);
+                }
+            }
+            Anomaly.set(t, flags);
+            if (underpaid || passMissing) {
+                reportFraud(card.getCardId(), (passMissing ? "Đi bằng vé tháng không có" : "Thu thiếu tiền vé")
+                        + " tại bộ đếm " + t.getTxCounter(), t.getAmount() + " đ, tuyến " + t.getRouteId());
+            }
+        }
+    }
+
+    /** The fare plus penalty the ride should have charged, or null if it cannot be priced. */
+    private Long expectedAmount(TransactionEntity t, TripService.TapContext context, Category category) {
+        boolean pass = (t.getFlags() & CardConstants.FLAG_PASS_USED) != 0;
+        try {
+            if (t.getTxType() == TxType.TAP_OUT) {
+                if (pass) {
+                    return 0L;
+                }
+                if (context == null || context.boardStation() == null) {
+                    return null;
+                }
+                return fares.quoteTrip(t.getRouteId(), category, context.boardStation(), t.getStationId()).fare();
+            }
+            FareService.FareQuote quote = fares.quoteTrip(t.getRouteId(), category, null, null);
+            long ride = pass || quote.mode() == CardConstants.RouteMode.DISTANCE ? 0 : quote.fare();
+            long penalty = 0;
+            if ((t.getFlags() & CardConstants.FLAG_PENALTY) != 0 && context != null
+                    && context.forgottenRoute() != null) {
+                penalty = fares.quoteTrip(context.forgottenRoute(), category, null, null).penalty();
+            }
+            return ride + penalty;
+        } catch (ApiException unknownRouteOrStation) {
+            return null;
+        }
     }
 
     /** Counters start at 1 and are unique, so fewer stored counters below {@code counter} means a gap. */
@@ -280,18 +400,6 @@ public class TransactionService {
     private void reportFraud(String cardId, String reason, String evidence) {
         blacklist.put(cardId, reason, BlacklistSource.FRAUD);
         audit.record("FRAUD_DETECTED", cardId, evidence == null ? reason : reason + ": " + evidence, false);
-    }
-
-    private static Set<Anomaly> anomaliesOf(TransactionEntity t) {
-        Set<Anomaly> set = EnumSet.noneOf(Anomaly.class);
-        if (t.getAnomaly() != null) {
-            Arrays.stream(t.getAnomaly().split(",")).map(Anomaly::valueOf).forEach(set::add);
-        }
-        return set;
-    }
-
-    private static void setAnomalies(TransactionEntity t, Set<Anomaly> set) {
-        t.setAnomaly(set.isEmpty() ? null : set.stream().map(Enum::name).collect(Collectors.joining(",")));
     }
 
     @Transactional(readOnly = true)

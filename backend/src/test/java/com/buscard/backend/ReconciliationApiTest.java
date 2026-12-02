@@ -29,7 +29,7 @@ class ReconciliationApiTest extends ApiTestSupport {
     private final LocalDateTime when = LocalDateTime.now().minusHours(2);
 
     private String anomaly(Card c, long counter) throws Exception {
-        for (JsonNode t : get(KIOSK, "/api/transactions/card/" + c.id()).expect(200).body()) {
+        for (JsonNode t : get(ADMIN, "/api/transactions/card/" + c.id()).expect(200).body()) {
             if (t.path("txCounter").asLong() == counter) {
                 return t.path("anomaly").isNull() ? null : t.path("anomaly").asText();
             }
@@ -51,7 +51,7 @@ class ReconciliationApiTest extends ApiTestSupport {
         assertEquals(id, post(TERMINAL, "/api/transactions", body).expect(200).num("id"));
         assertEquals(43_000, card(c.id()).num("balance"));
         assertEquals(2, card(c.id()).num("lastTxCounter"));
-        assertEquals(2, get(KIOSK, "/api/transactions/card/" + c.id()).body().size());
+        assertEquals(2, get(ADMIN, "/api/transactions/card/" + c.id()).body().size());
         assertNull(blacklistEntry(c.id()));
     }
 
@@ -187,10 +187,11 @@ class ReconciliationApiTest extends ApiTestSupport {
     void passFollowsTheSignedRecordNotTheClientClaim() throws Exception {
         Card c = activeCard();
         topUp(c, 1, 500_000, 500_000).expect(200);
+        LocalDate expiry = when.toLocalDate().plusDays(30);
+        signPass(KIOSK, c, 1, 1, expiry, 140_000, when, null).expect(200);
         Map<String, Object> body = signed(c, raw(c, 2, TxType.BUY_PASS, 140_000, 360_000, 1, 0, when, 1));
         body.put("passType", "INTERLINE");
         body.put("passRoute", 86);
-        LocalDate expiry = when.toLocalDate().plusDays(30);
         body.put("passExpiry", expiry.toString());
         assertNull(post(KIOSK, "/api/transactions", body).expect(200).text("anomaly"));
         Reply r = card(c.id());
@@ -199,11 +200,16 @@ class ReconciliationApiTest extends ApiTestSupport {
         assertEquals(expiry.toString(), r.text("passExpiry"));
 
         // renewing the same pass extends it
-        assertNull(buyPass(c, 3, 1, 1, 140_000, 220_000, expiry.plusDays(30)).expect(200).text("anomaly"));
+        signPass(KIOSK, c, 1, 1, expiry.plusDays(30), 140_000, when.plusMinutes(1), null).expect(200);
+        Map<String, Object> renewal = signed(c, raw(c, 3, TxType.BUY_PASS, 140_000, 220_000, 1, 0,
+                when.plusMinutes(1), 1));
+        renewal.put("passExpiry", expiry.plusDays(30).toString());
+        assertNull(post(KIOSK, "/api/transactions", renewal).expect(200).text("anomaly"));
         assertEquals(expiry.plusDays(30).toString(), card(c.id()).text("passExpiry"));
-        // claiming a year for one month's price
-        assertEquals("PASS_PRICE_MISMATCH",
-                buyPass(c, 4, 1, 1, 140_000, 80_000, expiry.plusYears(1)).expect(200).text("anomaly"));
+        // claiming a year for one month's price: Q2, the issuer will not sign it, so the record is unauthorized
+        signPass(KIOSK, c, 1, 1, expiry.plusYears(1), 140_000, PASS_TIME, null).expect(409);
+        assertEquals("UNAUTHORIZED_PASS",
+                postPass(c, 4, 1, 1, 140_000, 80_000, expiry.plusYears(1)).expect(200).text("anomaly"));
         assertTrue(LocalDate.parse(card(c.id()).text("passExpiry")).isBefore(expiry.plusDays(62)));
     }
 
@@ -211,40 +217,47 @@ class ReconciliationApiTest extends ApiTestSupport {
     void underpaidPassIsFlaggedAndNotRecognised() throws Exception {
         Card student = activeCard(Category.STUDENT);
         topUp(student, 1, 300_000, 300_000).expect(200);
-        LocalDate expiry = LocalDate.now().plusDays(30);
+        LocalDate expiry = PASS_TIME.toLocalDate().plusDays(30);
         assertNull(buyPass(student, 2, 2, 0, 140_000, 160_000, expiry).expect(200).text("anomaly"));
         assertEquals("INTERLINE", card(student.id()).text("passType"));
 
+        // Q2: the issuer signs only the backend price, so an underpaid purchase is unauthorized, and banned
         Card c = activeCard();
         topUp(c, 1, 300_000, 300_000).expect(200);
-        assertEquals("PASS_PRICE_MISMATCH", buyPass(c, 2, 2, 0, 140_000, 160_000, expiry).expect(200).text("anomaly"));
-        assertEquals("PASS_PRICE_MISMATCH", buyPass(c, 3, 1, 1, 0, 160_000, expiry).expect(200).text("anomaly"));
-        assertEquals("PASS_PRICE_MISMATCH", buyPass(c, 4, 1, 64_000, 150_000, 10_000, expiry).expect(200).text("anomaly"));
+        signPass(KIOSK, c, 2, 0, expiry, 140_000, PASS_TIME, null).expect(409);
+        signPass(KIOSK, c, 1, 1, expiry, 0, PASS_TIME, null).expect(409);
+        signPass(KIOSK, c, 1, 64_000, expiry, 150_000, PASS_TIME, null).expect(404);
+        assertEquals("UNAUTHORIZED_PASS", postPass(c, 2, 2, 0, 140_000, 160_000, expiry).expect(200).text("anomaly"));
+        assertTrue(postPass(c, 3, 1, 1, 0, 160_000, expiry).expect(200).text("anomaly").contains("UNAUTHORIZED_PASS"));
+        assertTrue(postPass(c, 4, 1, 64_000, 150_000, 10_000, expiry).expect(200).text("anomaly")
+                .contains("UNAUTHORIZED_PASS"));
         assertEquals("NONE", card(c.id()).text("passType"));
         assertEquals(10_000, card(c.id()).num("balance"));
-        assertNull(blacklistEntry(c.id()), "a price mismatch is reported, not banned");
+        assertEquals("FRAUD", blacklistEntry(c.id()).path("source").asText());
     }
 
+    /** Q2: pass purchases are issuer-signed, so the signed expiry holds whatever the order of delivery. */
     @Test
-    void passBoughtWhileAnEarlierRecordIsMissingIsCappedAndJudgedWhenItArrives() throws Exception {
+    void passBoughtWhileAnEarlierRecordIsMissingKeepsTheSignedExpiry() throws Exception {
         Card c = activeCard();
         topUp(c, 1, 600_000, 600_000).expect(200);
         LocalDate day = when.toLocalDate();
-        // counter 3 renews the pass bought at counter 2, which arrives late: the renewal is legitimate
-        assertEquals("COUNTER_GAP", buyPassAt(c, 3, 140_000, 320_000, day.plusDays(60)).text("anomaly"));
-        assertEquals(day.plusDays(31).toString(), card(c.id()).text("passExpiry"), "capped while counter 2 is missing");
-        assertNull(buyPassAt(c, 2, 140_000, 460_000, day.plusDays(30)).text("anomaly"));
+        signPass(KIOSK, c, 1, 1, day.plusDays(30), 140_000, when, null).expect(200);
+        assertEquals("COUNTER_GAP", buyPassAt(c, 3, 140_000, 453_000, day.plusYears(10)).text("anomaly"));
+        assertEquals(day.plusDays(30).toString(), card(c.id()).text("passExpiry"));
+        tap(c, 2, 7_000, 593_000).expect(200);
         assertNull(anomaly(c, 3));
-        assertEquals(day.plusDays(60).toString(), card(c.id()).text("passExpiry"));
+        assertEquals(day.plusDays(30).toString(), card(c.id()).text("passExpiry"));
 
-        // a ten-year claim behind a withheld tap stays capped and is flagged once the tap arrives
+        // a ten-year claim nobody signed behind a withheld tap is never recognised
         Card d = activeCard();
         topUp(d, 1, 600_000, 600_000).expect(200);
-        buyPassAt(d, 3, 140_000, 453_000, day.plusYears(10));
-        assertEquals(day.plusDays(31).toString(), card(d.id()).text("passExpiry"));
+        assertEquals("COUNTER_GAP,UNAUTHORIZED_PASS", buyPassAt(d, 3, 140_000, 453_000, day.plusYears(10))
+                .text("anomaly"));
+        assertEquals("NONE", card(d.id()).text("passType"));
         tap(d, 2, 7_000, 593_000).expect(200);
-        assertEquals("PASS_PRICE_MISMATCH", anomaly(d, 3));
-        assertEquals(day.plusDays(31).toString(), card(d.id()).text("passExpiry"));
+        assertEquals("UNAUTHORIZED_PASS", anomaly(d, 3));
+        assertEquals("NONE", card(d.id()).text("passType"));
     }
 
     private Reply buyPassAt(Card c, long counter, long price, long balanceAfter, LocalDate claim) throws Exception {
@@ -257,7 +270,7 @@ class ReconciliationApiTest extends ApiTestSupport {
     void latePassPurchaseDoesNotOverrideANewerOne() throws Exception {
         Card c = activeCard();
         topUp(c, 1, 500_000, 500_000).expect(200);
-        LocalDate expiry = LocalDate.now().plusDays(30);
+        LocalDate expiry = PASS_TIME.toLocalDate().plusDays(30);
         buyPass(c, 3, 2, 0, 280_000, 80_000, expiry).expect(200);
         buyPass(c, 2, 1, 1, 140_000, 360_000, expiry).expect(200);
         assertEquals("INTERLINE", card(c.id()).text("passType"));

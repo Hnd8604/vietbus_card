@@ -47,7 +47,7 @@ class SignatureAndKeyTest {
         txs.add(f.tapFlat(FLAT_ROUTE, 7_000, NOW));
         txs.add(f.tapDistance(DISTANCE_ROUTE, 5_000, NOW.plusMinutes(1)));
         txs.add(f.client.tapOut(DISTANCE_ROUTE, 9, NOW.plusMinutes(30), 12_000));
-        txs.add(f.client.buyPass(PassType.SINGLE_ROUTE, FLAT_ROUTE, TODAY.plusDays(30), 200_000, NOW.plusMinutes(31)));
+        txs.add(f.client.buyPass(ISSUER, PassType.SINGLE_ROUTE, FLAT_ROUTE, TODAY.plusDays(30), 200_000, NOW.plusMinutes(31)));
         txs.add(f.tapFlat(FLAT_ROUTE, 7_000, NOW.plusMinutes(32)));
         return txs;
     }
@@ -80,7 +80,7 @@ class SignatureAndKeyTest {
         assertLast(f, f.tapFlat(FLAT_ROUTE, 7_000, NOW));
         assertLast(f, f.tapDistance(DISTANCE_ROUTE, 5_000, NOW));
         assertLast(f, f.client.tapOut(DISTANCE_ROUTE, 9, NOW, 12_000));
-        TxRecord pass = f.client.buyPass(PassType.INTERLINE, 0, TODAY.plusDays(30), 200_000, NOW);
+        TxRecord pass = f.client.buyPass(ISSUER, PassType.INTERLINE, 0, TODAY.plusDays(30), 200_000, NOW);
         assertLast(f, pass);
 
         // Unchanged by refusals, reselect, reset and locking.
@@ -169,8 +169,8 @@ class SignatureAndKeyTest {
     void aPassPurchaseIsNeitherAPassRideNorAPenalty() {
         CardFixture f = CardFixture.activeWithBalance(300_000);
         f.client.verifyPin(PIN);
-        TxRecord single = f.client.buyPass(PassType.SINGLE_ROUTE, FLAT_ROUTE, TODAY.plusDays(30), 100_000, NOW);
-        TxRecord interline = f.client.buyPass(PassType.INTERLINE, 0, TODAY.plusDays(30), 100_000, NOW);
+        TxRecord single = f.client.buyPass(ISSUER, PassType.SINGLE_ROUTE, FLAT_ROUTE, TODAY.plusDays(30), 100_000, NOW);
+        TxRecord interline = f.client.buyPass(ISSUER, PassType.INTERLINE, 0, TODAY.plusDays(30), 100_000, NOW);
         assertFalse(single.passUsed(), "SINGLE_ROUTE purchase read as a pass ride");
         assertFalse(interline.penaltyApplied(), "INTERLINE purchase read as a penalty");
     }

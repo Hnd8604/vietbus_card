@@ -240,7 +240,8 @@ public class AdminService {
             }
             int route = pass.passRoute() == null ? 0 : pass.passRoute();
             verifier.verifyPin(client, pin);
-            TxRecord tx = client.buyPass(pass.passType(), route, pass.passExpiry(), 0, now);
+            TxRecord tx = client.buyPass(backend.issuer(BackendClient.PURPOSE_TRANSFER), pass.passType(), route,
+                    pass.passExpiry(), 0, now);
             requireAccepted(transactions.submit(tx, pass.passType(), route, pass.passExpiry(), true));
             steps.add("Chuyển vé tháng " + Labels.pass(pass.passType(), route, pass.passExpiry()));
             card = backend.card(card.cardId());
@@ -348,6 +349,7 @@ public class AdminService {
         int years = Inputs.years(yearsText);
         CardInfo info = client.getInfo();
         requireGenuine(client, info);
+        info = client.getInfo(); // the category may just have been brought up to date
         LocalDate expiry = LocalDate.now().plusYears(years);
         client.updateParams(backend.issuer(), info.category(), expiry);
         backend.syncCard(client.getInfo());
@@ -420,6 +422,9 @@ public class AdminService {
         }
         if (!check.genuine()) {
             throw new ServiceException(check.message());
+        }
+        if (check.ok()) {
+            verifier.alignCategory(client, info, check.card());
         }
         return check;
     }

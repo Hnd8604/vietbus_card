@@ -375,13 +375,14 @@ class CardLifecycleSpecTest extends SpecSupport {
         SimCard c = new SimCard(newCardId());
         post(ADMIN, "/api/cards", cardBody(c, "NORMAL", p, today().plusYears(1))).expect(200);
         for (String q : List.of(c.id, c.id.toLowerCase(), "tìm kiếm", "0911222333")) {
-            JsonNode items = get(KIOSK, "/api/cards?q=" + enc(q)).expect(200).at("items");
+            get(KIOSK, "/api/cards?q=" + enc(q)).expect(403); // Q2: the card list is for admins only
+            JsonNode items = get(ADMIN, "/api/cards?q=" + enc(q)).expect(200).at("items");
             List<String> ids = new ArrayList<>();
             items.forEach(i -> ids.add(i.path("cardId").asText()));
             assertTrue(ids.contains(c.id), q + " -> " + ids);
         }
         Map<String, Object> none = new HashMap<>();
-        assertEquals(0, get(KIOSK, "/api/cards?q=" + enc("không-có-ai-như-vậy")).expect(200).num("total"),
+        assertEquals(0, get(ADMIN, "/api/cards?q=" + enc("không-có-ai-như-vậy")).expect(200).num("total"),
                 none.toString());
     }
 }

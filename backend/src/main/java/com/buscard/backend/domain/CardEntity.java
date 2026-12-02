@@ -102,6 +102,11 @@ public class CardEntity {
     @Column(name = "transfer_pass_expiry")
     private LocalDate transferPassExpiry;
 
+    /** The backend category changed and the chip has not been updated yet. */
+    @ColumnDefault("false")
+    @Column(name = "category_pending_on_chip", nullable = false)
+    private boolean categoryPendingOnChip;
+
     @Column(name = "issued_at", nullable = false)
     private Instant issuedAt;
 
@@ -305,5 +310,13 @@ public class CardEntity {
 
     public void setTransferPassExpiry(LocalDate transferPassExpiry) {
         this.transferPassExpiry = transferPassExpiry;
+    }
+
+    public boolean isCategoryPendingOnChip() {
+        return categoryPendingOnChip;
+    }
+
+    public void setCategoryPendingOnChip(boolean categoryPendingOnChip) {
+        this.categoryPendingOnChip = categoryPendingOnChip;
     }
 }

@@ -10,10 +10,12 @@ import com.buscard.backend.repo.BusRouteRepository;
 import com.buscard.backend.repo.TransactionRepository;
 import com.buscard.backend.repo.TripRepository;
 import com.buscard.common.CardConstants;
+import com.buscard.common.CardConstants.Category;
 import com.buscard.common.CardConstants.RouteMode;
 import com.buscard.common.CardConstants.TxType;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
@@ -35,14 +37,23 @@ public class TripService {
     private final TransactionRepository transactions;
     private final BusRouteRepository routes;
     private final FareService fares;
+    private final CategoryHistoryService categories;
     private final EntityManager em;
 
+    /**
+     * What a tap record needs from the records before it to be priced: for a tap-in, the forgotten trip its
+     * penalty belongs to; for a tap-out, where and when the trip began.
+     */
+    record TapContext(Integer forgottenRoute, Integer boardStation, LocalDateTime boardTime) {
+    }
+
     public TripService(TripRepository trips, TransactionRepository transactions, BusRouteRepository routes,
-                       FareService fares, EntityManager em) {
+                       FareService fares, CategoryHistoryService categories, EntityManager em) {
         this.trips = trips;
         this.transactions = transactions;
         this.routes = routes;
         this.fares = fares;
+        this.categories = categories;
         this.em = em;
     }
 
@@ -54,9 +65,10 @@ public class TripService {
         return trips.findAll(spec, Specs.page(page, size, Sort.by(Sort.Order.desc("boardTime"), Sort.Order.desc("id"))));
     }
 
-    /** Rebuilds the trips of one card; the caller holds the card lock. */
+    /** Rebuilds the trips of one card; the caller holds the card lock. Returns the context of each tap record. */
     @Transactional
-    public void rebuild(CardEntity card) {
+    public Map<Long, TapContext> rebuild(CardEntity card) {
+        Map<Long, TapContext> contexts = new HashMap<>();
         Map<Integer, BusRouteEntity> routeById = routes.findAllByOrderByRouteIdAsc().stream()
                 .collect(Collectors.toMap(BusRouteEntity::getRouteId, Function.identity()));
         Map<Long, TripEntity> stale = new HashMap<>();
@@ -68,6 +80,7 @@ public class TripService {
             if (tx.getTxType() == TxType.BUY_PASS || tx.getTxType() == TxType.TOP_UP) {
                 setParts(tx, 0, 0, null, null);
             } else if (tx.getTxType() == TxType.TAP_IN) {
+                contexts.put(tx.getId(), new TapContext(open == null ? null : open.getRouteId(), null, null));
                 split(tx, route, open, card, routeById);
                 // PASS_USED describes this ride only. A record from an older applet could also carry it for a
                 // forgotten trip covered by the pass; a ride that paid a fare was certainly not covered.
@@ -90,7 +103,10 @@ public class TripService {
             } else {
                 // A tap-out whose tap-in has not arrived yet still counts as revenue; the trip appears later.
                 setParts(tx, tx.getAmount(), 0, null, null);
-                if (open != null && open.getRouteId() == tx.getRouteId()) {
+                boolean closes = open != null && open.getRouteId() == tx.getRouteId();
+                contexts.put(tx.getId(), new TapContext(null, closes ? open.getBoardStation() : null,
+                        closes ? open.getBoardTime() : null));
+                if (closes) {
                     open.alight(tx.getStationId(), tx.getTxTime(),
                             stops(route, open.getBoardStation(), tx.getStationId()), tx.getAmount(),
                             flag(tx, CardConstants.FLAG_PASS_USED));
@@ -99,6 +115,7 @@ public class TripService {
             }
         }
         trips.deleteAll(stale.values());
+        return contexts;
     }
 
     /** The record holds one combined amount: separate the new trip's fare from the forgotten trip's penalty. */
@@ -113,14 +130,15 @@ public class TripService {
             return; // keep the original split even if fares were edited since
         }
         boolean flat = route == null || route.getMode() == RouteMode.FLAT;
+        Category category = categories.at(card, tx.getTxTime());
         boolean newTripFree = !flat || flag(tx, CardConstants.FLAG_PASS_USED);
         long penalty;
         if (newTripFree) {
             penalty = tx.getAmount();
         } else if (open != null && routeById.containsKey(open.getRouteId())) {
-            penalty = fares.quoteTrip(open.getRouteId(), card.getCategory(), null, null).penalty();
+            penalty = fares.quoteTrip(open.getRouteId(), category, null, null).penalty();
         } else if (route != null) {
-            penalty = tx.getAmount() - fares.quoteTrip(route.getRouteId(), card.getCategory(), null, null).fare();
+            penalty = tx.getAmount() - fares.quoteTrip(route.getRouteId(), category, null, null).fare();
         } else {
             penalty = 0;
         }

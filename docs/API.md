@@ -67,7 +67,7 @@ Tài khoản dev được tạo khi CSDL trống: `admin`, `kiosk`, `terminal`; 
 - `GET /api/cards/{id}/challenge` (mọi vai trò) → `{challengeBase64, expiresAt}`: 16 byte, dùng một lần, hết hạn sau 2 phút.
 
 ### Phiên chủ thẻ (yêu cầu PIN của đặc tả 2, 3, 4 được bảo đảm ở Backend)
-- `POST /api/cards/{id}/holder-session` (KIOSK, ADMIN) `{challengeBase64, signatureBase64}`: chữ ký `INTERNAL_AUTH P1=01` của thẻ trên thử thách vừa lấy → `{token, expiresAt}` (10 phút, chỉ cho thẻ đó và hành khách của nó). Gửi kèm header `X-Card-Session: <token>`.
+- `POST /api/cards/{id}/holder-session` (KIOSK, ADMIN) `{challengeBase64, signatureBase64, txCounter}`: chữ ký `INTERNAL_AUTH P1=01` của thẻ trên thử thách vừa lấy → `{token, expiresAt}` (10 phút, chỉ cho thẻ đó và hành khách của nó). Gửi kèm header `X-Card-Session: <token>`.
 - KIOSK **bắt buộc** có phiên chủ thẻ đúng thẻ/hành khách cho: `GET/PUT /api/passengers/{id}`, ảnh, `GET /api/transactions/card/{id}`, `GET /api/trips?cardId=`. KIOSK không được `GET /api/passengers` (danh sách) và `GET /api/cards` (danh sách): 403. `GET /api/cards/{id}` với KIOSK không có phiên: bỏ thông tin hành khách như TERMINAL. ADMIN không đổi.
 
 ### Mua vé tháng
@@ -83,7 +83,13 @@ Tài khoản dev được tạo khi CSDL trống: `admin`, `kiosk`, `terminal`; 
 - ADMIN đổi `category` của hành khách thì Backend đổi category của các thẻ chưa thu hồi của người đó, lưu lịch sử đổi, và đặt `categoryPendingOnChip=true` (thêm vào Card) cho tới khi `/sync` báo chip đã đúng. Máy quẹt online tính giá theo category Backend khi khác chip; máy bán vé/admin tự ghi `UPDATE_PARAMS` lên chip ở lần chạm kế tiếp.
 
 ### Báo gian lận từ máy quẹt
-- `POST /api/cards/{id}/fraud-report` (mọi vai trò) `{challengeBase64, signatureBase64, reason}`: chữ ký `INTERNAL_AUTH P1=00` trên thử thách vừa lấy. Nếu bộ đếm trong chữ ký nhỏ hơn `lastTxCounter`: thẻ vào danh sách đen `FRAUD`, trả Card (sau đó TERMINAL được ký SET_STATUS LOCKED). Không chứng minh được: 422, không đổi gì. Ghi nhật ký.
+- `POST /api/cards/{id}/fraud-report` (mọi vai trò) `{challengeBase64, signatureBase64, txCounter, reason}`: chữ ký `INTERNAL_AUTH P1=00` trên thử thách vừa lấy. Nếu bộ đếm trong chữ ký nhỏ hơn `lastTxCounter`: thẻ vào danh sách đen `FRAUD`, trả Card (sau đó TERMINAL được ký SET_STATUS LOCKED). Không chứng minh được: 422, không đổi gì. Ghi nhật ký.
+
+### Bộ đếm trong bằng chứng
+- `txCounter` là bộ đếm thẻ báo trong GET_INFO lúc ký; Backend xác minh chữ ký với đúng giá trị đó (không dò). Phiên chủ thẻ: `txCounter` phải ≥ `lastTxCounter` của Backend, nếu không thì 409 (thẻ quay lui). Thử thách sai/đã dùng/hết hạn hoặc chữ ký không đúng: 422 (như báo gian lận); 403 chỉ dùng cho sai vai trò hoặc thiếu phiên. Mỗi thử thách bị hủy ngay cả khi lần thử thất bại.
+
+### KIOSK ghi lại đối tượng lên chip
+- KIOSK được ký `UPDATE_PARAMS` chỉ khi `categoryPendingOnChip=true`, category trong payload bằng category Backend của thẻ và hạn thẻ không đổi; ngoài ra 403.
 
 ### Khác
 - H2 không dùng `AUTO_SERVER` (không mở cổng TCP).

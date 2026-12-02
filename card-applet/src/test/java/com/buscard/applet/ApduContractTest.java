@@ -88,7 +88,6 @@ class ApduContractTest {
             case CardConstants.INS_WRITE_PHOTO -> new byte[224];
             case CardConstants.INS_TAP_IN -> CardFixture.tapInData(0);
             case CardConstants.INS_TAP_OUT -> CardFixture.tapOutData();
-            case CardConstants.INS_BUY_PASS -> CardFixture.buyPassData(2, TODAY.plusDays(30), 1_000);
             case CardConstants.INS_PERSONALIZE -> CardFixture.personalizeData("BC2026000002", CARD_EXPIRY, 1,
                     PIN.getBytes());
             default -> isIssuerCommand(ins) ? f.signed(ins, issuerPayload(ins)) : NONE;
@@ -97,6 +96,7 @@ class ApduContractTest {
 
     private static boolean isIssuerCommand(int ins) {
         return ins == CardConstants.INS_UNBLOCK_PIN || ins == CardConstants.INS_TOP_UP
+                || ins == CardConstants.INS_BUY_PASS
                 || ins == CardConstants.INS_SET_STATUS || ins == CardConstants.INS_UPDATE_PARAMS
                 || ins == CardConstants.INS_ACTIVATE;
     }
@@ -105,6 +105,7 @@ class ApduContractTest {
         return switch (ins) {
             case CardConstants.INS_UNBLOCK_PIN -> CardFixture.unblockPayload("2468");
             case CardConstants.INS_TOP_UP -> CardFixture.topUpPayload(10_000);
+            case CardConstants.INS_BUY_PASS -> CardFixture.buyPassData(2, TODAY.plusDays(30), 1_000);
             case CardConstants.INS_SET_STATUS -> new byte[] {(byte) CardState.ACTIVE.code};
             case CardConstants.INS_UPDATE_PARAMS -> CardFixture.updateParamsPayload(2, CARD_EXPIRY.minusYears(1));
             default -> NONE;
@@ -354,7 +355,8 @@ class ApduContractTest {
 
     @TestFactory
     Stream<DynamicTest> fixedLengthCommandsRefuseEveryOtherLength() {
-        return Stream.of(CardConstants.INS_TAP_IN, CardConstants.INS_TAP_OUT, CardConstants.INS_BUY_PASS)
+        // BUY_PASS is issuer-signed: its framing is covered by the signed-command test below.
+        return Stream.of(CardConstants.INS_TAP_IN, CardConstants.INS_TAP_OUT)
                 .map(ins -> DynamicTest.dynamicTest(NAMES.get(ins), () -> {
                     CardFixture f = usedActiveCard();
                     byte[] good = body(f, ins);
@@ -372,8 +374,8 @@ class ApduContractTest {
 
     @TestFactory
     Stream<DynamicTest> signedCommandsRefuseAWrongPayloadLengthEvenWhenTheIssuerSignedIt() {
-        return Stream.of(CardConstants.INS_TOP_UP, CardConstants.INS_SET_STATUS, CardConstants.INS_UPDATE_PARAMS,
-                        CardConstants.INS_UNBLOCK_PIN, CardConstants.INS_ACTIVATE)
+        return Stream.of(CardConstants.INS_TOP_UP, CardConstants.INS_BUY_PASS, CardConstants.INS_SET_STATUS,
+                        CardConstants.INS_UPDATE_PARAMS, CardConstants.INS_UNBLOCK_PIN, CardConstants.INS_ACTIVATE)
                 .map(ins -> DynamicTest.dynamicTest(NAMES.get(ins), () -> {
                     CardFixture f = ins == CardConstants.INS_ACTIVATE ? CardFixture.personalized() : usedActiveCard();
                     byte[] good = issuerPayload(ins);

@@ -41,6 +41,7 @@ abstract class ApiTestSupport {
     protected static final LocalDate EXPIRY = LocalDate.now().plusYears(3);
     /** Card clocks have minute precision. */
     protected static final LocalDateTime RECENT = LocalDateTime.now().minusHours(1).truncatedTo(ChronoUnit.MINUTES);
+    protected static final LocalDateTime PASS_TIME = RECENT.plusMinutes(30);
 
     private static final AtomicInteger SEQ = new AtomicInteger();
 
@@ -51,6 +52,9 @@ abstract class ApiTestSupport {
     protected ObjectMapper json;
 
     private final Map<String, String> tokens = new ConcurrentHashMap<>();
+
+    /** Sent as {@code X-Card-Session} with every request while set. */
+    protected String holderSession;
 
     protected record Reply(int status, JsonNode body) {
         Reply expect(int expected) {
@@ -91,6 +95,9 @@ abstract class ApiTestSupport {
         var req = request(method, path);
         if (token != null) {
             req.header("Authorization", "Bearer " + token);
+        }
+        if (holderSession != null) {
+            req.header("X-Card-Session", holderSession);
         }
         if (body != null) {
             req.contentType(MediaType.APPLICATION_JSON)
@@ -238,14 +245,62 @@ abstract class ApiTestSupport {
         return sign(ADMIN, card.id(), CardConstants.INS_TOP_UP, topUpPayload(amount, RECENT), "TRANSFER");
     }
 
+    /** What a kiosk does: the issuer signs the purchase (a free one as an admin transfer), then the record is posted. */
     protected Reply buyPass(Card card, long counter, int passType, int route, long price, long balanceAfter,
                             LocalDate expiry) throws Exception {
+        signPass(price == 0 ? ADMIN : KIOSK, card, passType, route, expiry, price, PASS_TIME,
+                price == 0 ? "TRANSFER" : null).expect(200);
+        return postPass(card, counter, passType, route, price, balanceAfter, expiry);
+    }
+
+    protected static byte[] passPayload(int type, int route, LocalDate expiry, long price, LocalDateTime time) {
+        return CardCodec.concat(new byte[] {(byte) type}, CardCodec.u16(route), CardCodec.date(expiry),
+                CardCodec.amount(price), CardCodec.dateTime(time));
+    }
+
+    protected Reply signPass(String user, Card card, int type, int route, LocalDate expiry, long price,
+                             LocalDateTime time, String purpose) throws Exception {
+        return sign(user, card.id(), CardConstants.INS_BUY_PASS, passPayload(type, route, expiry, price, time), purpose);
+    }
+
+    /** Posts a BUY_PASS record without asking the issuer for anything. */
+    protected Reply postPass(Card card, long counter, int passType, int route, long price, long balanceAfter,
+                             LocalDate expiry) throws Exception {
         Map<String, Object> body = signed(card, raw(card, counter, TxType.BUY_PASS, price, balanceAfter, route, 0,
-                LocalDateTime.now().minusMinutes(30), passType));
+                PASS_TIME, passType));
         body.put("passType", passType == 2 ? "INTERLINE" : "SINGLE_ROUTE");
         body.put("passRoute", route);
         body.put("passExpiry", expiry == null ? null : expiry.toString());
         return post(KIOSK, "/api/transactions", body);
+    }
+
+    // ------------------------------------------------------------------ card proofs
+
+    /** The card's INTERNAL_AUTH signature: P1=00 without the PIN, P1=01 (holder) after it. */
+    protected static byte[] internalAuth(Card card, byte[] challenge, long counter, boolean holder) {
+        return holder
+                ? RsaKeys.sign(card.keys().getPrivate(), challenge, CardIds.toBytes(card.id()), CardCodec.amount(counter),
+                        new byte[] {1})
+                : RsaKeys.sign(card.keys().getPrivate(), challenge, CardIds.toBytes(card.id()), CardCodec.amount(counter));
+    }
+
+    protected byte[] challengeFor(String user, Card card) throws Exception {
+        return Base64.getDecoder().decode(
+                get(user, "/api/cards/" + card.id() + "/challenge").expect(200).text("challengeBase64"));
+    }
+
+    protected Reply proveHolder(String user, Card card, byte[] challenge, byte[] signature, long txCounter)
+            throws Exception {
+        return post(user, "/api/cards/" + card.id() + "/holder-session", Map.of(
+                "challengeBase64", Base64.getEncoder().encodeToString(challenge),
+                "signatureBase64", Base64.getEncoder().encodeToString(signature), "txCounter", txCounter));
+    }
+
+    /** The holder enters the PIN at the kiosk; the session is then sent with every request. */
+    protected void asHolderOf(Card card, long counter) throws Exception {
+        byte[] challenge = challengeFor(KIOSK, card);
+        holderSession = proveHolder(KIOSK, card, challenge, internalAuth(card, challenge, counter, true), counter)
+                .expect(200).text("token");
     }
 
     // ------------------------------------------------------------------ issuer & blacklist

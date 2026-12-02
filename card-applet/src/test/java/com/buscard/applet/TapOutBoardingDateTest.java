@@ -1,6 +1,7 @@
 package com.buscard.applet;
 
 import static com.buscard.applet.CardFixture.DISTANCE_ROUTE;
+import static com.buscard.applet.CardFixture.ISSUER;
 import static com.buscard.applet.CardFixture.NOW;
 import static com.buscard.applet.CardFixture.PIN;
 import static com.buscard.applet.CardFixture.TODAY;
@@ -20,7 +21,7 @@ class TapOutBoardingDateTest {
     private static CardFixture withPass(LocalDate expiry, long balanceLeft) {
         CardFixture f = CardFixture.activeWithBalance(100_000 + balanceLeft);
         f.client.verifyPin(PIN);
-        f.client.buyPass(PassType.SINGLE_ROUTE, DISTANCE_ROUTE, expiry, 100_000, NOW);
+        f.client.buyPass(ISSUER, PassType.SINGLE_ROUTE, DISTANCE_ROUTE, expiry, 100_000, NOW);
         f.client.select();
         return f;
     }

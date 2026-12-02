@@ -291,7 +291,7 @@ class BusCardAppletTest {
         topUp(250_000);
         card.verifyPin(PIN);
         LocalDate passEnd = NOW.toLocalDate().plusDays(30);
-        TxRecord buy = card.buyPass(PassType.SINGLE_ROUTE, ROUTE_32, passEnd, 200_000, NOW);
+        TxRecord buy = card.buyPass(issuer, PassType.SINGLE_ROUTE, ROUTE_32, passEnd, 200_000, NOW);
         assertEquals(TxType.BUY_PASS, buy.type());
         assertEquals(50_000, buy.balanceAfter());
 
@@ -315,7 +315,7 @@ class BusCardAppletTest {
     void passOnOtherRouteWithEmptyWalletReportsWrongRoute() {
         topUp(200_000);
         card.verifyPin(PIN);
-        card.buyPass(PassType.SINGLE_ROUTE, ROUTE_32, NOW.toLocalDate().plusDays(30), 200_000, NOW);
+        card.buyPass(issuer, PassType.SINGLE_ROUTE, ROUTE_32, NOW.toLocalDate().plusDays(30), 200_000, NOW);
         expectSw(CardConstants.SW_PASS_WRONG_ROUTE, () -> tapFlat(ROUTE_86, 7_000));
     }
 
@@ -323,7 +323,7 @@ class BusCardAppletTest {
     void interlinePassCoversDistanceRoutes() {
         topUp(300_000);
         card.verifyPin(PIN);
-        card.buyPass(PassType.INTERLINE, 0, NOW.toLocalDate().plusDays(30), 300_000, NOW);
+        card.buyPass(issuer, PassType.INTERLINE, 0, NOW.toLocalDate().plusDays(30), 300_000, NOW);
         card.tapIn(ROUTE_86, 1, NOW, 5_000, 0, RouteMode.DISTANCE);
         TxRecord out = card.tapOut(ROUTE_86, 12, NOW.plusMinutes(40), 12_000);
         assertEquals(0, out.amount());
@@ -335,10 +335,10 @@ class BusCardAppletTest {
         topUp(100_000);
         card.select();
         expectSw(CardConstants.SW_SECURITY_STATUS,
-                () -> card.buyPass(PassType.INTERLINE, 0, NOW.toLocalDate().plusDays(30), 300_000, NOW));
+                () -> card.buyPass(issuer, PassType.INTERLINE, 0, NOW.toLocalDate().plusDays(30), 300_000, NOW));
         card.verifyPin(PIN);
         expectSw(CardConstants.SW_INSUFFICIENT_FUNDS,
-                () -> card.buyPass(PassType.INTERLINE, 0, NOW.toLocalDate().plusDays(30), 300_000, NOW));
+                () -> card.buyPass(issuer, PassType.INTERLINE, 0, NOW.toLocalDate().plusDays(30), 300_000, NOW));
     }
 
     // ------------------------------------------------------------------ photo

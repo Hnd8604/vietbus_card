@@ -14,6 +14,16 @@ public class CardWorkspace implements CardSlotManager.CardSlotListener {
     private PassengerProfile profile;
     private byte[] photo;
     private byte[] pendingPhoto;
+    private final Runnable onSlotChange;
+
+    public CardWorkspace() {
+        this(() -> { });
+    }
+
+    /** {@code onSlotChange}: also drop what the backend granted for the previous card (cardholder session). */
+    public CardWorkspace(Runnable onSlotChange) {
+        this.onSlotChange = onSlotChange;
+    }
 
     public synchronized void open(String cardId, PassengerProfile profile, byte[] photo) {
         this.cardId = cardId;
@@ -60,11 +70,13 @@ public class CardWorkspace implements CardSlotManager.CardSlotListener {
     @Override
     public void onCardInserted(String cardName, CardInfo info) {
         clear();
+        onSlotChange.run();
     }
 
     @Override
     public void onCardEjected() {
         clear();
+        onSlotChange.run();
     }
 
     @Override

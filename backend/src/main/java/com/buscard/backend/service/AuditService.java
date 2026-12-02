@@ -52,6 +52,16 @@ public class AuditService {
         }
     }
 
+    /** Commits {@code work} on its own, even if the caller's transaction later rolls back. */
+    public <T> T independently(Supplier<T> work) {
+        return newTx.execute(s -> work.get());
+    }
+
+    /** Runs {@code work} in a transaction without journaling it. */
+    public <T> T transactional(Supplier<T> work) {
+        return tx.execute(s -> work.get());
+    }
+
     public <T> T audited(String action, String target, String detail, Supplier<T> work) {
         return audited(action, target, r -> detail, work);
     }

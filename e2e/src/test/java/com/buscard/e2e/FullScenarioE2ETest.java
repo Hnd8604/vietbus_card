@@ -316,9 +316,14 @@ class FullScenarioE2ETest {
         BusCardClient s = cardS.insertInto(kiosk);
         CardStatusException noPin = assertThrows(CardStatusException.class, s::readProfile);
         assertEquals(CardConstants.SW_SECURITY_STATUS, noPin.sw(), "profile needs the PIN");
+        // H4 contract: a KIOSK reads personal data only in a cardholder session opened with the card's PIN.
+        assertEquals(403, assertThrows(BackendRejectedException.class, () -> kiosk.backend.passenger(p1)).status(),
+                "no passenger record for a KIOSK without a cardholder session");
+        assertNull(kiosk.backend.card(idS).passengerId(), "no passenger link without a cardholder session");
 
         kiosk.profiles.unlock(s, PIN_S_RESET);
         assertEquals(profileP1, kiosk.profiles.workspace().profile());
+        assertEquals(p1, kiosk.backend.passenger(p1).id(), "the PIN opened a cardholder session for this card");
 
         PassengerProfile wrongCategory = new PassengerProfile(profileP1.fullName(), profileP1.dateOfBirth(),
                 profileP1.phone(), Category.ELDERLY);
@@ -455,6 +460,11 @@ class FullScenarioE2ETest {
         assertEquals(PassType.SINGLE_ROUTE, c.passType());
         assertEquals(R32, c.passRoute());
         assertEquals(A.plusDays(30), c.passExpiry());
+        // H4 contract: BUY_PASS is issuer-signed; the backend does not sign a price of its own choosing.
+        assertThrows(BackendRejectedException.class, () -> s.buyPass(kiosk.backend.issuer(), PassType.INTERLINE, 0,
+                A.plusDays(30), 1_000, at(A, 12, 1)), "an underpriced pass is not signed");
+        assertEquals(16_500, s.getInfo().balance());
+        assertEquals(PassType.SINGLE_ROUTE, s.getInfo().passType());
 
         WalletResult topUp = kiosk.kiosk.topUp(s, "200000", PIN_S_RESET, at(A, 12, 5));
         assertEquals(216_500, topUp.tx().balanceAfter());
@@ -685,7 +695,9 @@ class FullScenarioE2ETest {
         assertEquals(before.balance(), after.balance());
         assertEquals(before.lastTxCounter(), after.lastTxCounter());
         assertEquals(10, admin.backend.cardTransactions(idN).size());
-        assertFalse(after.blacklisted());
+        // Contract H4 (fraud-report): the rolled-back image detected online above is reported with the card's own
+        // signature, so N is blacklisted as FRAUD; the forged/replayed records themselves add nothing.
+        assertTrue(after.blacklisted(), "a rolled-back image detected online is reported as fraud");
     }
 
     // ================================================================== 10 + 4: offline validator, queued then synced
@@ -780,8 +792,8 @@ class FullScenarioE2ETest {
                 () -> assertEquals(765_999, now.topUpTotal() - baseSummary.topUpTotal(),
                         "topUpTotal: paid top-ups only, not the 133.000 transfer"),
                 () -> assertEquals(4, now.activeCards() - baseSummary.activeCards(), "activeCards: N, W, X, S2"),
-                () -> assertEquals(2, now.blacklistedCards() - baseSummary.blacklistedCards(),
-                        "blacklistedCards: S (replaced), E (revoked)"),
+                () -> assertEquals(3, now.blacklistedCards() - baseSummary.blacklistedCards(),
+                        "blacklistedCards: S (replaced), E (revoked), N (rollback reported online, contract H4)"),
                 () -> assertEquals(0, now.anomalies() - baseSummary.anomalies(), "anomalies"));
 
         BackendRejectedException denied = assertThrows(BackendRejectedException.class,
@@ -903,7 +915,7 @@ class FullScenarioE2ETest {
                         assertEquals(1, terminal.transactions.queue().rejected().size());
                         assertEquals(409, terminal.transactions.queue().rejected().get(0).status());
                     } else {
-                        assertNull(nEntry, "N must stay off the blacklist");
+                        assertTrue(nEntry != null && "FRAUD".equals(nEntry.source()), "N stays on the blacklist as FRAUD (reported online in f8, contract H4)");
                     }
                 });
     }

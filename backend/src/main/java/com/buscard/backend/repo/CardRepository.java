@@ -23,4 +23,6 @@ public interface CardRepository extends JpaRepository<CardEntity, String>, JpaSp
     boolean existsByTransferPassRoute(Integer transferPassRoute);
 
     List<CardEntity> findByPublicKeyHashIsNull();
+
+    List<CardEntity> findByPassengerId(Long passengerId);
 }

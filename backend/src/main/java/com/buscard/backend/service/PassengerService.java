@@ -26,13 +26,15 @@ public class PassengerService {
     private final PassengerRepository passengers;
     private final PassengerPhotoRepository photos;
     private final AuditService audit;
+    private final CardService cards;
     private final Clock clock;
 
     public PassengerService(PassengerRepository passengers, PassengerPhotoRepository photos, AuditService audit,
-                            Clock clock) {
+                            CardService cards, Clock clock) {
         this.passengers = passengers;
         this.photos = photos;
         this.audit = audit;
+        this.cards = cards;
         this.clock = clock;
     }
 
@@ -58,9 +60,14 @@ public class PassengerService {
             p.setFullName(fullName.trim());
             p.setDateOfBirth(dateOfBirth);
             p.setPhone(phone.trim());
+            boolean changed = wanted != p.getCategory();
             p.setCategory(wanted);
             p.setUpdatedAt(clock.instant());
-            return passengers.save(p);
+            PassengerEntity saved = passengers.save(p);
+            if (changed) {
+                cards.followPassengerCategory(id, wanted);
+            }
+            return saved;
         });
     }
 

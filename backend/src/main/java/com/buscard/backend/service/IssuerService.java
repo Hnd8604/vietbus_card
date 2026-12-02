@@ -11,6 +11,7 @@ import com.buscard.backend.security.KeyVault;
 import com.buscard.common.CardCodec;
 import com.buscard.common.CardConstants;
 import com.buscard.common.CardConstants.CardState;
+import com.buscard.common.CardConstants.PassType;
 import com.buscard.common.CardIds;
 import com.buscard.common.IssuerAuthority;
 import com.buscard.common.RsaKeys;
@@ -23,6 +24,7 @@ import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.Map;
@@ -46,14 +48,18 @@ public class IssuerService {
             CardConstants.INS_TOP_UP, "TOP_UP",
             CardConstants.INS_SET_STATUS, "SET_STATUS",
             CardConstants.INS_UPDATE_PARAMS, "UPDATE_PARAMS",
-            CardConstants.INS_ACTIVATE, "ACTIVATE"
+            CardConstants.INS_ACTIVATE, "ACTIVATE",
+            CardConstants.INS_BUY_PASS, "BUY_PASS"
     );
+    /** A pass purchase or renewal adds at most this many days. */
+    static final int PASS_DAYS = 30;
 
     private final IssuerKeyRepository keyRepository;
     private final CardRepository cardRepository;
     private final CardService cardService;
     private final BlacklistService blacklist;
     private final TopUpVoucherService vouchers;
+    private final FareService fares;
     private final AuditService audit;
     private final KeyVault vault;
 
@@ -61,12 +67,14 @@ public class IssuerService {
     private PrivateKey privateKey;
 
     public IssuerService(IssuerKeyRepository keyRepository, CardRepository cardRepository, CardService cardService,
-                         BlacklistService blacklist, TopUpVoucherService vouchers, AuditService audit, KeyVault vault) {
+                         BlacklistService blacklist, TopUpVoucherService vouchers, FareService fares, AuditService audit,
+                         KeyVault vault) {
         this.keyRepository = keyRepository;
         this.cardRepository = cardRepository;
         this.cardService = cardService;
         this.blacklist = blacklist;
         this.vouchers = vouchers;
+        this.fares = fares;
         this.audit = audit;
         this.vault = vault;
     }
@@ -123,8 +131,8 @@ public class IssuerService {
         if (!validPayload(ins, payload)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "payloadBase64 không đúng định dạng của lệnh");
         }
-        if (transfer && ins != CardConstants.INS_TOP_UP) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "purpose TRANSFER chỉ dùng với TOP_UP");
+        if (transfer && ins != CardConstants.INS_TOP_UP && ins != CardConstants.INS_BUY_PASS) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "purpose TRANSFER chỉ dùng với TOP_UP hoặc BUY_PASS");
         }
         CardEntity card = cardRepository.findForUpdate(cardId).orElseThrow(
                 () -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy thẻ: " + cardId));
@@ -132,10 +140,15 @@ public class IssuerService {
                 && (payload[0] != CardState.LOCKED.code || !blacklist.contains(cardId))) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Máy quẹt chỉ được khóa thẻ trong danh sách đen");
         }
+        if (ins == CardConstants.INS_UPDATE_PARAMS && CurrentUser.get().is(Role.KIOSK)) {
+            requireCategoryCatchUp(card, payload);
+        }
         if (ins == CardConstants.INS_TOP_UP) {
             long amount = CardCodec.readAmount(payload, 0);
             authorizeTopUp(card, amount, transfer);
             vouchers.issue(cardId, amount, topUpTime(payload), transfer);
+        } else if (ins == CardConstants.INS_BUY_PASS) {
+            authorizeBuyPass(card, payload, transfer);
         } else if (card.getAdminStatus().isTerminal() && !disablesCard(ins, payload)) {
             throw new ApiException(HttpStatus.CONFLICT,
                     "Thẻ đã " + card.getAdminStatus() + ", chỉ được khóa hoặc thu hồi trên chip");
@@ -146,7 +159,8 @@ public class IssuerService {
         CurrentUser user = CurrentUser.get();
         boolean allowed = switch (user.role()) {
             case ADMIN -> true;
-            case KIOSK -> ins == CardConstants.INS_TOP_UP && !transfer;
+            case KIOSK -> (ins == CardConstants.INS_TOP_UP || ins == CardConstants.INS_BUY_PASS
+                    || ins == CardConstants.INS_UPDATE_PARAMS) && !transfer;
             case TERMINAL -> ins == CardConstants.INS_SET_STATUS;
             case null -> false;
         };
@@ -155,14 +169,68 @@ public class IssuerService {
         }
     }
 
-    private void authorizeTopUp(CardEntity card, long amount, boolean transfer) {
+    /** A kiosk may only bring the chip's category in line with the backend, leaving the card expiry alone. */
+    private static void requireCategoryCatchUp(CardEntity card, byte[] payload) {
+        boolean catchUp = card.isCategoryPendingOnChip()
+                && payload[0] == card.getCategory().code
+                && validDate(payload, 1) && card.getCardExpiry().equals(CardCodec.readDate(payload, 1));
+        if (!catchUp) {
+            throw new ApiException(HttpStatus.FORBIDDEN,
+                    "Máy bán vé chỉ được ghi đối tượng " + card.getCategory() + " đang chờ cập nhật lên chip");
+        }
+    }
+
+    private void requireUsable(CardEntity card, String what) {
         CardStatus status = cardService.statusOf(card);
         if (status != CardStatus.ACTIVE) {
-            throw new ApiException(HttpStatus.CONFLICT, "Thẻ không hoạt động (" + status + "), không thể nạp tiền");
+            throw new ApiException(HttpStatus.CONFLICT, "Thẻ không hoạt động (" + status + "), không thể " + what);
         }
         if (blacklist.contains(card.getCardId())) {
-            throw new ApiException(HttpStatus.CONFLICT, "Thẻ trong danh sách đen, không thể nạp tiền");
+            throw new ApiException(HttpStatus.CONFLICT, "Thẻ trong danh sách đen, không thể " + what);
         }
+    }
+
+    /**
+     * Payload: passType(1) route(2) newExpiry(4) price(4) dateTime(6). The price must be the backend price for the
+     * card's backend category, and the expiry may add at most 30 days to the reconciled pass of the same type and
+     * route if it is still valid, otherwise to the payload date. A replaced card's pass is handed over for free.
+     */
+    private void authorizeBuyPass(CardEntity card, byte[] payload, boolean transfer) {
+        requireUsable(card, "mua vé tháng");
+        PassType type = PassType.of(payload[0]);
+        int route = CardCodec.readU16(payload, 1);
+        LocalDate expiry = CardCodec.readDate(payload, 3);
+        long price = CardCodec.readAmount(payload, 7);
+        LocalDateTime time = CardCodec.readDateTime(payload, 11);
+        if (type == PassType.INTERLINE && route != 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Vé liên tuyến phải có route 0");
+        }
+        if (transfer) {
+            boolean owed = price == 0 && type == card.getTransferPassType()
+                    && Integer.valueOf(route).equals(card.getTransferPassRoute())
+                    && expiry.equals(card.getTransferPassExpiry());
+            if (!owed) {
+                throw new ApiException(HttpStatus.CONFLICT, "Vé chuyển phải đúng vé tháng của thẻ cũ, giá 0");
+            }
+        } else {
+            long expected = fares.quoteMonthlyPass(type, route, card.getCategory());
+            if (price != expected) {
+                throw new ApiException(HttpStatus.CONFLICT,
+                        "Giá vé tháng phải là " + expected + " đ theo đối tượng " + card.getCategory());
+            }
+            LocalDate today = time.toLocalDate();
+            boolean renews = card.getPassType() == type && card.getPassRoute() == route
+                    && card.getPassExpiry() != null && !card.getPassExpiry().isBefore(today);
+            LocalDate latest = (renews ? card.getPassExpiry() : today).plusDays(PASS_DAYS);
+            if (!expiry.isAfter(today) || expiry.isAfter(latest)) {
+                throw new ApiException(HttpStatus.CONFLICT, "Hạn vé mới phải sau ngày mua và không quá " + latest);
+            }
+        }
+        vouchers.issuePass(card.getCardId(), price, time, transfer, type, route, expiry);
+    }
+
+    private void authorizeTopUp(CardEntity card, long amount, boolean transfer) {
+        requireUsable(card, "nạp tiền");
         if (transfer) {
             if (card.getPendingTransfer() <= 0 || amount != card.getPendingTransfer()) {
                 throw new ApiException(HttpStatus.CONFLICT,
@@ -181,16 +249,31 @@ public class IssuerService {
             case CardConstants.INS_UPDATE_PARAMS -> p.length == 5;
             case CardConstants.INS_UNBLOCK_PIN -> p.length > 1 && p.length == (p[0] & 0xFF) + 1;
             case CardConstants.INS_ACTIVATE -> p.length == 0;
+            case CardConstants.INS_BUY_PASS -> p.length == 17
+                    && (p[0] == PassType.SINGLE_ROUTE.code || p[0] == PassType.INTERLINE.code)
+                    && validDate(p, 3) && dateTime(p, 11) != null;
             default -> false;
         };
     }
 
     /** The payload date-time, or null if it is not a real date. */
     private static LocalDateTime topUpTime(byte[] payload) {
+        return dateTime(payload, 4);
+    }
+
+    private static LocalDateTime dateTime(byte[] payload, int offset) {
         try {
-            return CardCodec.readDateTime(payload, 4);
+            return CardCodec.readDateTime(payload, offset);
         } catch (DateTimeException e) {
             return null;
+        }
+    }
+
+    private static boolean validDate(byte[] payload, int offset) {
+        try {
+            return CardCodec.readDate(payload, offset) != null;
+        } catch (DateTimeException e) {
+            return false;
         }
     }
 
@@ -203,6 +286,9 @@ public class IssuerService {
         String text = ISSUER_COMMANDS.getOrDefault(ins, "INS 0x" + Integer.toHexString(ins));
         if (ins == CardConstants.INS_TOP_UP && payload.length >= 4) {
             text += " " + CardCodec.readAmount(payload, 0) + " đ";
+        } else if (ins == CardConstants.INS_BUY_PASS && payload.length == 17 && (payload[0] == 1 || payload[0] == 2)) {
+            text += " " + PassType.of(payload[0]) + " tuyến " + CardCodec.readU16(payload, 1) + ", "
+                    + CardCodec.readAmount(payload, 7) + " đ";
         } else if (ins == CardConstants.INS_SET_STATUS && payload.length == 1) {
             text += " " + payload[0];
         }

@@ -68,18 +68,24 @@ class RoleMatrixSpecTest extends SpecSupport {
         Map<String, Object> reason = Map.of("reason", "kiểm thử quyền");
         List<Endpoint> e = new ArrayList<>();
         e.add(new Endpoint("POST", "/api/passengers", () -> passengerBody("Người Mới " + seq(), "NORMAL"), ADMIN_ONLY));
-        e.add(new Endpoint("GET", "/api/passengers?q=&page=0&size=5", null, ADMIN_KIOSK));
-        e.add(new Endpoint("GET", "/api/passengers/" + p, null, ADMIN_KIOSK));
-        e.add(new Endpoint("PUT", "/api/passengers/" + p, () -> passengerBody(passengerName, "STUDENT"), ADMIN_KIOSK));
+        // Q2: kiosks lost the lists and need a holder session (none here) for one passenger or card history
+        e.add(new Endpoint("GET", "/api/passengers?q=&page=0&size=5", null, ADMIN_ONLY));
+        e.add(new Endpoint("GET", "/api/passengers/" + p, null, ADMIN_ONLY));
+        e.add(new Endpoint("PUT", "/api/passengers/" + p, () -> passengerBody(passengerName, "STUDENT"), ADMIN_ONLY));
         e.add(new Endpoint("PUT", "/api/passengers/" + p + "/photo",
                 () -> Map.of("photoBase64", b64(new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 1, 2})),
-                ADMIN_KIOSK));
-        e.add(new Endpoint("GET", "/api/passengers/" + p + "/photo", null, ADMIN_KIOSK));
+                ADMIN_ONLY));
+        e.add(new Endpoint("GET", "/api/passengers/" + p + "/photo", null, ADMIN_ONLY));
         e.add(new Endpoint("POST", "/api/cards", () -> {
             SimCard fresh = new SimCard(newCardId());
             return cardBody(fresh, "NORMAL", null, today().plusYears(1));
         }, ADMIN_ONLY));
-        e.add(new Endpoint("GET", "/api/cards?q=&page=0&size=5", null, ADMIN_KIOSK));
+        e.add(new Endpoint("GET", "/api/cards?q=&page=0&size=5", null, ADMIN_ONLY));
+        e.add(new Endpoint("GET", "/api/cards/" + c + "/challenge", null, ALL));
+        e.add(new Endpoint("POST", "/api/cards/" + c + "/holder-session", () -> Map.of("challengeBase64",
+                b64(challenge()), "signatureBase64", b64(new byte[128]), "txCounter", 0), ADMIN_KIOSK));
+        e.add(new Endpoint("POST", "/api/cards/" + MISSING + "/fraud-report", () -> Map.of("challengeBase64",
+                b64(challenge()), "signatureBase64", b64(new byte[128]), "txCounter", 0, "reason", "x"), ALL));
         e.add(new Endpoint("GET", "/api/cards/" + c, null, ALL));
         for (String action : List.of("lock", "unlock", "report-lost", "cancel-lost", "revoke")) {
             e.add(new Endpoint("POST", "/api/cards/" + MISSING + "/" + action, () -> reason, ADMIN_ONLY));
@@ -100,9 +106,9 @@ class RoleMatrixSpecTest extends SpecSupport {
         e.add(new Endpoint("POST", "/api/transactions", () -> Map.of("rawBase64", b64(new byte[40]),
                 "signatureBase64", b64(new byte[128])), ALL));
         e.add(new Endpoint("GET", "/api/transactions?page=0&size=5", null, ADMIN_ONLY));
-        e.add(new Endpoint("GET", "/api/transactions/card/" + c, null, ADMIN_KIOSK));
+        e.add(new Endpoint("GET", "/api/transactions/card/" + c, null, ADMIN_ONLY));
         e.add(new Endpoint("GET", "/api/trips?page=0&size=5", null, ADMIN_ONLY));
-        e.add(new Endpoint("GET", "/api/trips?cardId=" + c, null, ADMIN_KIOSK));
+        e.add(new Endpoint("GET", "/api/trips?cardId=" + c, null, ADMIN_ONLY));
         e.add(new Endpoint("GET", "/api/reports/ridership", null, ADMIN_ONLY));
         e.add(new Endpoint("GET", "/api/reports/revenue", null, ADMIN_ONLY));
         e.add(new Endpoint("GET", "/api/reports/summary", null, ADMIN_ONLY));
@@ -268,9 +274,28 @@ class RoleMatrixSpecTest extends SpecSupport {
                 && a.toString().contains(c.id)), "terminal denial journaled: " + denied);
     }
 
+    /** Q2: with the holder session of the fixture card, the kiosk passes where the matrix denies it. */
+    @Test
+    void kioskWithTheHolderSessionReachesThatPassengerAndCardOnly() {
+        // a card of its own: other tests post made-up counters for the shared fixture card
+        SimCard own = activeCard("STUDENT");
+        asHolderOf(own);
+        get(KIOSK, "/api/passengers/" + own.passengerId).expect(200);
+        put(KIOSK, "/api/passengers/" + own.passengerId, passengerBody(passengerName, "STUDENT")).expect(200);
+        get(KIOSK, "/api/transactions/card/" + own.id).expect(200);
+        get(KIOSK, "/api/trips?cardId=" + own.id).expect(200);
+        assertEquals(passengerName, get(KIOSK, "/api/cards/" + own.id).expect(200).text("passengerName"));
+        get(KIOSK, "/api/passengers/" + passengerId).expect(403);
+        get(KIOSK, "/api/passengers?q=&page=0&size=5").expect(403);
+        get(KIOSK, "/api/cards?q=&page=0&size=5").expect(403);
+        get(KIOSK, "/api/passengers/" + passenger("NORMAL")).expect(403);
+        get(TERMINAL, "/api/passengers/" + passengerId).expect(403);
+    }
+
     @Test
     void kioskEditsPassengersButCannotChangeTheCategory() {
         long p = passenger("NORMAL");
+        asHolderOfPassenger(p, "NORMAL"); // Q2
         Map<String, Object> body = passengerBody("Đã Đổi Tên", "NORMAL");
         assertEquals("Đã Đổi Tên", put(KIOSK, "/api/passengers/" + p, body).expect(200).text("fullName"));
         body.put("category", "ELDERLY");
@@ -281,7 +306,11 @@ class RoleMatrixSpecTest extends SpecSupport {
 
     @Test
     void kioskSeesTripsOfOneCardOnly() {
-        get(KIOSK, "/api/trips?cardId=" + card.id).expect(200);
+        // Q2: only with the holder session of that card (a card of its own, whose counter is real)
+        SimCard own = activeCard();
+        get(KIOSK, "/api/trips?cardId=" + own.id).expect(403);
+        asHolderOf(own);
+        get(KIOSK, "/api/trips?cardId=" + own.id).expect(200);
         get(KIOSK, "/api/trips").expect(403);
         get(KIOSK, "/api/trips?cardId=").expect(403);
         get(KIOSK, "/api/trips?cardId=%20%20").expect(403);

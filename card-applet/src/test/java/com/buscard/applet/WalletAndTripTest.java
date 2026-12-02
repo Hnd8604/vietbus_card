@@ -53,7 +53,7 @@ class WalletAndTripTest {
     private static CardFixture withPass(PassType type, int route, LocalDate expiry, long balanceLeft) {
         CardFixture f = CardFixture.activeWithBalance(100_000 + balanceLeft);
         f.client.verifyPin(PIN);
-        f.client.buyPass(type, route, expiry, 100_000, NOW);
+        f.client.buyPass(ISSUER, type, route, expiry, 100_000, NOW);
         f.client.select();
         return f;
     }
@@ -263,11 +263,11 @@ class WalletAndTripTest {
         CardFixture f = withPass(PassType.SINGLE_ROUTE, FLAT_ROUTE, TODAY.plusDays(30), 199_999);
         f.client.verifyPin(PIN);
         f.assertRefusedUnchanged(NO_FUNDS,
-                () -> f.client.buyPass(PassType.INTERLINE, 0, TODAY.plusDays(60), 200_000, NOW));
+                () -> f.client.buyPass(ISSUER, PassType.INTERLINE, 0, TODAY.plusDays(60), 200_000, NOW));
         assertEquals(PassType.SINGLE_ROUTE, f.client.getInfo().passType());
         f.topUp(1);
         f.client.verifyPin(PIN);
-        assertEquals(0, f.client.buyPass(PassType.INTERLINE, 0, TODAY.plusDays(60), 200_000, NOW).balanceAfter());
+        assertEquals(0, f.client.buyPass(ISSUER, PassType.INTERLINE, 0, TODAY.plusDays(60), 200_000, NOW).balanceAfter());
     }
 
     @Test
@@ -306,7 +306,7 @@ class WalletAndTripTest {
         f.assertRefusedUnchanged(NO_FUNDS, () -> f.tapDistance(DISTANCE_ROUTE, fare, NOW));
         f.client.verifyPin(PIN);
         f.assertRefusedUnchanged(NO_FUNDS,
-                () -> f.client.buyPass(PassType.INTERLINE, 0, TODAY.plusDays(30), fare, NOW));
+                () -> f.client.buyPass(ISSUER, PassType.INTERLINE, 0, TODAY.plusDays(30), fare, NOW));
         f.tapDistance(DISTANCE_ROUTE, 0, NOW);
         f.assertRefusedUnchanged(NO_FUNDS, () -> f.client.tapOut(DISTANCE_ROUTE, 3, NOW, fare));
     }
@@ -440,7 +440,7 @@ class WalletAndTripTest {
         CardFixture f = CardFixture.active("BC2026000003", expiry);
         f.client.verifyPin(PIN);
         assertEquals(50_000, f.client.topUp(ISSUER, 50_000, expiry.atTime(23, 59)).balanceAfter());
-        f.client.buyPass(PassType.SINGLE_ROUTE, 999, expiry.plusDays(30), 10_000, expiry.atTime(23, 59));
+        f.client.buyPass(ISSUER, PassType.SINGLE_ROUTE, 999, expiry.plusDays(30), 10_000, expiry.atTime(23, 59));
         f.tapFlat(FLAT_ROUTE, 7_000, expiry.atTime(0, 0));
         f.tapFlat(FLAT_ROUTE, 7_000, expiry.atTime(23, 59));
         f.tapDistance(DISTANCE_ROUTE, 5_000, expiry.atTime(23, 59));
@@ -450,7 +450,7 @@ class WalletAndTripTest {
         f.assertRefusedUnchanged(EXPIRED, () -> f.tapFlat(FLAT_ROUTE, 0, late));
         f.assertRefusedUnchanged(EXPIRED, () -> f.tapDistance(DISTANCE_ROUTE, 0, late));
         f.assertRefusedUnchanged(EXPIRED,
-                () -> f.client.buyPass(PassType.INTERLINE, 0, next.plusDays(30), 1_000, late));
+                () -> f.client.buyPass(ISSUER, PassType.INTERLINE, 0, next.plusDays(30), 1_000, late));
         long balance = f.client.getInfo().balance();
         expectSw(EXPIRED, () -> f.client.topUp(ISSUER, 1_000, late));
         assertEquals(balance, f.client.getInfo().balance());
@@ -478,7 +478,7 @@ class WalletAndTripTest {
     void buyingAPassDebitsAndRecordsIt() {
         CardFixture f = CardFixture.activeWithBalance(250_000);
         f.client.verifyPin(PIN);
-        TxRecord tx = f.client.buyPass(PassType.SINGLE_ROUTE, FLAT_ROUTE, TODAY.plusDays(30), 200_000, NOW);
+        TxRecord tx = f.client.buyPass(ISSUER, PassType.SINGLE_ROUTE, FLAT_ROUTE, TODAY.plusDays(30), 200_000, NOW);
         assertEquals(TxType.BUY_PASS, tx.type());
         assertEquals(200_000, tx.amount());
         assertEquals(50_000, tx.balanceAfter());
@@ -495,8 +495,8 @@ class WalletAndTripTest {
     void renewalExtendsTheExpiryAndDebitsAgain() {
         CardFixture f = CardFixture.activeWithBalance(400_000);
         f.client.verifyPin(PIN);
-        f.client.buyPass(PassType.SINGLE_ROUTE, FLAT_ROUTE, TODAY.plusDays(30), 200_000, NOW);
-        TxRecord tx = f.client.buyPass(PassType.SINGLE_ROUTE, FLAT_ROUTE, TODAY.plusDays(60), 200_000, NOW);
+        f.client.buyPass(ISSUER, PassType.SINGLE_ROUTE, FLAT_ROUTE, TODAY.plusDays(30), 200_000, NOW);
+        TxRecord tx = f.client.buyPass(ISSUER, PassType.SINGLE_ROUTE, FLAT_ROUTE, TODAY.plusDays(60), 200_000, NOW);
         assertEquals(0, tx.balanceAfter());
         assertEquals(TODAY.plusDays(60), f.client.getInfo().passExpiry());
     }
@@ -608,7 +608,7 @@ class WalletAndTripTest {
         f.client.verifyPin(PIN);
         byte[] before = f.snapshot();
         assertEquals("6A80", hex(f.sw(CardConstants.INS_BUY_PASS,
-                CardFixture.buyPassData(type, TODAY.plusDays(30), 1_000))));
+                f.signed(CardConstants.INS_BUY_PASS, CardFixture.buyPassData(type, TODAY.plusDays(30), 1_000)))));
         assertArrayEquals(before, f.snapshot());
     }
 
@@ -617,9 +617,9 @@ class WalletAndTripTest {
         CardFixture f = CardFixture.activeWithBalance(100_000);
         f.client.verifyPin(PIN);
         f.assertRefusedUnchanged(0x6A80,
-                () -> f.client.buyPass(PassType.INTERLINE, 0, TODAY.minusDays(1), 1_000, NOW));
+                () -> f.client.buyPass(ISSUER, PassType.INTERLINE, 0, TODAY.minusDays(1), 1_000, NOW));
         f.assertRefusedUnchanged(0x6A80,
-                () -> f.client.buyPass(PassType.INTERLINE, 0, TODAY.minusYears(1), 1_000, NOW));
-        f.client.buyPass(PassType.INTERLINE, 0, TODAY.plusDays(1), 1_000, NOW);
+                () -> f.client.buyPass(ISSUER, PassType.INTERLINE, 0, TODAY.minusYears(1), 1_000, NOW));
+        f.client.buyPass(ISSUER, PassType.INTERLINE, 0, TODAY.plusDays(1), 1_000, NOW);
     }
 }

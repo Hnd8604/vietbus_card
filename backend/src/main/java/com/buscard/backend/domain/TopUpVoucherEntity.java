@@ -9,18 +9,28 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import com.buscard.common.CardConstants.PassType;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** One TOP_UP signature handed out by the issuer. The card challenge is single-use, so it can run at most once. */
+/**
+ * One TOP_UP or BUY_PASS signature handed out by the issuer. The card challenge is single-use, so it can run at most
+ * once.
+ */
 @Entity
 @Table(name = "top_up_vouchers", indexes = @Index(name = "ix_voucher_card", columnList = "card_id"))
 public class TopUpVoucherEntity {
 
     public enum Status {
         UNUSED, USED, VOID
+    }
+
+    public enum Kind {
+        TOP_UP, BUY_PASS
     }
 
     @Id
@@ -39,6 +49,23 @@ public class TopUpVoucherEntity {
 
     @Column(name = "is_transfer", nullable = false)
     private boolean transfer;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @ColumnDefault("'TOP_UP'")
+    @Column(nullable = false, length = 10)
+    private Kind kind = Kind.TOP_UP;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "pass_type", length = 20)
+    private PassType passType;
+
+    @Column(name = "pass_route")
+    private Integer passRoute;
+
+    @Column(name = "pass_expiry")
+    private LocalDate passExpiry;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
@@ -61,6 +88,20 @@ public class TopUpVoucherEntity {
         this.transfer = transfer;
         this.status = Status.UNUSED;
         this.createdAt = now;
+    }
+
+    /** A BUY_PASS voucher. */
+    public TopUpVoucherEntity(String cardId, long price, LocalDateTime payloadTime, boolean transfer, PassType type,
+                              int route, LocalDate expiry, Instant now) {
+        this(cardId, price, payloadTime, transfer, now);
+        this.kind = Kind.BUY_PASS;
+        this.passType = type;
+        this.passRoute = route;
+        this.passExpiry = expiry;
+    }
+
+    public LocalDate getPassExpiry() {
+        return passExpiry;
     }
 
     public void use(long counter) {

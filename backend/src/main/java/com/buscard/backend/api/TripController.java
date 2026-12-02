@@ -8,6 +8,7 @@ import com.buscard.backend.domain.TripStatus;
 import com.buscard.backend.repo.BusRouteRepository;
 import com.buscard.backend.security.CurrentUser;
 import com.buscard.backend.service.ApiException;
+import com.buscard.backend.service.CardAuthService;
 import com.buscard.backend.service.TripService;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -24,10 +25,12 @@ public class TripController {
 
     private final TripService trips;
     private final BusRouteRepository routes;
+    private final CardAuthService cardAuth;
 
-    public TripController(TripService trips, BusRouteRepository routes) {
+    public TripController(TripService trips, BusRouteRepository routes, CardAuthService cardAuth) {
         this.trips = trips;
         this.routes = routes;
+        this.cardAuth = cardAuth;
     }
 
     public record TripDto(Long id, String cardId, int routeId, String routeCode, int boardStation,
@@ -45,6 +48,9 @@ public class TripController {
                               @RequestParam(defaultValue = "50") int size) {
         if (!CurrentUser.get().is(Role.ADMIN) && (cardId == null || cardId.isBlank())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Máy bán vé chỉ xem được chuyến của một thẻ (cardId)");
+        }
+        if (cardId != null && !cardId.isBlank()) {
+            cardAuth.requireCard(cardId);
         }
         Map<Integer, BusRouteEntity> byId = routes.findAllByOrderByRouteIdAsc().stream()
                 .collect(Collectors.toMap(BusRouteEntity::getRouteId, Function.identity()));

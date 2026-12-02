@@ -10,7 +10,7 @@ import com.buscard.backend.repo.IssuerKeyRepository;
 import com.buscard.backend.repo.SystemSettingRepository;
 import com.buscard.backend.security.KeyVault;
 import com.buscard.backend.service.IssuerService;
-import com.buscard.backend.service.TopUpVoucherService;
+import com.buscard.backend.service.UpgradeMarkers;
 import com.buscard.common.CardConstants;
 import com.buscard.common.CardConstants.TxType;
 import com.buscard.common.RsaKeys;
@@ -46,7 +46,7 @@ class LegacyDatabaseTest extends ApiTestSupport {
     private SystemSettingRepository settings;
 
     @Autowired
-    private TopUpVoucherService vouchers;
+    private UpgradeMarkers markers;
 
     @DynamicPropertySource
     static void legacyDatabase(DynamicPropertyRegistry registry) throws Exception {
@@ -114,7 +114,7 @@ class LegacyDatabaseTest extends ApiTestSupport {
     @Test
     void upgradeTimeIsRememberedAcrossRestarts() {
         String recorded = settings.findById("top_up_vouchers_since").orElseThrow().getValue();
-        vouchers.afterSingletonsInstantiated();
+        markers.afterSingletonsInstantiated();
         assertEquals(recorded, settings.findById("top_up_vouchers_since").orElseThrow().getValue());
     }
 

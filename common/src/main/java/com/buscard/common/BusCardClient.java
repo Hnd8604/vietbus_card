@@ -64,9 +64,44 @@ public class BusCardClient {
     public boolean authenticate(PublicKey registeredKey, CardInfo info) {
         byte[] challenge = new byte[CardConstants.CHALLENGE_LEN];
         RANDOM.nextBytes(challenge);
-        byte[] sig = send(CardConstants.INS_INTERNAL_AUTH, 0, 0, challenge, "INTERNAL_AUTH");
-        return RsaKeys.verify(registeredKey, sig, challenge, CardIds.toBytes(info.cardId()),
-                CardCodec.amount(info.txCounter()));
+        byte[] sig = send(CardConstants.INS_INTERNAL_AUTH, CardConstants.AUTH_P1_PLAIN, 0, challenge, "INTERNAL_AUTH");
+        return verifyAuth(registeredKey, sig, challenge, info.cardId(), info.txCounter(), false);
+    }
+
+    /**
+     * INTERNAL_AUTH P1=01: the card signs {@code challenge || cardId || txCounter || 01}, which it only does
+     * when the PIN was verified in this session (otherwise SW 6982). Typically the challenge comes from the
+     * backend, which checks the result with {@link #verifyAuth} to open a cardholder session.
+     *
+     * @param challenge 8..32 bytes
+     * @return the card's RSA-SHA256 signature
+     */
+    public byte[] attestPin(byte[] challenge) {
+        return send(CardConstants.INS_INTERNAL_AUTH, CardConstants.AUTH_P1_PIN, 0, challenge, "INTERNAL_AUTH_PIN");
+    }
+
+    /**
+     * INTERNAL_AUTH P1=00 over a caller-supplied challenge (e.g. one issued by the backend), returning the raw
+     * signature over {@code challenge || cardId || txCounter}. No PIN is needed.
+     *
+     * @param challenge 8..32 bytes
+     */
+    public byte[] internalAuth(byte[] challenge) {
+        return send(CardConstants.INS_INTERNAL_AUTH, CardConstants.AUTH_P1_PLAIN, 0, challenge, "INTERNAL_AUTH");
+    }
+
+    /**
+     * Verifies an INTERNAL_AUTH signature: over {@code challenge || cardId || txCounter} for P1=00, with a
+     * trailing {@code 01} byte when {@code pinAttested} (P1=01). {@code txCounter} is the card's counter at the
+     * time it signed.
+     */
+    public static boolean verifyAuth(PublicKey cardKey, byte[] signature, byte[] challenge, String cardId,
+                                     long txCounter, boolean pinAttested) {
+        byte[] id = CardIds.toBytes(cardId);
+        byte[] counter = CardCodec.amount(txCounter);
+        return pinAttested
+                ? RsaKeys.verify(cardKey, signature, challenge, id, counter, new byte[] {CardConstants.AUTH_P1_PIN})
+                : RsaKeys.verify(cardKey, signature, challenge, id, counter);
     }
 
     // ------------------------------------------------------------------ lifecycle
@@ -186,11 +221,22 @@ public class BusCardClient {
         return TxRecord.parse(send(CardConstants.INS_TAP_OUT, 0, 0, data, "TAP_OUT"));
     }
 
-    /** Requires PIN. {@code routeId} is ignored by the card for INTERLINE passes (send 0). */
-    public TxRecord buyPass(PassType type, int routeId, LocalDate newExpiry, long price, LocalDateTime now) {
-        byte[] data = CardCodec.concat(new byte[] {(byte) type.code}, CardCodec.u16(routeId),
+    /**
+     * Requires PIN + issuer signature, like {@link #topUp}: the backend checks price and expiry before signing.
+     * The signing purpose (e.g. TRANSFER of a pass to a reissued card) travels with the {@code issuer}.
+     * {@code routeId} is ignored by the card for INTERLINE passes (send 0).
+     */
+    public TxRecord buyPass(IssuerAuthority issuer, PassType type, int routeId, LocalDate newExpiry, long price,
+                            LocalDateTime now) {
+        byte[] payload = buyPassPayload(type, routeId, newExpiry, price, now);
+        return TxRecord.parse(issuerCommand(issuer, CardConstants.INS_BUY_PASS, payload, "BUY_PASS"));
+    }
+
+    /** The 17-byte BUY_PASS payload the issuer signs: passType(1) route(2) newExpiry(4) price(4) dateTime(6). */
+    public static byte[] buyPassPayload(PassType type, int routeId, LocalDate newExpiry, long price,
+                                        LocalDateTime now) {
+        return CardCodec.concat(new byte[] {(byte) type.code}, CardCodec.u16(routeId),
                 CardCodec.date(newExpiry), CardCodec.amount(price), CardCodec.dateTime(now));
-        return TxRecord.parse(send(CardConstants.INS_BUY_PASS, 0, 0, data, "BUY_PASS"));
     }
 
     /** The card's last signed record, or null if the card has not made any transaction yet (SW 6A88). */

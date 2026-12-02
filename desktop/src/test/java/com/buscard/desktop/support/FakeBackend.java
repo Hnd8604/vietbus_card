@@ -47,6 +47,21 @@ public final class FakeBackend implements AutoCloseable {
     public record Ticket(String cardId, long amount, LocalDateTime time, boolean transfer) {
     }
 
+    /** A signed BUY_PASS not yet matched by a record. */
+    public record PassTicket(String cardId, PassType type, int route, LocalDate expiry, long price, LocalDateTime time,
+                             boolean transfer) {
+    }
+
+    public final List<PassTicket> passTickets = Collections.synchronizedList(new ArrayList<>());
+    /** Unused backend challenges per card. */
+    public final Map<String, List<String>> challenges = new HashMap<>();
+    /** Cardholder session token -> card id. */
+    public final Map<String, String> holderSessions = new HashMap<>();
+    /** Fraud reports received, by card. */
+    public final List<String> fraudReports = Collections.synchronizedList(new ArrayList<>());
+    /** Card of the cardholder session sent with the request being handled (handling is serialized). */
+    private String holderCard;
+
     public static final class CardRow {
         public String cardId;
         public Long passengerId;
@@ -65,6 +80,7 @@ public final class FakeBackend implements AutoCloseable {
         public String replaces;
         public long pendingTransfer;
         public Map<String, Object> transferPass;
+        public boolean categoryPendingOnChip;
     }
 
     public final ObjectMapper json = BackendClient.newMapper();
@@ -247,6 +263,8 @@ public final class FakeBackend implements AutoCloseable {
         if (role == null) {
             throw new HttpError(401, "Chưa đăng nhập");
         }
+        String session = ex.getRequestHeaders().getFirst("X-Card-Session");
+        holderCard = session == null ? null : holderSessions.get(session);
         String[] p = path.substring("/api/".length()).split("/");
         return switch (p[0]) {
             case "auth" -> {
@@ -259,6 +277,9 @@ public final class FakeBackend implements AutoCloseable {
             case "blacklist" -> blacklist(role, method, p, in);
             case "transactions" -> transactions(role, method, p, q, in);
             case "trips" -> {
+                if (role.equals("KIOSK") && !holds(q.get("cardId"))) {
+                    throw new HttpError(403, "Cần phiên chủ thẻ");
+                }
                 List<Map<String, Object>> trips = sample("trips").stream()
                         .filter(t -> q.get("cardId") == null || q.get("cardId").equals(t.get("cardId")))
                         .filter(t -> q.get("routeId") == null
@@ -322,7 +343,11 @@ public final class FakeBackend implements AutoCloseable {
             throw new HttpError(404, "Thẻ không tồn tại");
         }
         boolean transfer = "TRANSFER".equals(in.path("purpose").asText(""));
-        if (role.equals("KIOSK") && (ins != CardConstants.INS_TOP_UP || transfer)
+        boolean kioskMayUpdate = ins == CardConstants.INS_UPDATE_PARAMS && card.categoryPendingOnChip
+                && Category.of(payload[0]).name().equals(card.category)
+                && card.cardExpiry.equals(CardCodec.readDate(payload, 1));
+        if (role.equals("KIOSK") && (ins != CardConstants.INS_TOP_UP && ins != CardConstants.INS_BUY_PASS
+                && !kioskMayUpdate || transfer)
                 || role.equals("TERMINAL") && (ins != CardConstants.INS_SET_STATUS
                         || payload[0] != CardState.LOCKED.code || !blacklist.containsKey(cardId))) {
             throw new HttpError(403, "Không đủ quyền");
@@ -342,14 +367,69 @@ public final class FakeBackend implements AutoCloseable {
             }
             tickets.add(new Ticket(cardId, amount, CardCodec.readDateTime(payload, 4), transfer));
         }
+        if (ins == CardConstants.INS_BUY_PASS) {
+            passTickets.add(authorizePass(card, payload, transfer));
+        }
         byte[] sig = RsaKeys.sign(issuerKeys.getPrivate(),
                 Base64.getDecoder().decode(in.path("challengeBase64").asText()), CardIds.toBytes(cardId),
                 new byte[] {(byte) ins}, payload);
         return Map.of("signatureBase64", Base64.getEncoder().encodeToString(sig));
     }
 
+    /** docs/API.md: price by the backend category, expiry by the reconciled pass, transfers exactly as offered. */
+    private PassTicket authorizePass(CardRow card, byte[] payload, boolean transfer) {
+        PassType type = PassType.of(payload[0]);
+        int route = CardCodec.readU16(payload, 1);
+        LocalDate expiry = CardCodec.readDate(payload, 3);
+        long price = CardCodec.readAmount(payload, 7);
+        LocalDateTime time = CardCodec.readDateTime(payload, 11);
+        if (!status(card).equals("ACTIVE") || blacklist.containsKey(card.cardId)) {
+            throw new HttpError(409, "Thẻ không hoạt động");
+        }
+        if (transfer) {
+            Map<String, Object> t = card.transferPass;
+            if (t == null || price != 0 || !type.name().equals(t.get("passType"))
+                    || !expiry.toString().equals(String.valueOf(t.get("passExpiry")))
+                    || type == PassType.SINGLE_ROUTE && route != ((Number) t.get("passRoute")).intValue()) {
+                throw new HttpError(409, "Không khớp vé chuyển");
+            }
+            return new PassTicket(card.cardId, type, route, expiry, price, time, true);
+        }
+        Map<String, String> q = new HashMap<>(Map.of("type", type.name(), "category", card.category));
+        if (type == PassType.SINGLE_ROUTE) {
+            q.put("routeId", String.valueOf(route));
+        }
+        @SuppressWarnings("unchecked")
+        long quoted = ((Number) ((Map<String, Object>) quote(q)).get("price")).longValue();
+        if (price != quoted) {
+            throw new HttpError(409, "Giá vé tháng phải là " + quoted);
+        }
+        LocalDate today = time.toLocalDate();
+        boolean same = !card.passType.equals("NONE") && card.passType.equals(type.name())
+                && (type == PassType.INTERLINE || card.passRoute == route)
+                && !LocalDate.parse(card.passExpiry).isBefore(today);
+        LocalDate expected = (same ? LocalDate.parse(card.passExpiry) : today).plusDays(30);
+        if (!expiry.equals(expected)) {
+            throw new HttpError(409, "Hạn vé phải là " + expected);
+        }
+        return new PassTicket(card.cardId, type, route, expiry, price, time, false);
+    }
+
+    /** The request carries a cardholder session for {@code cardId}. */
+    private boolean holds(String cardId) {
+        return cardId != null && cardId.equals(holderCard);
+    }
+
+    private boolean holdsPassenger(long passengerId) {
+        CardRow c = holderCard == null ? null : cards.get(holderCard);
+        return c != null && c.passengerId != null && c.passengerId == passengerId;
+    }
+
     private Object passengers(String role, String method, String[] p, Map<String, String> q, JsonNode in) {
         require(role, "ADMIN", "KIOSK");
+        if (role.equals("KIOSK") && (p.length == 1 || !holdsPassenger(Long.parseLong(p[1])))) {
+            throw new HttpError(403, "KIOSK cần phiên chủ thẻ của hành khách này");
+        }
         if (p.length == 1) {
             if (method.equals("POST")) {
                 require(role, "ADMIN");
@@ -384,7 +464,18 @@ public final class FakeBackend implements AutoCloseable {
             if (!role.equals("ADMIN") && !passengers.get(id).get("category").equals(in.path("category").asText())) {
                 throw new HttpError(403, "Chỉ ADMIN đổi đối tượng");
             }
+            String before = (String) passengers.get(id).get("category");
             fill(passengers.get(id), in);
+            if (!before.equals(passengers.get(id).get("category"))) {
+                // docs/API.md: the category follows to the passenger's cards; their chips get it at the next contact.
+                for (CardRow c : cards.values()) {
+                    if (c.passengerId != null && c.passengerId == id && !c.adminStatus.equals("REVOKED")
+                            && !c.adminStatus.equals("REPLACED")) {
+                        c.category = (String) passengers.get(id).get("category");
+                        c.categoryPendingOnChip = true;
+                    }
+                }
+            }
         }
         return passenger(id);
     }
@@ -415,7 +506,7 @@ public final class FakeBackend implements AutoCloseable {
     private Map<String, Object> dto(CardRow c, String role) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("cardId", c.cardId);
-        if (!role.equals("TERMINAL")) {
+        if (role.equals("ADMIN") || role.equals("KIOSK") && holds(c.cardId)) {
             m.put("passengerId", c.passengerId);
             m.put("passengerName", c.passengerId == null ? null : passengers.get(c.passengerId).get("fullName"));
         }
@@ -436,6 +527,7 @@ public final class FakeBackend implements AutoCloseable {
         m.put("replaces", c.replaces);
         m.put("pendingTransfer", c.pendingTransfer);
         m.put("transferPass", c.transferPass);
+        m.put("categoryPendingOnChip", c.categoryPendingOnChip);
         m.put("issuedAt", "2026-11-21T08:00:00");
         m.put("updatedAt", "2026-11-21T08:00:00");
         return m;
@@ -467,7 +559,7 @@ public final class FakeBackend implements AutoCloseable {
                 }
                 return dto(register(in.path("cardId").asText(), in, pid, in.path("category").asText()), role);
             }
-            require(role, "ADMIN", "KIOSK");
+            require(role, "ADMIN");
             List<Object> items = cards.values().stream()
                     .filter(c -> c.cardId.contains(q.getOrDefault("q", "")))
                     .filter(c -> q.getOrDefault("status", status(c)).equals(status(c)))
@@ -480,6 +572,47 @@ public final class FakeBackend implements AutoCloseable {
         }
         if (p.length == 2) {
             return dto(c, role);
+        }
+        if (p[2].equals("challenge")) {
+            byte[] challenge = new byte[16];
+            new java.security.SecureRandom().nextBytes(challenge);
+            String b64 = Base64.getEncoder().encodeToString(challenge);
+            challenges.computeIfAbsent(c.cardId, k -> new ArrayList<>()).add(b64);
+            return Map.of("challengeBase64", b64, "expiresAt", LocalDateTime.now().plusMinutes(2).withNano(0));
+        }
+        if (p[2].equals("holder-session") || p[2].equals("fraud-report")) {
+            boolean holder = p[2].equals("holder-session");
+            if (holder) {
+                require(role, "ADMIN", "KIOSK");
+            }
+            String b64 = in.path("challengeBase64").asText();
+            if (!challenges.getOrDefault(c.cardId, List.of()).remove(b64)) {
+                throw new HttpError(409, "Thử thách không hợp lệ hoặc đã dùng");
+            }
+            byte[] challenge = Base64.getDecoder().decode(b64);
+            byte[] sig = Base64.getDecoder().decode(in.path("signatureBase64").asText());
+            java.security.PublicKey key = RsaKeys.fromBase64(c.key);
+            // Verified with exactly the counter the card reported (docs/API.md), never by searching.
+            long counter = in.path("txCounter").asLong(-1);
+            boolean signed = counter >= 0
+                    && com.buscard.common.BusCardClient.verifyAuth(key, sig, challenge, c.cardId, counter, holder);
+            if (holder && !signed) {
+                throw new HttpError(403, "Chữ ký thẻ không hợp lệ");
+            }
+            if (holder && counter < c.lastTxCounter) {
+                throw new HttpError(409, "Thẻ quay lui: bộ đếm " + counter + " < " + c.lastTxCounter);
+            }
+            if (!holder && (!signed || counter >= c.lastTxCounter)) {
+                throw new HttpError(422, "Không chứng minh được thẻ quay lui");
+            }
+            if (!holder) {
+                fraudReports.add(c.cardId);
+                block(c.cardId, "Máy quẹt báo thẻ quay lui: " + in.path("reason").asText(), "FRAUD");
+                return dto(c, role);
+            }
+            String token = "h-" + c.cardId + "-" + ids++;
+            holderSessions.put(token, c.cardId);
+            return Map.of("token", token, "expiresAt", LocalDateTime.now().plusMinutes(10).withNano(0));
         }
         if (p[2].equals("passenger")) {
             require(role, "ADMIN");
@@ -504,7 +637,10 @@ public final class FakeBackend implements AutoCloseable {
             }
             c.state = in.path("state").asText();
             c.lockReason = in.path("lockReason").asText();
-            if (role.equals("ADMIN")) {
+            if (c.categoryPendingOnChip && c.category.equals(in.path("category").asText())) {
+                c.categoryPendingOnChip = false;
+            }
+            if (role.equals("ADMIN") && !c.categoryPendingOnChip) {
                 c.category = in.path("category").asText();
                 c.cardExpiry = LocalDate.parse(in.path("cardExpiry").asText());
             }
@@ -595,6 +731,9 @@ public final class FakeBackend implements AutoCloseable {
     private Object transactions(String role, String method, String[] p, Map<String, String> q, JsonNode in) {
         if (method.equals("GET")) {
             require(role, p.length > 1 ? new String[] {"ADMIN", "KIOSK"} : new String[] {"ADMIN"});
+            if (role.equals("KIOSK") && !holds(p[2])) {
+                throw new HttpError(403, "Cần phiên chủ thẻ");
+            }
             Predicate<TxRecord> mine = t -> p.length < 3 || t.cardId().equals(p[2]);
             List<Object> items = new ArrayList<>();
             accepted.values().stream().filter(mine).filter(t -> !"true".equals(q.get("anomaly"))
@@ -644,18 +783,92 @@ public final class FakeBackend implements AutoCloseable {
                 }
             }
             case BUY_PASS -> {
-                c.passType = tx.purchasedPassType().name();
-                c.passRoute = tx.route();
-                c.passExpiry = in.path("passExpiry").asText();
-                if (c.transferPass != null && tx.amount() == 0
-                        && c.passType.equals(c.transferPass.get("passType"))
-                        && c.passExpiry.equals(c.transferPass.get("passExpiry"))) {
-                    c.transferPass = null;
+                PassTicket used = passTickets.stream().filter(k -> k.cardId().equals(tx.cardId())
+                        && k.type() == tx.purchasedPassType() && k.route() == tx.route() && k.price() == tx.amount()
+                        && k.time().equals(tx.time()) && k.expiry().toString().equals(in.path("passExpiry").asText()))
+                        .findFirst().orElse(null);
+                if (used == null) {
+                    flag(tx, "UNAUTHORIZED_PASS");
+                    block(tx.cardId(), "Vé tháng không có phiếu", "FRAUD");
+                } else {
+                    passTickets.remove(used);
+                    c.passType = used.type().name();
+                    c.passRoute = used.route();
+                    c.passExpiry = used.expiry().toString();
+                    if (used.transfer()) {
+                        c.transferPass = null;
+                    }
                 }
             }
+            case TAP_IN, TAP_OUT -> checkFare(c, tx);
             default -> { }
         }
         return txDto(tx);
+    }
+
+    private static long percent(String category) {
+        return switch (category) {
+            case "NORMAL" -> 100;
+            case "STUDENT" -> 50;
+            default -> 0;
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> routeRow(int id) {
+        return routes.stream().filter(r -> ((Number) r.get("routeId")).intValue() == id).findFirst().orElse(null);
+    }
+
+    private static long num(Map<String, Object> row, String key) {
+        return ((Number) row.get(key)).longValue();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static int sequence(Map<String, Object> route, int stationId) {
+        for (Map<String, Object> s : (List<Map<String, Object>>) route.get("stations")) {
+            if (((Number) s.get("stationId")).intValue() == stationId) {
+                return ((Number) s.get("sequenceOrder")).intValue();
+            }
+        }
+        return -1;
+    }
+
+    /** FARE_MISMATCH (flag only) for charged rides without a penalty; PASS_NOT_FOUND for free pass rides. */
+    private void checkFare(CardRow c, TxRecord tx) {
+        Map<String, Object> route = routeRow(tx.route());
+        if (route == null || tx.penaltyApplied()) {
+            return;
+        }
+        if (tx.passUsed()) {
+            boolean covered = !c.passType.equals("NONE") && c.passExpiry != null
+                    && !tx.time().toLocalDate().isAfter(LocalDate.parse(c.passExpiry))
+                    && (c.passType.equals("INTERLINE") || c.passRoute == tx.route());
+            String key = tx.cardId() + "#" + tx.counter();
+            if (!covered && !anomalies.getOrDefault(key, "").contains("COUNTER_GAP")) {
+                flag(tx, "PASS_NOT_FOUND");
+                block(tx.cardId(), "Dùng vé tháng không có", "FRAUD");
+            }
+            return;
+        }
+        long pct = percent(c.category);
+        Long expected = null;
+        if (tx.type() == com.buscard.common.CardConstants.TxType.TAP_IN) {
+            expected = "FLAT".equals(route.get("mode")) ? num(route, "baseFare") * pct / 100 : 0L;
+        } else {
+            TxRecord board = accepted.values().stream().filter(t -> t.cardId().equals(tx.cardId())
+                    && t.counter() < tx.counter() && t.type() == com.buscard.common.CardConstants.TxType.TAP_IN)
+                    .max(java.util.Comparator.comparingLong(TxRecord::counter)).orElse(null);
+            int from = board == null || board.route() != tx.route() ? -1 : sequence(route, board.station());
+            int to = sequence(route, tx.station());
+            if (from > 0 && to > 0) {
+                long raw = Math.min(num(route, "maxFare"),
+                        num(route, "baseFare") + Math.abs(to - from) * num(route, "farePerStation"));
+                expected = raw * pct / 100;
+            }
+        }
+        if (expected != null && expected != tx.amount()) {
+            flag(tx, "FARE_MISMATCH");
+        }
     }
 
     private void flag(TxRecord tx, String code) {

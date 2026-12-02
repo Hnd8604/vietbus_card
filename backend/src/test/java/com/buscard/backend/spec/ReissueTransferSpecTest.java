@@ -294,6 +294,7 @@ class ReissueTransferSpecTest extends SpecSupport {
         long price = passPrice("SINGLE_ROUTE", FLAT_ROUTE, "NORMAL");
         SimCard c = activeCard();
         topUp(c, price, boughtAt.minusMinutes(1)).expect(200);
+        signPass(KIOSK, c.id, PASS_SINGLE, FLAT_ROUTE, expiry, price, boughtAt, null).expect(200); // Q2
         JsonNode tx = postPass(KIOSK, c.next(BUY_PASS, price, FLAT_ROUTE, 0, boughtAt, PASS_SINGLE), "SINGLE_ROUTE",
                 FLAT_ROUTE, expiry).expect(200).body();
         assertNull(anomaly(tx), tx.toString());
@@ -315,19 +316,16 @@ class ReissueTransferSpecTest extends SpecSupport {
         assertEquals(tp, card(fresh.id).path("transferPass"), "kept on the new card until used");
 
         LocalDateTime t = now().minusMinutes(30);
-        // wrong route, wrong expiry, wrong type: flagged and the hand-over stays available
-        JsonNode wrongRoute = postPass(KIOSK, fresh.signedRec(1, BUY_PASS, 0, 0, 32, 0, t, PASS_SINGLE),
-                "SINGLE_ROUTE", 32, expiry).expect(200).body();
-        assertTrue(hasAnomaly(wrongRoute, "PASS_PRICE_MISMATCH"), wrongRoute.toString());
+        // wrong route, wrong expiry, wrong type: Q2, the issuer refuses to sign; the hand-over stays available
+        signPass(ADMIN, fresh.id, PASS_SINGLE, 32, expiry, 0, t, "TRANSFER").expect(409);
+        signPass(ADMIN, fresh.id, PASS_SINGLE, FLAT_ROUTE, expiry.plusDays(10), 0, t.plusMinutes(1), "TRANSFER")
+                .expect(409);
+        signPass(ADMIN, fresh.id, PASS_INTERLINE, 0, expiry, 0, t.plusMinutes(1), "TRANSFER").expect(409);
+        signPass(KIOSK, fresh.id, PASS_SINGLE, FLAT_ROUTE, expiry, 0, t.plusMinutes(2), "TRANSFER").expect(403);
         assertTrue(card(fresh.id).path("transferPass").isObject());
 
         SimCard fresh2 = fresh; // continue on the same chip with the next counters
-        fresh2.counter = 1;
-        JsonNode longer = postPass(KIOSK, fresh2.next(BUY_PASS, 0, FLAT_ROUTE, 0, t.plusMinutes(1), PASS_SINGLE),
-                "SINGLE_ROUTE", FLAT_ROUTE, expiry.plusDays(10)).expect(200).body();
-        assertTrue(hasAnomaly(longer, "PASS_PRICE_MISMATCH"), longer.toString());
-        assertTrue(card(fresh.id).path("transferPass").isObject());
-
+        signPass(ADMIN, fresh.id, PASS_SINGLE, FLAT_ROUTE, expiry, 0, t.plusMinutes(2), "TRANSFER").expect(200);
         JsonNode exact = postPass(KIOSK, fresh2.next(BUY_PASS, 0, FLAT_ROUTE, 0, t.plusMinutes(2), PASS_SINGLE),
                 "SINGLE_ROUTE", FLAT_ROUTE, expiry).expect(200).body();
         assertNull(anomaly(exact), exact.toString());
@@ -336,9 +334,10 @@ class ReissueTransferSpecTest extends SpecSupport {
         assertEquals("SINGLE_ROUTE", j.path("passType").asText());
         assertEquals(expiry.toString(), j.path("passExpiry").asText());
 
+        signPass(ADMIN, fresh.id, PASS_SINGLE, FLAT_ROUTE, expiry, 0, t.plusMinutes(3), "TRANSFER").expect(409);
         JsonNode again = postPass(KIOSK, fresh2.next(BUY_PASS, 0, FLAT_ROUTE, 0, t.plusMinutes(3), PASS_SINGLE),
                 "SINGLE_ROUTE", FLAT_ROUTE, expiry).expect(200).body();
-        assertTrue(hasAnomaly(again, "PASS_PRICE_MISMATCH"), "a free pass is claimed only once: " + again);
+        assertTrue(hasAnomaly(again, "UNAUTHORIZED_PASS"), "a free pass is claimed only once: " + again); // Q2
     }
 
     @Test

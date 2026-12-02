@@ -25,6 +25,14 @@ class PassengerApiTest extends ApiTestSupport {
                 Map.of("photoBase64", Base64.getEncoder().encodeToString(data)));
     }
 
+    /** Q2: a kiosk reaches a passenger through a holder session on one of their cards. */
+    private void asHolderOfPassenger(long passengerId, Category category) throws Exception {
+        Card card = new Card(newCardId(), com.buscard.common.RsaKeys.generate1024(), passengerId);
+        post(ADMIN, "/api/cards", cardBody(card.id(), card.publicKey(), category, passengerId)).expect(200);
+        activate(card.id());
+        asHolderOf(card, 0);
+    }
+
     @Test
     void createFindAndUpdate() throws Exception {
         Reply created = post(ADMIN, "/api/passengers", passengerBody("Trần Thị Đặc Biệt", Category.STUDENT)).expect(200);
@@ -34,10 +42,13 @@ class PassengerApiTest extends ApiTestSupport {
         assertFalse(created.at("hasPhoto").asBoolean());
         assertEquals(19, created.text("createdAt").length());
 
-        Reply found = get(KIOSK, "/api/passengers?q=đặc biệt&page=0&size=10").expect(200);
+        // Q2: the passenger list is for admins only
+        get(KIOSK, "/api/passengers?q=đặc biệt&page=0&size=10").expect(403);
+        Reply found = get(ADMIN, "/api/passengers?q=đặc biệt&page=0&size=10").expect(200);
         assertEquals(1, found.num("total"));
         assertEquals(id, found.at("items").get(0).path("id").asLong());
-        assertEquals(0, get(KIOSK, "/api/passengers?q=%25không-có%25").expect(200).num("total"));
+        assertEquals(0, get(ADMIN, "/api/passengers?q=%25không-có%25").expect(200).num("total"));
+        asHolderOfPassenger(id, Category.STUDENT);
 
         Map<String, Object> change = passengerBody("Trần Thị B", Category.STUDENT);
         change.put("phone", "0987654321");
@@ -50,6 +61,7 @@ class PassengerApiTest extends ApiTestSupport {
     @Test
     void onlyAdminChangesCategory() throws Exception {
         long id = newPassenger("Lê C", Category.NORMAL);
+        asHolderOfPassenger(id, Category.NORMAL);
         put(KIOSK, "/api/passengers/" + id, passengerBody("Lê C", Category.ELDERLY)).expect(403);
         assertEquals("NORMAL", get(ADMIN, "/api/passengers/" + id).text("category"));
         // an omitted category keeps the current one
@@ -80,13 +92,16 @@ class PassengerApiTest extends ApiTestSupport {
     void photoIsStoredPerPassengerAndValidated() throws Exception {
         long id = newPassenger("Ảnh A", Category.NORMAL);
         long other = newPassenger("Ảnh B", Category.NORMAL);
+        asHolderOfPassenger(id, Category.NORMAL);
         get(KIOSK, "/api/passengers/" + id + "/photo").expect(404);
         byte[] photo = jpeg(8 * 1024);
         putPhoto(KIOSK, id, photo).expect(204);
         assertEquals(Base64.getEncoder().encodeToString(photo),
                 get(ADMIN, "/api/passengers/" + id + "/photo").expect(200).text("photoBase64"));
         assertTrue(get(ADMIN, "/api/passengers/" + id).at("hasPhoto").asBoolean());
-        get(KIOSK, "/api/passengers/" + other + "/photo").expect(404);
+        // Q2: another passenger's photo is out of this holder session's reach
+        get(KIOSK, "/api/passengers/" + other + "/photo").expect(403);
+        get(ADMIN, "/api/passengers/" + other + "/photo").expect(404);
         putPhoto(ADMIN, id, jpeg(100)).expect(204);
 
         putPhoto(ADMIN, id, jpeg(8 * 1024 + 1)).expect(400);

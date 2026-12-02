@@ -22,7 +22,7 @@ class TripAndReportApiTest extends ApiTestSupport {
 
     /** Oldest first. */
     private List<JsonNode> trips(Card c) throws Exception {
-        return StreamSupport.stream(get(KIOSK, "/api/trips?cardId=" + c.id()).expect(200).at("items").spliterator(), false)
+        return StreamSupport.stream(get(ADMIN, "/api/trips?cardId=" + c.id()).expect(200).at("items").spliterator(), false)
                 .sorted((a, b) -> a.path("boardTime").asText().compareTo(b.path("boardTime").asText())).toList();
     }
 
@@ -106,6 +106,7 @@ class TripAndReportApiTest extends ApiTestSupport {
         Card c = activeCard();
         topUp(c, 1, 500_000, 500_000).expect(200);
         // single-route pass on 86
+        signPass(KIOSK, c, 1, 86, at(4, 7).toLocalDate().plusDays(30), 250_000, at(4, 7), null).expect(200);
         tx(c, 2, TxType.BUY_PASS, 250_000, 250_000, 86, 0, at(4, 7), 1).expect(200);
         tx(c, 3, TxType.TAP_IN, 0, 250_000, 86, 8601, at(4, 8), PASS).expect(200);
         assertTrip(trips(c).get(0), "OPEN", 0, 0, true);
@@ -125,6 +126,7 @@ class TripAndReportApiTest extends ApiTestSupport {
     void recordFromAnOlderAppletDoesNotMakeAPaidRideAPassRide() throws Exception {
         Card c = activeCard();
         topUp(c, 1, 500_000, 500_000).expect(200);
+        signPass(KIOSK, c, 1, 86, at(4, 7).toLocalDate().plusDays(30), 250_000, at(4, 7), null).expect(200);
         tx(c, 2, TxType.BUY_PASS, 250_000, 250_000, 86, 0, at(4, 7), 1).expect(200);
         tx(c, 3, TxType.TAP_IN, 0, 250_000, 86, 8601, at(4, 8), PASS).expect(200);
         tx(c, 4, TxType.TAP_IN, 7_000, 243_000, 1, 101, at(4, 10), PASS).expect(200);
@@ -185,6 +187,8 @@ class TripAndReportApiTest extends ApiTestSupport {
         assertEquals(1, get(ADMIN, q + "&routeId=32").num("total"));
         assertEquals(1, get(ADMIN, q + "&to=2026-03-07").num("total"));
         assertEquals(1, get(ADMIN, q + "&from=2026-03-08").num("total"));
+        get(KIOSK, q).expect(403); // Q2: only with the holder session of that card
+        asHolderOf(c, 3);
         assertEquals(2, get(KIOSK, q + "&from=2026-03-07&to=2026-03-08").num("total"));
         get(KIOSK, "/api/trips").expect(403);
         get(TERMINAL, q).expect(403);
@@ -218,6 +222,8 @@ class TripAndReportApiTest extends ApiTestSupport {
         tx(a, 4, TxType.TAP_OUT, 5_000, 989_000, distance, 2, d1.plusHours(2), 0).expect(200);
         tx(a, 5, TxType.TAP_IN, 0, 989_000, distance, 1, d1.plusHours(3), 0).expect(200);
         tx(a, 6, TxType.TAP_IN, 21_000, 968_000, flat, 1, d2, PENALTY).expect(200); // 15,000 + 6,000
+        signPass(KIOSK, a, 1, flat, d2.toLocalDate().plusDays(30), 100_000, d2, null).expect(200);
+        signPass(KIOSK, a, 2, 0, d2.toLocalDate().plusDays(30), 280_000, d2, null).expect(200);
         tx(a, 7, TxType.BUY_PASS, 100_000, 868_000, flat, 0, d2, 1).expect(200);
         tx(a, 8, TxType.BUY_PASS, 280_000, 588_000, 0, 0, d2, 2).expect(200);
         tx(a, 9, TxType.TAP_IN, 0, 588_000, flat, 1, d2, PASS).expect(200);

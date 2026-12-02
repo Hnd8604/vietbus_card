@@ -42,7 +42,7 @@ public final class AppContext implements AutoCloseable {
         blacklist = new BlacklistService(backend, cache);
         routes = new RouteService(backend, cache);
         CardVerifier verifier = new CardVerifier(backend, cache, blacklist, queue);
-        workspace = new CardWorkspace();
+        workspace = new CardWorkspace(backend::clearHolderSession);
         slots.addListener(workspace);
         profiles = new ProfileService(backend, workspace, verifier);
         kiosk = new KioskService(backend, verifier, transactions, workspace);

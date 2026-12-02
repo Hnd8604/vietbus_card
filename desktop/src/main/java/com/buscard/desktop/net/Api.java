@@ -53,19 +53,20 @@ public final class Api {
                        String statusReason, Category category, LocalDate cardExpiry, long balance,
                        PassType passType, Integer passRoute, LocalDate passExpiry, long lastTxCounter,
                        boolean blacklisted, String replacedBy, String replaces, long pendingTransfer,
-                       TransferPass transferPass, String issuedAt, String updatedAt) {
+                       TransferPass transferPass, String issuedAt, String updatedAt,
+                       boolean categoryPendingOnChip) {
 
         public Card withLastTxCounter(long counter) {
             return new Card(cardId, passengerId, passengerName, publicKeyX509, state, lockReason, adminStatus, status,
                     statusReason, category, cardExpiry, balance, passType, passRoute, passExpiry, counter, blacklisted,
-                    replacedBy, replaces, pendingTransfer, transferPass, issuedAt, updatedAt);
+                    replacedBy, replaces, pendingTransfer, transferPass, issuedAt, updatedAt, categoryPendingOnChip);
         }
 
         /** Copy kept on terminals: no passenger data. */
         public Card withoutPassenger() {
             return new Card(cardId, null, null, publicKeyX509, state, lockReason, adminStatus, status, statusReason,
                     category, cardExpiry, balance, passType, passRoute, passExpiry, lastTxCounter, blacklisted,
-                    replacedBy, replaces, pendingTransfer, transferPass, issuedAt, updatedAt);
+                    replacedBy, replaces, pendingTransfer, transferPass, issuedAt, updatedAt, categoryPendingOnChip);
         }
     }
 

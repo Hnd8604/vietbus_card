@@ -9,7 +9,9 @@ import com.buscard.common.CardStatusException;
 import com.buscard.common.TxRecord;
 import com.buscard.desktop.net.Api.Trip;
 import com.buscard.desktop.net.Api.Tx;
+import com.buscard.desktop.net.Api.Card;
 import com.buscard.desktop.net.BackendClient;
+import com.buscard.desktop.net.BackendRejectedException;
 import com.buscard.desktop.net.BackendException;
 import com.buscard.desktop.net.OfflineTxQueue.PendingTx;
 import com.buscard.desktop.service.CardVerifier.Check;
@@ -18,6 +20,7 @@ import com.buscard.desktop.service.TransactionService.Outcome;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -97,9 +100,10 @@ public class KioskService {
         if (type == PassType.SINGLE_ROUTE && routeId == null) {
             throw new ServiceException("Chưa chọn tuyến cho vé tháng");
         }
-        CardInfo info = requireUsable(client);
+        Usable usable = requireUsable(client, "Mua vé tháng cần kết nối Backend (Backend ký lệnh mua vé)");
+        CardInfo info = usable.info();
         int route = type == PassType.INTERLINE ? 0 : routeId;
-        long price = backend.passQuote(type, route, info.category()).price();
+        long price = backend.passQuote(type, route, usable.card().category()).price();
         boolean valid = info.hasValidPass(today);
         boolean same = valid && info.passType() == type && (type == PassType.INTERLINE || info.passRoute() == route);
         LocalDate newExpiry = (same ? info.passExpiry() : today).plusDays(PASS_DAYS);
@@ -122,7 +126,9 @@ public class KioskService {
             throw new ServiceException("Số dư không đủ, vé tháng giá " + Money.format(plan.price()));
         }
         verifyPin(client, pin);
-        TxRecord tx = client.buyPass(plan.type(), plan.routeId(), plan.newExpiry(), plan.price(), now);
+        // Signed by the backend, which checks price and expiry: a pass cannot be bought offline.
+        TxRecord tx = client.buyPass(backend.issuer(), plan.type(), plan.routeId(), plan.newExpiry(), plan.price(),
+                now);
         Outcome outcome = transactions.submit(tx, plan.type(), plan.routeId(), plan.newExpiry(), true);
         return new WalletResult(tx, outcome, tx.balanceAfter() < TerminalService.LOW_BALANCE);
     }
@@ -139,13 +145,35 @@ public class KioskService {
         if (!workspace.isOpenFor(info.cardId())) {
             throw new ServiceException("Nhập PIN để xem lịch sử của thẻ");
         }
-        return new History(backend.cardTransactions(info.cardId()),
+        return withHolder(client, info.cardId(), () -> new History(backend.cardTransactions(info.cardId()),
                 backend.trips(info.cardId(), null, null, null, 0, 50).items(),
-                transactions.queue().pendingFor(info.cardId()));
+                transactions.queue().pendingFor(info.cardId())));
+    }
+
+    /** Runs a read of the card's personal data in a cardholder session, opening a new one if it expired. */
+    <T> T withHolder(BusCardClient client, String cardId, Supplier<T> read) {
+        verifier.ensureHolderSession(client, cardId);
+        try {
+            return read.get();
+        } catch (BackendRejectedException e) {
+            if (e.status() != 403 || !backend.hasHolderSession(cardId)) {
+                throw e;
+            }
+            backend.clearHolderSession();
+            verifier.ensureHolderSession(client, cardId);
+            return read.get();
+        }
+    }
+
+    private record Usable(CardInfo info, Card card) {
+    }
+
+    private CardInfo requireUsable(BusCardClient client) {
+        return requireUsable(client, "Thao tác này cần kết nối Backend").info();
     }
 
     /** Money operations need the backend and a genuine, active, non-blacklisted card. */
-    private CardInfo requireUsable(BusCardClient client) {
+    private Usable requireUsable(BusCardClient client, String offlineMessage) {
         CardInfo info = client.getInfo();
         if (info.state() != CardState.ACTIVE) {
             if (info.state() != CardState.INSTALLED) {
@@ -155,7 +183,7 @@ public class KioskService {
         }
         Check check = verifier.check(client, info);
         if (!check.online()) {
-            throw new ServiceException("Thao tác này cần kết nối Backend");
+            throw new ServiceException(offlineMessage);
         }
         if (check.verdict() == Verdict.BLOCKED && "NORMAL".equals(check.card().adminStatus())) {
             // Only the chip state known to the backend is stale (e.g. PIN lock lifted): report the real one.
@@ -168,7 +196,7 @@ public class KioskService {
         if (!check.ok()) {
             throw new ServiceException(check.message());
         }
-        return info;
+        return new Usable(verifier.alignCategory(client, info, check.card()), check.card());
     }
 
 }

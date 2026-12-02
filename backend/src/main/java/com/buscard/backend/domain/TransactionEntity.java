@@ -102,6 +102,16 @@ public class TransactionEntity {
     @Column(name = "pass_transfer", nullable = false)
     private boolean passTransfer;
 
+    /** BUY_PASS: matched a pass voucher, so {@code passClaim} is the expiry the issuer signed. */
+    @ColumnDefault("false")
+    @Column(name = "pass_signed", nullable = false)
+    private boolean passSigned;
+
+    /** TAP_IN/TAP_OUT: the amount was compared with the backend fare (done once, with no earlier record missing). */
+    @ColumnDefault("false")
+    @Column(name = "fare_checked", nullable = false)
+    private boolean fareChecked;
+
     protected TransactionEntity() {
     }
 
@@ -243,5 +253,21 @@ public class TransactionEntity {
         this.passClaim = claim;
         this.passPaid = paid;
         this.passTransfer = transfer;
+    }
+
+    public boolean isPassSigned() {
+        return passSigned;
+    }
+
+    public void setPassSigned(boolean passSigned) {
+        this.passSigned = passSigned;
+    }
+
+    public boolean isFareChecked() {
+        return fareChecked;
+    }
+
+    public void setFareChecked(boolean fareChecked) {
+        this.fareChecked = fareChecked;
     }
 }

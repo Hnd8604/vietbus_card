@@ -91,6 +91,7 @@ class AuditSecretsSpecTest extends SpecSupport {
         List<JsonNode> created = journaled(() -> id[0] = post(ADMIN, "/api/passengers",
                 passengerBody("Đỗ Nhật Ký", "NORMAL")).expect(200).num("id"));
         assertTrue(created.stream().anyMatch(by(ADMIN, "ADMIN", true, String.valueOf(id[0]))), created.toString());
+        asHolderOfPassenger(id[0], "NORMAL"); // Q2: a kiosk edits a passenger during their holder session
         assertJournaled("passenger update by kiosk", KIOSK, "KIOSK", true, String.valueOf(id[0]),
                 () -> put(KIOSK, "/api/passengers/" + id[0], passengerBody("Đỗ Nhật Ký Mới", "NORMAL")).expect(200));
         assertJournaled("photo", ADMIN, "ADMIN", true, String.valueOf(id[0]),

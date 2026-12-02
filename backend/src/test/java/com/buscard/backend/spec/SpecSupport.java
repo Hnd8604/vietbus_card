@@ -25,6 +25,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
@@ -67,6 +68,7 @@ abstract class SpecSupport {
     static final int PASS_INTERLINE = 2;
     static final int INS_UNBLOCK_PIN = 0x22;
     static final int INS_TOP_UP = 0x40;
+    static final int INS_BUY_PASS = 0x43;
     static final int INS_SET_STATUS = 0x50;
     static final int INS_UPDATE_PARAMS = 0x51;
     static final int INS_ACTIVATE = 0x61;
@@ -86,6 +88,9 @@ abstract class SpecSupport {
 
     @LocalServerPort
     protected int port;
+
+    /** Q2: while set, sent as {@code X-Card-Session} (the holder's PIN proved at the kiosk). */
+    String cardSession;
 
     @Autowired
     protected MutableClock clock;
@@ -135,6 +140,9 @@ abstract class SpecSupport {
                 .timeout(Duration.ofSeconds(60));
         if (token != null) {
             b.header("Authorization", "Bearer " + token);
+        }
+        if (cardSession != null) {
+            b.header("X-Card-Session", cardSession);
         }
         if (body != null) {
             b.header("Content-Type", contentType == null ? "application/json" : contentType);
@@ -393,6 +401,42 @@ abstract class SpecSupport {
         m.put("payloadBase64", payload == null ? null : b64(payload));
         m.put("purpose", purpose);
         return post(user, "/api/issuer/sign", m);
+    }
+
+    /** Q2: passType(1) route(2) newExpiry(4) price(4) dateTime(6). */
+    static byte[] passPayload(int type, int route, LocalDate expiry, long price, LocalDateTime t) {
+        ByteBuffer b = ByteBuffer.allocate(17);
+        b.put((byte) type).putShort((short) route);
+        b.put(new byte[] {(byte) (expiry.getYear() >> 8), (byte) expiry.getYear(), (byte) expiry.getMonthValue(),
+                (byte) expiry.getDayOfMonth()});
+        b.putInt((int) price).put(dateTime(t));
+        return b.array();
+    }
+
+    /** Q2: a pass purchase must be signed by the issuer, like a top-up. */
+    Res signPass(String user, String cardId, int type, int route, LocalDate expiry, long price, LocalDateTime t,
+                 String purpose) {
+        return sign(user, cardId, INS_BUY_PASS, passPayload(type, route, expiry, price, t), purpose);
+    }
+
+    /** Q2: the holder enters the PIN; the card signs INTERNAL_AUTH P1=01 over a backend challenge. */
+    void asHolderOf(SimCard c) {
+        byte[] ch = Base64.getDecoder().decode(get(KIOSK, "/api/cards/" + c.id + "/challenge").expect(200)
+                .text("challengeBase64"));
+        byte[] id = Arrays.copyOf(c.id.getBytes(StandardCharsets.US_ASCII), 16);
+        byte[] msg = ByteBuffer.allocate(16 + 16 + 4 + 1).put(ch).put(id).putInt((int) c.counter).put((byte) 1).array();
+        cardSession = post(KIOSK, "/api/cards/" + c.id + "/holder-session", Map.of("challengeBase64", b64(ch),
+                "signatureBase64", b64(rsaSign(c.keys.getPrivate(), msg)), "txCounter", c.counter)).expect(200)
+                .text("token");
+    }
+
+    /** Q2: a kiosk reaches a passenger through a holder session on one of their cards. */
+    SimCard asHolderOfPassenger(long passengerId, String category) {
+        SimCard c = new SimCard(newCardId());
+        post(ADMIN, "/api/cards", cardBody(c, category, passengerId, today().plusYears(1))).expect(200);
+        activate(c.id);
+        asHolderOf(c);
+        return c;
     }
 
     Res signTopUp(String user, String cardId, long amount, LocalDateTime t) {

@@ -49,6 +49,7 @@ public class ProfileService {
         if (edited.category() != info.category()) {
             throw new ServiceException("Đối tượng ưu tiên chỉ được đổi bởi quản trị viên");
         }
+        verifier.ensureHolderSession(client, info.cardId()); // a KIOSK sees the passenger only within it
         Card card = backend.card(info.cardId());
         if (card == null) {
             throw new ServiceException("Thẻ chưa được đăng ký trên hệ thống");

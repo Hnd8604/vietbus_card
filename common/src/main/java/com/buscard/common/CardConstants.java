@@ -32,6 +32,10 @@ public final class CardConstants {
     public static final int INS_PERSONALIZE = 0x60;
     public static final int INS_ACTIVATE = 0x61;
 
+    /** INTERNAL_AUTH P1: plain card authentication / attestation that the PIN was verified in this session. */
+    public static final int AUTH_P1_PLAIN = 0x00;
+    public static final int AUTH_P1_PIN = 0x01;
+
     public static final int SW_OK = 0x9000;
     public static final int SW_INSUFFICIENT_FUNDS = 0x6A90;
     public static final int SW_CARD_EXPIRED = 0x6A91;
@@ -43,6 +47,7 @@ public final class CardConstants {
     public static final int SW_PIN_BLOCKED = 0x6983;
     public static final int SW_SECURITY_STATUS = 0x6982;
     public static final int SW_CONDITIONS = 0x6985;
+    public static final int SW_INCORRECT_P1P2 = 0x6A86;
     /** GET_LAST_TX on a card that has not made any transaction yet. */
     public static final int SW_NO_RECORD = 0x6A88;
 

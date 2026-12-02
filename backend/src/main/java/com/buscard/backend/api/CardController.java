@@ -9,11 +9,13 @@ import com.buscard.backend.domain.Role;
 import com.buscard.backend.repo.BlacklistRepository;
 import com.buscard.backend.repo.PassengerRepository;
 import com.buscard.backend.security.CurrentUser;
+import com.buscard.backend.service.CardAuthService;
 import com.buscard.backend.service.CardService;
 import com.buscard.common.CardConstants.CardState;
 import com.buscard.common.CardConstants.Category;
 import com.buscard.common.CardConstants.LockReason;
 import com.buscard.common.CardConstants.PassType;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -41,9 +43,12 @@ public class CardController {
     private final CardService cardService;
     private final PassengerRepository passengers;
     private final BlacklistRepository blacklist;
+    private final CardAuthService cardAuth;
 
-    public CardController(CardService cardService, PassengerRepository passengers, BlacklistRepository blacklist) {
+    public CardController(CardService cardService, PassengerRepository passengers, BlacklistRepository blacklist,
+                          CardAuthService cardAuth) {
         this.cardService = cardService;
+        this.cardAuth = cardAuth;
         this.passengers = passengers;
         this.blacklist = blacklist;
     }
@@ -73,6 +78,20 @@ public class CardController {
             LocalDate cardExpiry) {
     }
 
+    public record CardProof(@NotBlank String challengeBase64, @NotBlank String signatureBase64,
+                            @NotNull @Min(0) Long txCounter) {
+    }
+
+    public record ChallengeDto(String challengeBase64, LocalDateTime expiresAt) {
+    }
+
+    public record HolderSessionDto(String token, LocalDateTime expiresAt) {
+    }
+
+    public record FraudReport(@NotBlank String challengeBase64, @NotBlank String signatureBase64,
+                              @NotNull @Min(0) Long txCounter, @NotBlank @Size(max = 200) String reason) {
+    }
+
     public record TransferPass(PassType passType, int passRoute, LocalDate passExpiry) {
     }
 
@@ -81,7 +100,8 @@ public class CardController {
                           String statusReason, Category category, LocalDate cardExpiry, long balance,
                           PassType passType, int passRoute, LocalDate passExpiry, long lastTxCounter,
                           boolean blacklisted, String replacedBy, String replaces, long pendingTransfer,
-                          TransferPass transferPass, LocalDateTime issuedAt, LocalDateTime updatedAt) {
+                          TransferPass transferPass, boolean categoryPendingOnChip, LocalDateTime issuedAt,
+                          LocalDateTime updatedAt) {
     }
 
     @PostMapping
@@ -110,6 +130,25 @@ public class CardController {
     @GetMapping("/{cardId}")
     public CardDto get(@PathVariable String cardId) {
         return toDto(cardService.getCard(cardId));
+    }
+
+    @GetMapping("/{cardId}/challenge")
+    public ChallengeDto challenge(@PathVariable String cardId) {
+        CardAuthService.Challenge c = cardAuth.issueChallenge(cardId);
+        return new ChallengeDto(c.challengeBase64(), Times.local(c.expiresAt()));
+    }
+
+    @PostMapping("/{cardId}/holder-session")
+    public HolderSessionDto holderSession(@PathVariable String cardId, @Validated @RequestBody CardProof req) {
+        CardAuthService.HolderSession s = cardAuth.openHolderSession(cardId, req.challengeBase64(),
+                req.signatureBase64(), req.txCounter());
+        return new HolderSessionDto(s.token(), Times.local(s.expiresAt()));
+    }
+
+    @PostMapping("/{cardId}/fraud-report")
+    public CardDto fraudReport(@PathVariable String cardId, @Validated @RequestBody FraudReport req) {
+        return toDto(cardAuth.fraudReport(cardId, req.challengeBase64(), req.signatureBase64(),
+                req.txCounter(), req.reason()));
     }
 
     @PutMapping("/{cardId}/passenger")
@@ -159,7 +198,9 @@ public class CardController {
     }
 
     private CardDto toDto(CardEntity c, PassengerEntity owner, BlacklistEntity entry) {
-        boolean showOwner = !CurrentUser.get().is(Role.TERMINAL);
+        // a kiosk sees the passenger only while the holder has proved the PIN on this card
+        CurrentUser user = CurrentUser.get();
+        boolean showOwner = user.is(Role.ADMIN) || user.is(Role.KIOSK) && cardAuth.hasSessionFor(c.getCardId());
         TransferPass transfer = c.getTransferPassType() == null ? null
                 : new TransferPass(c.getTransferPassType(), c.getTransferPassRoute(), c.getTransferPassExpiry());
         return new CardDto(c.getCardId(), showOwner ? c.getPassengerId() : null,
@@ -168,6 +209,6 @@ public class CardController {
                 cardService.statusReason(c, entry), c.getCategory(), c.getCardExpiry(), c.getBalance(),
                 c.getPassType(), c.getPassRoute(), c.getPassExpiry(), c.getLastTxCounter(),
                 entry != null, c.getReplacedBy(), c.getReplaces(), c.getPendingTransfer(), transfer,
-                Times.local(c.getIssuedAt()), Times.local(c.getUpdatedAt()));
+                c.isCategoryPendingOnChip(), Times.local(c.getIssuedAt()), Times.local(c.getUpdatedAt()));
     }
 }

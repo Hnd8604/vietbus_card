@@ -311,20 +311,27 @@ class MoneyInvariantSpecTest extends SpecSupport {
         long price = passPrice("SINGLE_ROUTE", FLAT_ROUTE, "STUDENT");
         SimCard c = fundedCard("STUDENT", 500_000);
         LocalDateTime t = now().minusHours(5);
+        // Q2: the issuer refuses to sign a wrong price, so the purchase is unauthorized (and the card banned)
+        signPass(KIOSK, c.id, PASS_SINGLE, FLAT_ROUTE, t.toLocalDate().plusDays(30), price - 1, t, null).expect(409);
         JsonNode tx = postPass(KIOSK, c.next(BUY_PASS, price - 1, FLAT_ROUTE, 0, t, PASS_SINGLE),
                 "SINGLE_ROUTE", FLAT_ROUTE, t.toLocalDate().plusDays(30)).expect(200).body();
-        assertTrue(hasAnomaly(tx, "PASS_PRICE_MISMATCH"), tx.toString());
+        assertTrue(hasAnomaly(tx, "UNAUTHORIZED_PASS"), tx.toString());
+        assertEquals("FRAUD", blacklistSource(c.id));
         JsonNode j = card(c.id);
         assertTrue(j.path("passExpiry").isNull(), "underpaid pass not recorded: " + j);
         assertEquals("NONE", j.path("passType").asText());
         // the money did leave the chip: balance follows the signed record
         assertEquals(500_000 - price + 1, j.path("balance").asLong());
 
-        JsonNode ok = postPass(KIOSK, c.next(BUY_PASS, price, FLAT_ROUTE, 0, t.plusMinutes(1), PASS_SINGLE),
+        // a correctly paid pass, on a card that is not banned (Q2: the banned one gets no more signatures)
+        SimCard d = fundedCard("STUDENT", 500_000);
+        signPass(KIOSK, d.id, PASS_SINGLE, FLAT_ROUTE, t.toLocalDate().plusDays(30), price, t.plusMinutes(1), null)
+                .expect(200);
+        JsonNode ok = postPass(KIOSK, d.next(BUY_PASS, price, FLAT_ROUTE, 0, t.plusMinutes(1), PASS_SINGLE),
                 "SINGLE_ROUTE", FLAT_ROUTE, t.toLocalDate().plusDays(30)).expect(200).body();
         assertNull(anomaly(ok), ok.toString());
-        assertEquals("SINGLE_ROUTE", card(c.id).path("passType").asText());
-        assertEquals(FLAT_ROUTE, card(c.id).path("passRoute").asInt());
+        assertEquals("SINGLE_ROUTE", card(d.id).path("passType").asText());
+        assertEquals(FLAT_ROUTE, card(d.id).path("passRoute").asInt());
     }
 
     @Test
@@ -332,6 +339,7 @@ class MoneyInvariantSpecTest extends SpecSupport {
         long price = passPrice("SINGLE_ROUTE", FLAT_ROUTE, "NORMAL");
         SimCard c = fundedCard("NORMAL", 500_000);
         LocalDateTime t = now().minusHours(5);
+        signPass(KIOSK, c.id, PASS_SINGLE, FLAT_ROUTE, t.toLocalDate().plusDays(30), price, t, null).expect(200); // Q2
         JsonNode tx = postPass(KIOSK, c.next(BUY_PASS, price, FLAT_ROUTE, 0, t, PASS_SINGLE),
                 "INTERLINE", 32, t.toLocalDate().plusDays(30)).expect(200).body();
         assertNull(anomaly(tx), tx.toString());
@@ -346,11 +354,14 @@ class MoneyInvariantSpecTest extends SpecSupport {
         SimCard c = fundedCard("NORMAL", 500_000);
         LocalDateTime t = now().minusHours(5);
         LocalDate claimed = t.toLocalDate().plusDays(365);
+        // Q2: the issuer signs at most 30 days, so a year-long purchase is unauthorized and not recognised
+        signPass(KIOSK, c.id, PASS_INTERLINE, 0, claimed, price, t, null).expect(409);
         JsonNode tx = postPass(KIOSK, c.next(BUY_PASS, price, 0, 0, t, PASS_INTERLINE), "INTERLINE", 0, claimed)
                 .expect(200).body();
-        assertTrue(hasAnomaly(tx, "PASS_PRICE_MISMATCH"), tx.toString());
-        LocalDate expiry = LocalDate.parse(card(c.id).path("passExpiry").asText());
-        assertTrue(!expiry.isAfter(t.toLocalDate().plusDays(31)), "capped to about a month: " + expiry);
+        assertTrue(hasAnomaly(tx, "UNAUTHORIZED_PASS"), tx.toString());
+        JsonNode j = card(c.id);
+        assertTrue(j.path("passExpiry").isNull() || !LocalDate.parse(j.path("passExpiry").asText())
+                .isAfter(t.toLocalDate().plusDays(31)), "capped to about a month: " + j);
     }
 
     @Test
@@ -360,18 +371,24 @@ class MoneyInvariantSpecTest extends SpecSupport {
         SimCard c = fundedCard("NORMAL", 1_000_000);
         LocalDateTime t = now().minusHours(5);
         LocalDate first = t.toLocalDate().plusDays(30);
+        signPass(KIOSK, c.id, PASS_SINGLE, FLAT_ROUTE, first, single, t, null).expect(200); // Q2
         postPass(KIOSK, c.next(BUY_PASS, single, FLAT_ROUTE, 0, t, PASS_SINGLE), "SINGLE_ROUTE", FLAT_ROUTE, first)
                 .expect(200);
         LocalDate renewed = first.plusDays(30);
+        signPass(KIOSK, c.id, PASS_SINGLE, FLAT_ROUTE, renewed, single, t.plusMinutes(1), null).expect(200);
         JsonNode r = postPass(KIOSK, c.next(BUY_PASS, single, FLAT_ROUTE, 0, t.plusMinutes(1), PASS_SINGLE),
                 "SINGLE_ROUTE", FLAT_ROUTE, renewed).expect(200).body();
         assertNull(anomaly(r), "a renewal adds to the remaining time: " + r);
         assertEquals(renewed.toString(), card(c.id).path("passExpiry").asText());
 
-        // switching to interline does not inherit the 60 days left
+        // switching to interline does not inherit the 60 days left: Q2, the issuer refuses to sign that, and
+        // the expiry it does sign wins over what the terminal claims
+        signPass(KIOSK, c.id, PASS_INTERLINE, 0, renewed.plusDays(30), interline, t.plusMinutes(2), null).expect(409);
+        signPass(KIOSK, c.id, PASS_INTERLINE, 0, t.toLocalDate().plusDays(30), interline, t.plusMinutes(2), null)
+                .expect(200);
         JsonNode s = postPass(KIOSK, c.next(BUY_PASS, interline, 0, 0, t.plusMinutes(2), PASS_INTERLINE),
                 "INTERLINE", 0, renewed.plusDays(30)).expect(200).body();
-        assertTrue(hasAnomaly(s, "PASS_PRICE_MISMATCH"), s.toString());
+        assertNull(anomaly(s), s.toString());
         JsonNode j = card(c.id);
         assertEquals("INTERLINE", j.path("passType").asText());
         assertTrue(!LocalDate.parse(j.path("passExpiry").asText()).isAfter(t.toLocalDate().plusDays(31)), j.toString());
@@ -385,14 +402,22 @@ class MoneyInvariantSpecTest extends SpecSupport {
         Rec withheld = c.next(TAP_IN, 7_000, FLAT_ROUTE, 101, t, 0);                     // counter 2, held back
         Rec pass = c.next(BUY_PASS, price, 0, 0, t.plusMinutes(5), PASS_INTERLINE);       // counter 3
         LocalDate claimed = t.toLocalDate().plusYears(10);
+        signPass(KIOSK, c.id, PASS_INTERLINE, 0, claimed, price, t.plusMinutes(5), null).expect(409); // Q2
         postPass(KIOSK, pass, "INTERLINE", 0, claimed).expect(200);
         postRec(TERMINAL, withheld).expect(200);
         // the gap is filled and shows no earlier pass: one paid month cannot be a ten-year pass
         JsonNode tx = txAt(c.id, 3);
-        LocalDate recorded = LocalDate.parse(card(c.id).path("passExpiry").asText());
-        boolean flagged = hasAnomaly(tx, "PASS_PRICE_MISMATCH");
-        boolean capped = !recorded.isAfter(t.toLocalDate().plusDays(31));
+        JsonNode expiry = card(c.id).path("passExpiry");
+        LocalDate recorded = expiry.isNull() ? null : LocalDate.parse(expiry.asText());
+        // Q2: nobody signed it, so it is unauthorized and not recognised at all
+        boolean flagged = hasAnomaly(tx, "UNAUTHORIZED_PASS");
+        boolean capped = recorded == null || !recorded.isAfter(t.toLocalDate().plusDays(31));
         // what the over-long pass is worth: a reissue hands it over for free
+        // Q2: the unsigned purchase put the card under FRAUD, so a reissue is refused until that is cleared
+        post(ADMIN, "/api/cards/" + c.id + "/reissue", Map.of("newCardId", newCardId(),
+                "publicKeyBase64", new SimCard("X").publicKeyBase64(), "cardExpiry", today().plusYears(3).toString(),
+                "reason", "kiểm thử")).expect(409);
+        delete(ADMIN, "/api/blacklist/" + c.id).expect(204);
         JsonNode reissued = post(ADMIN, "/api/cards/" + c.id + "/reissue", Map.of("newCardId", newCardId(),
                 "publicKeyBase64", new SimCard("X").publicKeyBase64(), "cardExpiry", today().plusYears(3).toString(),
                 "reason", "kiểm thử")).expect(200).body();
@@ -405,7 +430,7 @@ class MoneyInvariantSpecTest extends SpecSupport {
         SimCard c = fundedCard("NORMAL", 500_000);
         JsonNode tx = postPass(KIOSK, c.next(BUY_PASS, 280_000, 0, 0, now().minusHours(5), 0x07), "INTERLINE", 0,
                 null).expect(200).body();
-        assertTrue(hasAnomaly(tx, "PASS_PRICE_MISMATCH"), tx.toString());
+        assertTrue(hasAnomaly(tx, "UNAUTHORIZED_PASS"), tx.toString()); // Q2: no voucher can match it
         assertEquals("NONE", card(c.id).path("passType").asText());
     }
 
@@ -415,8 +440,11 @@ class MoneyInvariantSpecTest extends SpecSupport {
     void syncCannotSetMoneyCounterPassAdminStatusOrBlacklist() {
         long price = passPrice("SINGLE_ROUTE", FLAT_ROUTE, "NORMAL");
         SimCard c = fundedCard("NORMAL", 300_000);
-        postPass(KIOSK, c.next(BUY_PASS, price, FLAT_ROUTE, 0, now().minusHours(5), PASS_SINGLE), "SINGLE_ROUTE",
-                FLAT_ROUTE, now().toLocalDate().plusDays(29)).expect(200);
+        LocalDateTime bought = now().minusHours(5);
+        signPass(KIOSK, c.id, PASS_SINGLE, FLAT_ROUTE, bought.toLocalDate().plusDays(29), price, bought, null)
+                .expect(200); // Q2
+        postPass(KIOSK, c.next(BUY_PASS, price, FLAT_ROUTE, 0, bought, PASS_SINGLE), "SINGLE_ROUTE",
+                FLAT_ROUTE, bought.toLocalDate().plusDays(29)).expect(200);
         act(c.id, "report-lost").expect(200);
         JsonNode before = card(c.id);
 

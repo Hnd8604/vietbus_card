@@ -81,6 +81,10 @@ public class BusCardApplet extends Applet {
     static final byte ST_LOCKED = 4;
     static final byte ST_REVOKED = 5;
 
+    /** INTERNAL_AUTH P1: plain card authentication, or attestation that the PIN was verified in this session. */
+    static final byte AUTH_PLAIN = 0x00;
+    static final byte AUTH_PIN = 0x01;
+
     static final byte LOCK_NONE = 0;
     static final byte LOCK_PIN = 1;
     static final byte LOCK_ADMIN = 2;
@@ -116,6 +120,7 @@ public class BusCardApplet extends Applet {
     static final byte PIN_MIN = 4;
     static final byte PIN_MAX = 8;
     static final short PROFILE_MAX = 192;
+    static final short BUY_PASS_LEN = 17;   // BUY_PASS payload, before the issuer signature
     static final short PHOTO_CHUNK = 224;
     static final short PHOTO_MAX = (short) (37 * PHOTO_CHUNK); // 8288 bytes
 
@@ -328,20 +333,33 @@ public class BusCardApplet extends Applet {
         apdu.setOutgoingAndSend((short) 0, writeCardPublicKey(apdu.getBuffer()));
     }
 
-    /** Data: reader challenge (8..32 bytes). Response: RSA-SHA256 signature over challenge || cardId || txCounter. */
+    /**
+     * Data: reader challenge (8..32 bytes). P1 = 00: RSA-SHA256 signature over challenge || cardId || txCounter.
+     * P1 = 01 (PIN attestation): only when the PIN was verified in this session, signature over
+     * challenge || cardId || txCounter || 01. Other P1 values: 6A86.
+     */
     private void internalAuth(APDU apdu) {
         requireState(ST_PERSONALIZED, true);
         byte[] buf = apdu.getBuffer();
+        byte mode = buf[ISO7816.OFFSET_P1];
+        if (mode != AUTH_PLAIN && mode != AUTH_PIN) {
+            ISOException.throwIt(ISO7816.SW_INCORRECT_P1P2);
+        }
+        if (mode == AUTH_PIN && (!pin.isValidated() || !flags[1])) {
+            ISOException.throwIt(ISO7816.SW_SECURITY_STATUS_NOT_SATISFIED);
+        }
         short len = receive(apdu);
         if (len < 8 || len > 32) {
             ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
         }
         // Move the challenge out of the way: the signature is written at offset 0.
         Util.arrayCopyNonAtomic(buf, ISO7816.OFFSET_CDATA, scratch, S_DATA, len);
+        Util.arrayCopyNonAtomic(txCounter, (short) 0, scratch, S_AMOUNT, (short) 4);
+        scratch[(short) (S_AMOUNT + 4)] = AUTH_PIN;
         cardSigner.init(cardKeyPair.getPrivate(), Signature.MODE_SIGN);
         cardSigner.update(scratch, S_DATA, len);
         cardSigner.update(cardId, (short) 0, CARD_ID_LEN);
-        short sigLen = cardSigner.sign(txCounter, (short) 0, (short) 4, buf, (short) 0);
+        short sigLen = cardSigner.sign(scratch, S_AMOUNT, mode == AUTH_PIN ? (short) 5 : (short) 4, buf, (short) 0);
         apdu.setOutgoingAndSend((short) 0, sigLen);
     }
 
@@ -378,7 +396,20 @@ public class BusCardApplet extends Applet {
 
     /** Receives an issuer-signed command and returns the payload length (data minus signature). */
     private short receiveIssuerCommand(APDU apdu, byte ins) {
+        return receiveIssuerCommand(apdu, ins, (short) -1);
+    }
+
+    /**
+     * As above; data of exactly {@code bareLen} bytes is the payload sent without its signature, refused with
+     * 6A96 (and the challenge is consumed) rather than as a length error.
+     */
+    private short receiveIssuerCommand(APDU apdu, byte ins, short bareLen) {
         short len = receive(apdu);
+        if (len == bareLen) {
+            flags[0] = false;
+            Util.arrayFillNonAtomic(challenge, (short) 0, CHALLENGE_LEN, (byte) 0);
+            ISOException.throwIt(SW_ISSUER_AUTH_FAILED);
+        }
         if (len < RSA_LEN) {
             ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
         }
@@ -721,7 +752,8 @@ public class BusCardApplet extends Applet {
     private void topUp(APDU apdu) {
         requireActive();
         requirePin();
-        if (receiveIssuerCommand(apdu, INS_TOP_UP) != (short) (AMOUNT_LEN + DATETIME_LEN)) {
+        short topUpLen = (short) (AMOUNT_LEN + DATETIME_LEN);
+        if (receiveIssuerCommand(apdu, INS_TOP_UP, topUpLen) != topUpLen) {
             ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
         }
         byte[] buf = apdu.getBuffer();
@@ -841,16 +873,17 @@ public class BusCardApplet extends Applet {
     }
 
     /**
-     * Requires PIN. Data: passType(1) route(2) newExpiry(4) price(4) dateTime(6) = 17 bytes.
-     * The terminal computes the new expiry (extending a still-valid pass); the card debits atomically.
+     * Requires PIN + issuer signature (like TOP_UP). Payload: passType(1) route(2) newExpiry(4) price(4)
+     * dateTime(6) = 17 bytes, followed by the 128-byte issuer signature. The backend checks price and expiry
+     * before signing; the card debits atomically.
      */
     private void buyPass(APDU apdu) {
         requireActive();
         requirePin();
-        byte[] buf = apdu.getBuffer();
-        if (receive(apdu) != 17) {
+        if (receiveIssuerCommand(apdu, INS_BUY_PASS, BUY_PASS_LEN) != BUY_PASS_LEN) {
             ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
         }
+        byte[] buf = apdu.getBuffer();
         short typeOff = ISO7816.OFFSET_CDATA;
         short routeOff = (short) (typeOff + 1);
         short expOff = (short) (routeOff + 2);
