@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.buscard</groupId>
+        <artifactId>buscard-parent</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>e2e</artifactId>
+    <name>Bus Card - end-to-end tests (real backend + JCardSim)</name>
+
+    <!--
+      The tests need a running backend. They are compiled in every build but only run when -Dbackend.url is set
+      (scripts/e2e.sh starts a throw-away backend and does that), so a normal `mvn install` stays fast.
+    -->
+    <properties>
+        <skipE2e>true</skipE2e>
+        <maven.install.skip>true</maven.install.skip>
+        <maven.deploy.skip>true</maven.deploy.skip>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.buscard</groupId>
+            <artifactId>desktop</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.buscard</groupId>
+            <artifactId>common</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.buscard</groupId>
+            <artifactId>card-applet</artifactId>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>oracle.javacard</groupId>
+                    <artifactId>api_classic</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.licel</groupId>
+            <artifactId>jcardsim</artifactId>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>oracle.javacard</groupId>
+                    <artifactId>api_classic</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <skipTests>${skipE2e}</skipTests>
+                    <classpathDependencyExcludes>
+                        <classpathDependencyExclude>oracle.javacard:api_classic</classpathDependencyExclude>
+                    </classpathDependencyExcludes>
+                    <systemPropertyVariables>
+                        <java.awt.headless>true</java.awt.headless>
+                        <backend.url>${backend.url}</backend.url>
+                    </systemPropertyVariables>
+                    <!-- jcardsim's Kryo persistence reflects into JDK internals (e.g. SecureRandom) on Java 21. -->
+                    <argLine>--add-opens java.base/java.security=ALL-UNNAMED --add-opens java.base/java.math=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.nio=ALL-UNNAMED</argLine>
+                    <trimStackTrace>false</trimStackTrace>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <profile>
+            <!-- Activated by -Dbackend.url=http://host:port -->
+            <id>e2e</id>
+            <activation>
+                <property>
+                    <name>backend.url</name>
+                </property>
+            </activation>
+            <properties>
+                <skipE2e>false</skipE2e>
+            </properties>
+        </profile>
+    </profiles>
+</project>

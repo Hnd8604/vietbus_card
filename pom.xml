@@ -15,6 +15,7 @@
         <module>card-applet</module>
         <module>backend</module>
         <module>desktop</module>
+        <module>e2e</module>
     </modules>
 
     <properties>
