@@ -22,11 +22,14 @@ public final class Labels {
             Map.entry("COMPLETED", "Hoàn thành"), Map.entry("OPEN", "Đang đi"),
             Map.entry("UNCLOSED", "Quên quẹt xuống"),
             Map.entry("BALANCE_MISMATCH", "Lệch số dư"), Map.entry("COUNTER_GAP", "Thiếu giao dịch trước"),
+            Map.entry("COUNTER_GAP_STALE", "Thiếu giao dịch trước quá 72 giờ"),
             Map.entry("BLACKLISTED_CARD", "Thẻ trong danh sách đen"), Map.entry("FUTURE_TIME", "Thời gian tương lai"),
             Map.entry("UNAUTHORIZED_TOP_UP", "Nạp tiền không được cấp phép"),
             Map.entry("UNAUTHORIZED_PASS", "Vé tháng không được cấp phép"),
             Map.entry("FARE_MISMATCH", "Sai giá vé"), Map.entry("PASS_NOT_FOUND", "Không có vé tháng đã đối soát"),
-            Map.entry("PASS_PRICE_MISMATCH", "Sai giá vé tháng"));
+            Map.entry("PASS_PRICE_MISMATCH", "Sai giá vé tháng"),
+            Map.entry("UNKNOWN_STOP", "Tuyến/trạm không tồn tại"),
+            Map.entry("TIME_REGRESSION", "Thời gian lùi quá 24 giờ"));
 
     private Labels() {
     }

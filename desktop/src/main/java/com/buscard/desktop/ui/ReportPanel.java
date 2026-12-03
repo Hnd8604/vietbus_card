@@ -6,6 +6,7 @@ import com.buscard.desktop.net.Api.Ridership;
 import com.buscard.desktop.net.Api.Route;
 import com.buscard.desktop.net.Api.Summary;
 import com.buscard.desktop.service.Money;
+import com.buscard.desktop.service.ReportTotals;
 import com.buscard.desktop.ui.StackedBarChart.Bar;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -15,7 +16,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
@@ -123,21 +123,8 @@ public final class ReportPanel extends JPanel {
         ridesTable.show(d.rides());
         revenueTable.show(d.revenue());
 
-        Map<LocalDate, long[]> rides = new TreeMap<>();
-        for (Ridership r : d.rides()) {
-            long[] day = rides.computeIfAbsent(r.date(), k -> new long[2]);
-            day[0] += r.rides() - r.passRides();
-            day[1] += r.passRides();
-        }
-        ridesChart.show(bars(rides));
-        Map<LocalDate, long[]> revenue = new TreeMap<>();
-        for (Revenue r : d.revenue()) {
-            long[] day = revenue.computeIfAbsent(r.date(), k -> new long[3]);
-            day[0] += r.fareRevenue();
-            day[1] += r.penaltyRevenue();
-            day[2] += r.passRevenue();
-        }
-        revenueChart.show(bars(revenue));
+        ridesChart.show(bars(ReportTotals.ridesByDay(d.rides())));
+        revenueChart.show(bars(ReportTotals.revenueByDay(d.revenue())));
     }
 
     private static List<Bar> bars(Map<LocalDate, long[]> days) {
