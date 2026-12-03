@@ -382,6 +382,7 @@ public class TransactionService {
         NavigableMap<Long, TransactionEntity> byCounter = new TreeMap<>();
         all.forEach(t -> byCounter.put(t.getTxCounter(), t));
         Map<Long, LocalDateTime> recon = ReconTime.byCounter(all, clock.getZone());
+        Map<Long, LocalDateTime> prior = ReconTime.priorByCounter(all, clock.getZone());
         markTimeRegressions(card, all, recon);
         for (TransactionEntity t : all) {
             if ((t.getTxType() != TxType.TAP_IN && t.getTxType() != TxType.TAP_OUT)
@@ -397,6 +398,10 @@ public class TransactionService {
             LocalDateTime at = recon.get(t.getTxCounter());
             String key = contextKey(context, uncertain, gapBefore, pass) + "|" + (known == null ? 0 : known.getKey())
                     + "|" + at.toEpochSecond(ZoneOffset.UTC) / 60;
+            LocalDateTime before = prior.get(t.getTxCounter());
+            if (boardingUnknown(t, uncertain) && before != null) {
+                key += "|" + before.toEpochSecond(ZoneOffset.UTC) / 60; // the window below depends on it
+            }
             if (key.equals(t.getFareContext())) {
                 continue;
             }
@@ -409,7 +414,8 @@ public class TransactionService {
             if (signedPasses == null && gapBefore) {
                 signedPasses = vouchersSigned.findSignedPasses(card.getCardId());
             }
-            judgeFare(card, t, context, uncertain, gapBefore, pass, passes.isEmpty(), signedPasses, book, recon);
+            judgeFare(card, t, context, uncertain, gapBefore, pass, passes.isEmpty(), signedPasses, book, recon,
+                    before);
             if (known != null && known.getKey() < t.getTxCounter() - 1) {
                 checkMoneyAcrossGap(card, known.getValue(), t, context, pass, passes.isEmpty(), signedPasses, book,
                         recon);
@@ -446,7 +452,8 @@ public class TransactionService {
 
     private void judgeFare(CardEntity card, TransactionEntity t, TripService.TapContext context, boolean uncertain,
                            boolean gapBefore, Map.Entry<Long, PassState> pass, boolean noPurchases,
-                           List<TopUpVoucherEntity> signedPasses, RouteBook book, Map<Long, LocalDateTime> recon) {
+                           List<TopUpVoucherEntity> signedPasses, RouteBook book, Map<Long, LocalDateTime> recon,
+                           LocalDateTime prior) {
         Set<Anomaly> flags = Anomaly.of(t);
         flags.remove(Anomaly.FARE_MISMATCH);
         flags.remove(Anomaly.PASS_NOT_FOUND);
@@ -475,20 +482,16 @@ public class TransactionService {
 
         boolean passMissing = false;
         if ((t.getFlags() & CardConstants.FLAG_PASS_USED) != 0) {
-            boolean fromBoarding = t.getTxType() == TxType.TAP_OUT && context != null && context.boardTime() != null;
-            LocalDateTime ride = fromBoarding ? context.boardTime() : t.getTxTime();
-            // the pass must hold at the time in the record and still at the reconciliation time
-            LocalDate latest = (fromBoarding && recon.containsKey(context.sourceCounter())
-                    ? recon.get(context.sourceCounter()) : time).toLocalDate();
+            int route = t.getRouteId();
+            List<RideTime> rides = rideTimes(t, context, uncertain, time, recon, prior);
             List<PassState> candidates = passesInForce(card, pass, noPurchases, gapBefore, signedPasses);
-            boolean covered = candidates.stream()
-                    .anyMatch(p -> p.covers(t.getRouteId(), ride.toLocalDate()) && p.covers(t.getRouteId(), latest));
+            // the pass must hold at the time of the ride and still at its reconciliation time
+            boolean covered = rides.stream().anyMatch(r -> candidates.stream()
+                    .anyMatch(p -> p.covers(route, r.ride().toLocalDate()) && p.covers(route, r.latest().toLocalDate())));
             passMissing = !covered;
             if (passMissing) {
                 flags.add(Anomaly.PASS_NOT_FOUND);
-                // just before a purchase, a slow terminal clock is the likely story: flag only
-                passMissing = candidates.stream().noneMatch(p -> p.coversWithClockTolerance(t.getRouteId(), ride)
-                        && p.covers(t.getRouteId(), latest));
+                passMissing = rides.stream().noneMatch(r -> candidates.stream().anyMatch(p -> excused(p, route, r)));
             }
         }
         Anomaly.set(t, flags);
@@ -501,6 +504,55 @@ public class TransactionService {
             reportFraud(card.getCardId(), (passMissing ? "Đi bằng vé tháng không có" : "Thu thiếu tiền vé")
                     + " tại bộ đếm " + t.getTxCounter(), t.getAmount() + " đ, tuyến " + t.getRouteId());
         }
+    }
+
+    /**
+     * When a pass ride happened ({@code ride}) and the reconciliation time of that ride ({@code latest}). A tap-out
+     * is free by the day of its boarding.
+     */
+    private record RideTime(LocalDateTime ride, LocalDateTime latest) {
+    }
+
+    /** A tap-out whose tap-in may be among the records still missing. */
+    private static boolean boardingUnknown(TransactionEntity t, boolean uncertain) {
+        return t.getTxType() == TxType.TAP_OUT && uncertain && (t.getFlags() & CardConstants.FLAG_PASS_USED) != 0;
+    }
+
+    /**
+     * The times a pass ride may have happened. A tap-in rode at its own time; a tap-out at the time of the tap-in of
+     * its trip. While that tap-in may be missing (arriving late or in a gap), the trip may have begun any time in the
+     * {@link ReconTime#REGRESSION_LIMIT} before the tap-out: the latest moment of each day in that window is tried,
+     * reconciled after the records known before the tap-out ({@code prior}).
+     */
+    private static List<RideTime> rideTimes(TransactionEntity t, TripService.TapContext context, boolean uncertain,
+                                            LocalDateTime time, Map<Long, LocalDateTime> recon, LocalDateTime prior) {
+        List<RideTime> result = new ArrayList<>();
+        boolean fromBoarding = t.getTxType() == TxType.TAP_OUT && context != null && context.boardTime() != null;
+        if (fromBoarding) {
+            result.add(new RideTime(context.boardTime(), recon.getOrDefault(context.sourceCounter(), time)));
+        } else {
+            result.add(new RideTime(t.getTxTime(), time));
+        }
+        if (boardingUnknown(t, uncertain)) {
+            LocalDateTime alighted = t.getTxTime();
+            LocalDateTime earliest = alighted.minus(ReconTime.REGRESSION_LIMIT);
+            for (LocalDate day = earliest.toLocalDate(); day.isBefore(alighted.toLocalDate()); day = day.plusDays(1)) {
+                LocalDateTime boarded = day.plusDays(1).atStartOfDay().minusNanos(1);
+                result.add(new RideTime(boarded, prior != null && prior.isAfter(boarded) ? prior : boarded));
+            }
+            result.add(new RideTime(alighted, prior != null && prior.isAfter(alighted) ? prior : alighted));
+        }
+        return result;
+    }
+
+    /**
+     * A pass ride not covered that is still not fraud: just before the purchase (a slow terminal clock), or covered
+     * at the time of the ride and dated back from its reconciliation time by no more than
+     * {@link ReconTime#REGRESSION_LIMIT} (another terminal of the card running fast).
+     */
+    private static boolean excused(PassState p, int route, RideTime r) {
+        return p.coversWithClockTolerance(route, r.ride()) && p.covers(route, r.latest().toLocalDate())
+                || p.covers(route, r.ride().toLocalDate()) && !ReconTime.regressed(r.ride(), r.latest());
     }
 
     /**
@@ -540,9 +592,12 @@ public class TransactionService {
         }
         int openRoute = context.forgottenRoute();
         LocalDate boarded = known.getTxTime().toLocalDate();
-        LocalDate boardedLatest = recon.get(known.getTxCounter()).toLocalDate();
+        LocalDateTime boardedRecon = recon.get(known.getTxCounter());
+        LocalDate boardedLatest = boardedRecon.toLocalDate();
+        // another terminal running fast may make the boarding look later than the pass, as for a pass ride
+        boolean skewed = !ReconTime.regressed(known.getTxTime(), boardedRecon);
         if (passesInForce(card, pass, noPurchases, true, signedPasses).stream()
-                .anyMatch(p -> p.covers(openRoute, boarded) && p.covers(openRoute, boardedLatest))) {
+                .anyMatch(p -> p.covers(openRoute, boarded) && (p.covers(openRoute, boardedLatest) || skewed))) {
             return; // the tap-out may have been free
         }
         LocalDateTime time = recon.get(t.getTxCounter());

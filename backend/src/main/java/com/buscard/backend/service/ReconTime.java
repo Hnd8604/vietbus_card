@@ -25,11 +25,30 @@ final class ReconTime {
 
     /** @param inCounterOrder every record of one card, by counter */
     static Map<Long, LocalDateTime> byCounter(List<TransactionEntity> inCounterOrder, ZoneId zone) {
+        Map<Long, LocalDateTime> prior = priorByCounter(inCounterOrder, zone);
+        Map<Long, LocalDateTime> result = new HashMap<>();
+        for (TransactionEntity t : inCounterOrder) {
+            LocalDateTime latest = prior.get(t.getTxCounter());
+            LocalDateTime own = t.getTxTime();
+            result.put(t.getTxCounter(), latest != null && latest.isAfter(own) ? latest : own);
+        }
+        return result;
+    }
+
+    /**
+     * The latest credible time of the received records with a smaller counter, by counter; absent for a record with
+     * none before it. The reconciliation time of a record is the later of this and its own time.
+     *
+     * @param inCounterOrder every record of one card, by counter
+     */
+    static Map<Long, LocalDateTime> priorByCounter(List<TransactionEntity> inCounterOrder, ZoneId zone) {
         Map<Long, LocalDateTime> result = new HashMap<>();
         LocalDateTime latest = null;
         for (TransactionEntity t : inCounterOrder) {
+            if (latest != null) {
+                result.put(t.getTxCounter(), latest);
+            }
             LocalDateTime own = t.getTxTime();
-            result.put(t.getTxCounter(), latest != null && latest.isAfter(own) ? latest : own);
             LocalDateTime received = LocalDateTime.ofInstant(t.getRecordedAt().plus(CLOCK_TOLERANCE), zone);
             LocalDateTime credible = own.isAfter(received) ? received : own;
             if (latest == null || credible.isAfter(latest)) {
@@ -39,7 +58,12 @@ final class ReconTime {
         return result;
     }
 
+    /** True if a record dated {@code time} and reconciled at {@code recon} is dated back too far. */
+    static boolean regressed(LocalDateTime time, LocalDateTime recon) {
+        return time.plus(REGRESSION_LIMIT).isBefore(recon);
+    }
+
     static boolean regressed(TransactionEntity t, LocalDateTime recon) {
-        return t.getTxTime().plus(REGRESSION_LIMIT).isBefore(recon);
+        return regressed(t.getTxTime(), recon);
     }
 }
