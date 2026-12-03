@@ -72,4 +72,22 @@ public class RouteHistoryService {
         }
         return new RouteBook(spans, clock.getZone());
     }
+
+    /**
+     * Every route's code over time, by the same versions as {@link #book()}. A version stored before codes were kept
+     * counts with the route's current code.
+     */
+    public RouteCodes codes() {
+        Map<Integer, String> current = new HashMap<>();
+        routes.findAllByOrderByRouteIdAsc().forEach(r -> current.put(r.getRouteId(), r.getCode()));
+        Map<Integer, List<RouteCodes.Entry>> history = new HashMap<>();
+        for (RouteVersionEntity v : versions.findAllByOrderByRouteIdAscIdAsc()) {
+            List<RouteCodes.Entry> list = history.computeIfAbsent(v.getRouteId(), k -> new ArrayList<>());
+            list.add(new RouteCodes.Entry(list.isEmpty() ? null : v.getEffectiveFrom(),
+                    v.getCode() != null ? v.getCode() : current.get(v.getRouteId())));
+        }
+        current.forEach((id, code) -> history.computeIfAbsent(id,
+                k -> new ArrayList<>(List.of(new RouteCodes.Entry(null, code)))));
+        return new RouteCodes(history, clock.getZone());
+    }
 }

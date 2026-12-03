@@ -246,9 +246,12 @@ class PassAndFareApiTest extends ApiTestSupport {
 
     @Test
     void interlinePassCoversDistanceTripsJudgedByTheBoardingDay() throws Exception {
-        Card c = funded(Category.NORMAL, 500_000);
+        Card c = activeCard(Category.NORMAL);
         LocalDate last = LocalDate.now().minusDays(2);
         LocalDateTime bought = last.minusDays(3).atTime(10, 0);
+        // Q7: the card's first record is dated before the rides, not after them (that would be TIME_REGRESSION)
+        authorizeTopUp(c, 500_000, bought.minusHours(1));
+        tx(c, 1, TxType.TOP_UP, 500_000, 500_000, 0, 0, bought.minusHours(1), 0).expect(200);
         signPass(KIOSK, c, INTERLINE, 0, last, 280_000, bought, null).expect(200);
         tx(c, 2, TxType.BUY_PASS, 280_000, 220_000, 0, 0, bought, INTERLINE).expect(200);
         LocalDateTime board = last.atTime(23, 50);

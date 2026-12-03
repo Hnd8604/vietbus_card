@@ -13,8 +13,14 @@ import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.Clock;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -34,6 +40,7 @@ public class TripService {
     private final CategoryHistoryService categories;
     private final UpgradeMarkers markers;
     private final EntityManager em;
+    private final Clock clock;
 
     /**
      * What a tap record needs from the records before it to be priced: for a tap-in, the forgotten trip its
@@ -44,13 +51,15 @@ public class TripService {
     }
 
     public TripService(TripRepository trips, TransactionRepository transactions, RouteHistoryService history,
-                       CategoryHistoryService categories, UpgradeMarkers markers, EntityManager em) {
+                       CategoryHistoryService categories, UpgradeMarkers markers, EntityManager em,
+                       Clock clock) {
         this.trips = trips;
         this.transactions = transactions;
         this.history = history;
         this.categories = categories;
         this.markers = markers;
         this.em = em;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -70,7 +79,8 @@ public class TripService {
     /**
      * As {@link #rebuild(CardEntity)}, with the route history to judge by. A tap at a stop the route did not have
      * around that time (records subject to fare checks only) neither opens nor closes a distance trip; its penalty
-     * still settles the open trip like any other tap-in.
+     * still settles the open trip like any other tap-in. Configurations and categories are taken around each record's
+     * reconciliation time ({@link ReconTime}); trips keep the times in the records.
      */
     @Transactional
     Map<Long, TapContext> rebuild(CardEntity card, RouteBook book) {
@@ -80,19 +90,23 @@ public class TripService {
         Map<Long, TripEntity> stale = new HashMap<>();
         trips.findByCardId(card.getCardId()).forEach(t -> stale.put(t.getId(), t));
 
+        List<TransactionEntity> records = transactions.findByCardIdOrderByTxCounterAsc(card.getCardId());
+        Map<Long, LocalDateTime> recon = ReconTime.byCounter(records, clock.getZone());
         TripEntity open = null;
+        RouteConfig openVersion = null;
         long openCounter = 0;
         TransactionEntity unknownBoarding = null;
-        for (TransactionEntity tx : transactions.findByCardIdOrderByTxCounterAsc(card.getCardId())) {
-            RouteConfig route = book.at(tx.getRouteId(), tx.getTxTime());
+        for (TransactionEntity tx : records) {
+            LocalDateTime at = recon.get(tx.getTxCounter());
             boolean checked = checksSince != null && !tx.getRecordedAt().isBefore(checksSince);
             if (tx.getTxType() == TxType.BUY_PASS || tx.getTxType() == TxType.TOP_UP) {
                 setParts(tx, 0, 0, null, null);
             } else if (tx.getTxType() == TxType.TAP_IN) {
-                boolean unknown = checked && !book.knownStop(tx.getRouteId(), tx.getStationId(), tx.getTxTime());
+                boolean unknown = checked && !book.knownStop(tx.getRouteId(), tx.getStationId(), at);
                 contexts.put(tx.getId(), new TapContext(open == null ? null : open.getRouteId(), null, null,
                         open == null ? null : openCounter, unknown));
-                split(tx, route, open, card, book);
+                Boarding boarding = boarding(tx, open, openVersion, card, book, at);
+                split(tx, boarding, open, openVersion, card, book, at);
                 // PASS_USED describes this ride only. A record from an older applet could also carry it for a
                 // forgotten trip covered by the pass; a ride that paid a fare was certainly not covered.
                 boolean passUsed = flag(tx, CardConstants.FLAG_PASS_USED) && tx.getFarePart() == 0;
@@ -104,13 +118,14 @@ public class TripService {
                 if (isNew) {
                     trip = new TripEntity(tx.getId(), card.getCardId());
                 }
-                boolean distance = route != null && route.distance() && !unknown;
+                boolean distance = boarding.distance() && !unknown;
                 trip.board(tx.getRouteId(), tx.getStationId(), tx.getTxTime(), tx.getFarePart(), passUsed,
                         distance ? TripStatus.OPEN : TripStatus.COMPLETED);
                 if (isNew) {
                     em.persist(trip);
                 }
                 open = distance ? trip : null;
+                openVersion = distance ? boarding.version() : null;
                 openCounter = tx.getTxCounter();
                 unknownBoarding = unknown ? tx : null;
             } else {
@@ -126,14 +141,17 @@ public class TripService {
                 Long source = sameRoute ? Long.valueOf(openCounter)
                         : afterUnknown ? unknownBoarding.getTxCounter() : null;
                 boolean unknown = checked && (afterUnknown
-                        || !book.knownStop(tx.getRouteId(), tx.getStationId(), tx.getTxTime())
-                        || board != null && !book.knownStop(tx.getRouteId(), board, tx.getTxTime()));
+                        || !book.knownStop(tx.getRouteId(), tx.getStationId(), at)
+                        || board != null && !book.knownStop(tx.getRouteId(), board, at));
                 contexts.put(tx.getId(), new TapContext(null, board, boardTime, source, unknown));
                 if (sameRoute && !unknown) {
-                    open.alight(tx.getStationId(), tx.getTxTime(),
-                            stops(route, open.getBoardStation(), tx.getStationId()), tx.getAmount(),
+                    int from = open.getBoardStation();
+                    int to = tx.getStationId();
+                    RouteConfig both = book.latest(tx.getRouteId(), at, r -> r.hasStation(from) && r.hasStation(to));
+                    open.alight(to, tx.getTxTime(), stops(both, from, to), tx.getAmount(),
                             flag(tx, CardConstants.FLAG_PASS_USED));
                     open = null;
+                    openVersion = null;
                 }
                 unknownBoarding = null;
             }
@@ -142,8 +160,75 @@ public class TripService {
         return contexts;
     }
 
+    /**
+     * How a tap-in is read: the configuration its trip follows, whether it opens a distance trip, and the penalty
+     * part when that was decided along the way (null: decide in {@link #split}).
+     */
+    private record Boarding(RouteConfig version, boolean distance, Long penalty) {
+    }
+
+    /**
+     * The kind of trip a tap-in starts. On a route that was both flat and distance around the reconciliation time, a
+     * terminal may have run on either table: the ride is flat if the amount (less a penalty) is a flat fare above 0,
+     * a distance boarding if it is 0 and no pass was used, and otherwise as configured at that time.
+     */
+    private Boarding boarding(TransactionEntity tx, TripEntity open, RouteConfig openVersion, CardEntity card,
+                              RouteBook book, LocalDateTime at) {
+        RouteConfig current = book.at(tx.getRouteId(), at);
+        Boarding configured = new Boarding(current, current != null && current.distance(), null);
+        List<RouteConfig> around = book.around(tx.getRouteId(), at);
+        boolean mixed = around.stream().anyMatch(RouteConfig::distance)
+                && around.stream().anyMatch(r -> !r.distance());
+        if (!mixed) {
+            return configured;
+        }
+        Set<Category> lately = categories.within(card, at.minus(RouteBook.LOOKBACK), at.plus(RouteBook.LOOKAHEAD));
+        boolean penaltyFlag = flag(tx, CardConstants.FLAG_PENALTY);
+        List<Long> penalties = penaltyFlag && open != null
+                ? penalties(open, openVersion, card, book, at, lately) : List.of(0L);
+        for (long penalty : penalties) {
+            long fare = tx.getAmount() - penalty;
+            for (RouteConfig r : around) {
+                if (fare > 0 && !r.distance() && fares(r, lately).contains(fare)) {
+                    return new Boarding(r, false, penaltyFlag ? penalty : null);
+                }
+            }
+        }
+        if (!flag(tx, CardConstants.FLAG_PASS_USED) && penalties.contains(tx.getAmount())) {
+            return new Boarding(book.latest(tx.getRouteId(), at, RouteConfig::distance), true,
+                    penaltyFlag ? tx.getAmount() : null);
+        }
+        return configured;
+    }
+
+    /**
+     * The penalties a forgotten trip may have been charged, the likeliest first: the maximum fare of the
+     * configuration it was opened under, then of every configuration of its route around the time.
+     */
+    private List<Long> penalties(TripEntity open, RouteConfig openVersion, CardEntity card, RouteBook book,
+                                 LocalDateTime at, Set<Category> lately) {
+        Set<Long> result = new LinkedHashSet<>();
+        RouteConfig likeliest = openVersion != null ? openVersion : book.at(open.getRouteId(), at);
+        if (likeliest != null) {
+            result.add(FareService.penalty(likeliest, categories.at(card, at)));
+        }
+        for (RouteConfig r : book.around(open.getRouteId(), at)) {
+            for (Category c : lately) {
+                result.add(FareService.penalty(r, c));
+            }
+        }
+        return new ArrayList<>(result);
+    }
+
+    private static Set<Long> fares(RouteConfig route, Set<Category> categories) {
+        Set<Long> result = new HashSet<>();
+        categories.forEach(c -> result.add(FareService.rideFare(route, c, null, null)));
+        return result;
+    }
+
     /** The record holds one combined amount: separate the new trip's fare from the forgotten trip's penalty. */
-    private void split(TransactionEntity tx, RouteConfig route, TripEntity open, CardEntity card, RouteBook book) {
+    private void split(TransactionEntity tx, Boarding boarding, TripEntity open, RouteConfig openVersion,
+                       CardEntity card, RouteBook book, LocalDateTime at) {
         if (!flag(tx, CardConstants.FLAG_PENALTY)) {
             setParts(tx, tx.getAmount(), 0, null, null);
             return;
@@ -152,17 +237,22 @@ public class TripService {
         if (tx.getFarePart() != null && penalised != null && penalised.equals(tx.getPenaltyTripId())) {
             return; // keep the original split even if fares were edited since
         }
-        boolean flat = route == null || !route.distance();
-        Category category = categories.at(card, tx.getTxTime());
-        boolean newTripFree = !flat || flag(tx, CardConstants.FLAG_PASS_USED);
-        RouteConfig openRoute = open == null ? null : book.at(open.getRouteId(), tx.getTxTime());
+        RouteConfig route = boarding.version();
         long penalty;
-        if (newTripFree) {
-            penalty = tx.getAmount();
-        } else if (openRoute != null) {
-            penalty = FareService.penalty(openRoute, category);
+        if (boarding.penalty() != null) {
+            penalty = boarding.penalty();
+        } else if (route != null && route.distance() || flag(tx, CardConstants.FLAG_PASS_USED)) {
+            penalty = tx.getAmount(); // the new trip is free at boarding
+        } else if (open != null) {
+            // the likeliest penalty whose remainder is a fare of the new ride, else the likeliest
+            Set<Category> lately = categories.within(card, at.minus(RouteBook.LOOKBACK),
+                    at.plus(RouteBook.LOOKAHEAD));
+            List<Long> candidates = penalties(open, openVersion, card, book, at, lately);
+            Set<Long> rideFares = route == null ? Set.of() : fares(route, lately);
+            penalty = candidates.stream().filter(p -> rideFares.contains(tx.getAmount() - p)).findFirst()
+                    .orElse(candidates.isEmpty() ? 0L : candidates.get(0));
         } else if (route != null) {
-            penalty = tx.getAmount() - FareService.rideFare(route, category, null, null);
+            penalty = tx.getAmount() - FareService.rideFare(route, categories.at(card, at), null, null);
         } else {
             penalty = 0;
         }

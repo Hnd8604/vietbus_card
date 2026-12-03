@@ -67,6 +67,26 @@ public interface TransactionRepository extends JpaRepository<TransactionEntity, 
             group by cast(t.txTime as LocalDate), t.flags, t.routeId""")
     List<DailyAmount> sumPasses(LocalDateTime start, LocalDateTime end);
 
+    /** The records behind one {@link #sumFares} row, for a day when the route's code changed. */
+    @Query("""
+            select t from TransactionEntity t
+            where t.routeId = :route and t.farePart > 0 and t.txTime >= :start and t.txTime < :end""")
+    List<TransactionEntity> findFares(int route, LocalDateTime start, LocalDateTime end);
+
+    /** The records behind one {@link #sumPenalties} row. */
+    @Query("""
+            select t from TransactionEntity t
+            where t.penaltyRouteId = :route and t.penaltyPart > 0 and t.txTime >= :start and t.txTime < :end""")
+    List<TransactionEntity> findPenalties(int route, LocalDateTime start, LocalDateTime end);
+
+    /** The records behind one {@link #sumPasses} row of a single-route pass. */
+    @Query("""
+            select t from TransactionEntity t
+            where t.txType = com.buscard.common.CardConstants.TxType.BUY_PASS and t.amount > 0 and t.flags <> 2
+              and (t.anomaly is null or t.anomaly not like '%UNAUTHORIZED_PASS%')
+              and t.routeId = :route and t.txTime >= :start and t.txTime < :end""")
+    List<TransactionEntity> findPasses(int route, LocalDateTime start, LocalDateTime end);
+
     /** Money actually paid in: no transfers, no top-ups the issuer never authorized. */
     @Query("""
             select coalesce(sum(t.amount), 0) from TransactionEntity t

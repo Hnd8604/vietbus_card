@@ -7,6 +7,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * A snapshot of every route configuration in force at some time, used to judge records by the fares and stops a
@@ -64,6 +65,29 @@ final class RouteBook {
     /** True if some configuration of the route around {@code time} has the stop. */
     boolean knownStop(int routeId, int stationId, LocalDateTime time) {
         return around(routeId, time).stream().anyMatch(c -> c.hasStation(stationId));
+    }
+
+    /**
+     * Of the configurations {@link #around} {@code time} that match {@code wanted}, the last one in force at or before
+     * {@code time}, else the first one after it. Null if none matches.
+     */
+    RouteConfig latest(int routeId, LocalDateTime time, Predicate<RouteConfig> wanted) {
+        Instant t = time.atZone(zone).toInstant();
+        Instant start = time.minus(LOOKBACK).atZone(zone).toInstant();
+        Instant end = time.plus(LOOKAHEAD).atZone(zone).toInstant();
+        RouteConfig before = null;
+        RouteConfig after = null;
+        for (Span s : spans.getOrDefault(routeId, List.of())) {
+            if (!s.overlaps(start, end) || !wanted.test(s.config())) {
+                continue;
+            }
+            if (s.from() == null || !s.from().isAfter(t)) {
+                before = s.config();
+            } else if (after == null) {
+                after = s.config();
+            }
+        }
+        return before != null ? before : after;
     }
 
     /**

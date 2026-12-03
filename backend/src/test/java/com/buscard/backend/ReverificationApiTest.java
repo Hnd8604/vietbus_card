@@ -230,8 +230,10 @@ class ReverificationApiTest extends ApiTestSupport {
     @Test
     void passDoesNotCoverRidesBeforeItsPurchaseDate() throws Exception {
         Card c = activeCard();
-        topUp(c, 1, 500_000, 500_000).expect(200);
         LocalDateTime bought = LocalDate.now().minusDays(2).atTime(10, 0);
+        // Q7: the card's first record is dated before the rides, not after them (that would be TIME_REGRESSION)
+        authorizeTopUp(c, 500_000, bought.minusDays(2));
+        tx(c, 1, TxType.TOP_UP, 500_000, 500_000, 0, 0, bought.minusDays(2), 0).expect(200);
         signPass(KIOSK, c, 1, 1, bought.toLocalDate().plusDays(30), 140_000, bought, null).expect(200);
         tx(c, 2, TxType.BUY_PASS, 140_000, 360_000, 1, 0, bought, 1).expect(200);
         assertNull(tx(c, 3, TxType.TAP_IN, 0, 360_000, 1, 101, bought.plusHours(1), PASS).expect(200).text("anomaly"));

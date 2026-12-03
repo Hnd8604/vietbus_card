@@ -22,6 +22,10 @@ public interface TripRepository extends JpaRepository<TripEntity, Long>, JpaSpec
 
     List<TripEntity> findByCardId(String cardId);
 
+    /** The trips behind one {@link #countRides} row; {@code end} is exclusive. */
+    List<TripEntity> findByRouteIdAndBoardTimeGreaterThanEqualAndBoardTimeLessThan(int routeId, LocalDateTime start,
+                                                                                LocalDateTime end);
+
     /** {@code end} is exclusive. */
     @Query("""
             select cast(t.boardTime as LocalDate) as day, t.routeId as route, count(t) as rides,

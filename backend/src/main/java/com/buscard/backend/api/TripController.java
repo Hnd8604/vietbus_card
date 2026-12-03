@@ -9,6 +9,8 @@ import com.buscard.backend.repo.BusRouteRepository;
 import com.buscard.backend.security.CurrentUser;
 import com.buscard.backend.service.ApiException;
 import com.buscard.backend.service.CardAuthService;
+import com.buscard.backend.service.RouteCodes;
+import com.buscard.backend.service.RouteHistoryService;
 import com.buscard.backend.service.TripService;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -26,11 +28,14 @@ public class TripController {
     private final TripService trips;
     private final BusRouteRepository routes;
     private final CardAuthService cardAuth;
+    private final RouteHistoryService routeHistory;
 
-    public TripController(TripService trips, BusRouteRepository routes, CardAuthService cardAuth) {
+    public TripController(TripService trips, BusRouteRepository routes, CardAuthService cardAuth,
+                          RouteHistoryService routeHistory) {
         this.trips = trips;
         this.routes = routes;
         this.cardAuth = cardAuth;
+        this.routeHistory = routeHistory;
     }
 
     public record TripDto(Long id, String cardId, int routeId, String routeCode, int boardStation,
@@ -54,11 +59,14 @@ public class TripController {
         }
         Map<Integer, BusRouteEntity> byId = routes.findAllByOrderByRouteIdAsc().stream()
                 .collect(Collectors.toMap(BusRouteEntity::getRouteId, Function.identity()));
-        return Page.of(trips.search(cardId, routeId, from, to, page, size), t -> toDto(t, byId.get(t.getRouteId())));
+        RouteCodes codes = routeHistory.codes();
+        return Page.of(trips.search(cardId, routeId, from, to, page, size),
+                t -> toDto(t, byId.get(t.getRouteId()), codes.at(t.getRouteId(), t.getBoardTime())));
     }
 
-    private static TripDto toDto(TripEntity t, BusRouteEntity route) {
-        return new TripDto(t.getId(), t.getCardId(), t.getRouteId(), route == null ? null : route.getCode(),
+    /** The code is the one in force at boarding, also for a deleted or re-created route. */
+    private static TripDto toDto(TripEntity t, BusRouteEntity route, String code) {
+        return new TripDto(t.getId(), t.getCardId(), t.getRouteId(), code,
                 t.getBoardStation(), stationName(route, t.getBoardStation()), t.getBoardTime(),
                 t.getAlightStation(), stationName(route, t.getAlightStation()), t.getAlightTime(),
                 t.getStops(), t.getFare(), t.getPenalty(), t.isPassUsed(), t.getStatus());

@@ -49,7 +49,8 @@
 - [x] Q5. Backend: P1 (bản ghi bị giấu xóa chuyến theo chặng đang mở mà không bị chặn: đối chiếu số dư qua khoảng trống); P2 (dung sai đồng hồ cho ngày bắt đầu vé tháng)
 
 - [x] Q6. Backend: lỗi kiểm định vòng 4 (M1 bản ghi ở trạm/tuyến lạ thoát FRAUD: `UNKNOWN_STOP`; M2 tăng giá tuyến làm thẻ trung thực bị FRAUD: lịch sử cấu hình tuyến)
-- [ ] Q7. Backend: lỗi kiểm định vòng 5 (N1 lùi thời điểm bản ghi vượt cửa sổ đối soát; N2 trạm lên/xuống ở hai phiên bản khác nhau thoát FRAUD; N3 kiểu chuyến theo một phiên bản làm thẻ trung thực bị FRAUD; N5 mã tuyến đã xóa trong báo cáo)
+- [x] Q7. Backend: lỗi kiểm định vòng 5 (N1 lùi thời điểm bản ghi vượt cửa sổ đối soát; N2 trạm lên/xuống ở hai phiên bản khác nhau thoát FRAUD; N3 kiểu chuyến theo một phiên bản làm thẻ trung thực bị FRAUD; N5 mã tuyến đã xóa trong báo cáo)
+- [ ] Q8. Desktop: nhãn tiếng Việt cho mã bất thường `UNKNOWN_STOP`, `TIME_REGRESSION`, `COUNTER_GAP_STALE`; màn hình thống kê chịu được nhiều dòng cùng ngày/tuyến
 
 ## Kiểm thử (agent test-writer, viết theo đặc tả)
 - [x] T1. Applet + common: biên, đường từ chối, tính nguyên tử, an toàn giao thức

@@ -69,6 +69,10 @@ public class RouteVersionEntity {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
+    /** The route code of this version; null for versions stored before codes were kept. */
+    @Column(length = 16)
+    private String code;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 16)
@@ -96,6 +100,7 @@ public class RouteVersionEntity {
     public RouteVersionEntity(BusRouteEntity route, Instant effectiveFrom) {
         this.routeId = route.getRouteId();
         this.effectiveFrom = effectiveFrom;
+        this.code = route.getCode();
         this.mode = route.getMode();
         this.baseFare = route.getBaseFare();
         this.farePerStation = route.getFarePerStation();
@@ -122,6 +127,10 @@ public class RouteVersionEntity {
 
     public void setDeletedAt(Instant deletedAt) {
         this.deletedAt = deletedAt;
+    }
+
+    public String getCode() {
+        return code;
     }
 
     public RouteMode getMode() {
