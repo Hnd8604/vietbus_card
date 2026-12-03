@@ -46,7 +46,7 @@
 
 - [x] Q4. Backend: sửa lỗi kiểm định lại (N1 lỗ hổng bộ đếm tắt kiểm tra giá; N2 nâng đối tượng làm thẻ trung thực vào FRAUD; N3 vé tháng ngày tương lai; L2; L3 phiên chủ thẻ gắn theo phiên đăng nhập; vé không phiếu không tính doanh thu)
 
-- [ ] Q5. Backend: P1 (bản ghi bị giấu xóa chuyến theo chặng đang mở mà không bị chặn: đối chiếu số dư qua khoảng trống); P2 (dung sai đồng hồ cho ngày bắt đầu vé tháng)
+- [x] Q5. Backend: P1 (bản ghi bị giấu xóa chuyến theo chặng đang mở mà không bị chặn: đối chiếu số dư qua khoảng trống); P2 (dung sai đồng hồ cho ngày bắt đầu vé tháng)
 
 ## Kiểm thử (agent test-writer, viết theo đặc tả)
 - [x] T1. Applet + common: biên, đường từ chối, tính nguyên tử, an toàn giao thức

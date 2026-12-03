@@ -27,6 +27,13 @@ public interface TopUpVoucherRepository extends JpaRepository<TopUpVoucherEntity
     List<TopUpVoucherEntity> findMatchingPass(String cardId, long price, LocalDateTime payloadTime, PassType type,
                                               int route);
 
+    /** Top-ups the issuer signed for this card whose record has not arrived. */
+    @Query("""
+            select v from TopUpVoucherEntity v
+            where v.cardId = :cardId and v.kind = com.buscard.backend.domain.TopUpVoucherEntity.Kind.TOP_UP
+              and v.status = com.buscard.backend.domain.TopUpVoucherEntity.Status.UNUSED""")
+    List<TopUpVoucherEntity> findUnmatchedTopUps(String cardId);
+
     /** Pass purchases the issuer signed for this card and did not void. */
     @Query("""
             select v from TopUpVoucherEntity v

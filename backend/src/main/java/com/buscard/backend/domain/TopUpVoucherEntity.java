@@ -100,6 +100,10 @@ public class TopUpVoucherEntity {
         this.passExpiry = expiry;
     }
 
+    public long getAmount() {
+        return amount;
+    }
+
     public PassType getPassType() {
         return passType;
     }
