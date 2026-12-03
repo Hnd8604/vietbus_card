@@ -112,6 +112,10 @@ public class TransactionEntity {
     @Column(name = "fare_checked", nullable = false)
     private boolean fareChecked;
 
+    /** What the last fare judgement was based on; it is judged again when this changes. Null: not judged yet. */
+    @Column(name = "fare_context", length = 120)
+    private String fareContext;
+
     protected TransactionEntity() {
     }
 
@@ -269,5 +273,13 @@ public class TransactionEntity {
 
     public void setFareChecked(boolean fareChecked) {
         this.fareChecked = fareChecked;
+    }
+
+    public String getFareContext() {
+        return fareContext;
+    }
+
+    public void setFareContext(String fareContext) {
+        this.fareContext = fareContext;
     }
 }

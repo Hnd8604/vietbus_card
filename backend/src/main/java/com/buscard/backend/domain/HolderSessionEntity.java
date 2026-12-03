@@ -25,13 +25,19 @@ public class HolderSessionEntity {
     @Column(nullable = false, length = 64)
     private String username;
 
+    /** SHA-256 of the login token that opened it; only that login can use it. Null for older rows (unusable). */
+    @Column(name = "auth_token_hash", length = 64)
+    private String authTokenHash;
+
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
     protected HolderSessionEntity() {
     }
 
-    public HolderSessionEntity(String tokenHash, String cardId, Long passengerId, String username, Instant expiresAt) {
+    public HolderSessionEntity(String tokenHash, String cardId, Long passengerId, String username,
+                               String authTokenHash, Instant expiresAt) {
+        this.authTokenHash = authTokenHash;
         this.tokenHash = tokenHash;
         this.cardId = cardId;
         this.passengerId = passengerId;
@@ -49,6 +55,10 @@ public class HolderSessionEntity {
 
     public String getUsername() {
         return username;
+    }
+
+    public String getAuthTokenHash() {
+        return authTokenHash;
     }
 
     public Instant getExpiresAt() {

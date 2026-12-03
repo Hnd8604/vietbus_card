@@ -53,12 +53,16 @@ public interface TransactionRepository extends JpaRepository<TransactionEntity, 
             group by cast(t.txTime as LocalDate), t.penaltyRouteId""")
     List<DailyAmount> sumPenalties(LocalDateTime start, LocalDateTime end);
 
-    /** The flags of a BUY_PASS record carry the pass type; interline passes count under route 0. */
+    /**
+     * The flags of a BUY_PASS record carry the pass type; interline passes count under route 0. Purchases the issuer
+     * never signed are not revenue.
+     */
     @Query("""
             select cast(t.txTime as LocalDate) as day,
                    (case when t.flags = 2 then 0 else t.routeId end) as route, sum(t.amount) as total
             from TransactionEntity t
             where t.txType = com.buscard.common.CardConstants.TxType.BUY_PASS and t.amount > 0
+              and (t.anomaly is null or t.anomaly not like '%UNAUTHORIZED_PASS%')
               and t.txTime >= :start and t.txTime < :end
             group by cast(t.txTime as LocalDate), t.flags, t.routeId""")
     List<DailyAmount> sumPasses(LocalDateTime start, LocalDateTime end);

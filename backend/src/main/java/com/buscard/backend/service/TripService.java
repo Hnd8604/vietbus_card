@@ -44,7 +44,7 @@ public class TripService {
      * What a tap record needs from the records before it to be priced: for a tap-in, the forgotten trip its
      * penalty belongs to; for a tap-out, where and when the trip began.
      */
-    record TapContext(Integer forgottenRoute, Integer boardStation, LocalDateTime boardTime) {
+    record TapContext(Integer forgottenRoute, Integer boardStation, LocalDateTime boardTime, Long sourceCounter) {
     }
 
     public TripService(TripRepository trips, TransactionRepository transactions, BusRouteRepository routes,
@@ -75,12 +75,14 @@ public class TripService {
         trips.findByCardId(card.getCardId()).forEach(t -> stale.put(t.getId(), t));
 
         TripEntity open = null;
+        long openCounter = 0;
         for (TransactionEntity tx : transactions.findByCardIdOrderByTxCounterAsc(card.getCardId())) {
             BusRouteEntity route = routeById.get(tx.getRouteId());
             if (tx.getTxType() == TxType.BUY_PASS || tx.getTxType() == TxType.TOP_UP) {
                 setParts(tx, 0, 0, null, null);
             } else if (tx.getTxType() == TxType.TAP_IN) {
-                contexts.put(tx.getId(), new TapContext(open == null ? null : open.getRouteId(), null, null));
+                contexts.put(tx.getId(), new TapContext(open == null ? null : open.getRouteId(), null, null,
+                        open == null ? null : openCounter));
                 split(tx, route, open, card, routeById);
                 // PASS_USED describes this ride only. A record from an older applet could also carry it for a
                 // forgotten trip covered by the pass; a ride that paid a fare was certainly not covered.
@@ -100,12 +102,13 @@ public class TripService {
                     em.persist(trip);
                 }
                 open = distance ? trip : null;
+                openCounter = tx.getTxCounter();
             } else {
                 // A tap-out whose tap-in has not arrived yet still counts as revenue; the trip appears later.
                 setParts(tx, tx.getAmount(), 0, null, null);
                 boolean closes = open != null && open.getRouteId() == tx.getRouteId();
                 contexts.put(tx.getId(), new TapContext(null, closes ? open.getBoardStation() : null,
-                        closes ? open.getBoardTime() : null));
+                        closes ? open.getBoardTime() : null, closes ? openCounter : null));
                 if (closes) {
                     open.alight(tx.getStationId(), tx.getTxTime(),
                             stops(route, open.getBoardStation(), tx.getStationId()), tx.getAmount(),

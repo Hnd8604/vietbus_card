@@ -22,7 +22,9 @@ import java.security.KeyPair;
 import java.security.PrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
+import java.time.Clock;
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -53,6 +55,7 @@ public class IssuerService {
     );
     /** A pass purchase or renewal adds at most this many days. */
     static final int PASS_DAYS = 30;
+    private static final Duration PAYLOAD_CLOCK_TOLERANCE = Duration.ofMinutes(5);
 
     private final IssuerKeyRepository keyRepository;
     private final CardRepository cardRepository;
@@ -62,13 +65,14 @@ public class IssuerService {
     private final FareService fares;
     private final AuditService audit;
     private final KeyVault vault;
+    private final Clock clock;
 
     private RSAPublicKey publicKey;
     private PrivateKey privateKey;
 
     public IssuerService(IssuerKeyRepository keyRepository, CardRepository cardRepository, CardService cardService,
                          BlacklistService blacklist, TopUpVoucherService vouchers, FareService fares, AuditService audit,
-                         KeyVault vault) {
+                         KeyVault vault, Clock clock) {
         this.keyRepository = keyRepository;
         this.cardRepository = cardRepository;
         this.cardService = cardService;
@@ -77,6 +81,7 @@ public class IssuerService {
         this.fares = fares;
         this.audit = audit;
         this.vault = vault;
+        this.clock = clock;
     }
 
     @PostConstruct
@@ -146,6 +151,7 @@ public class IssuerService {
         if (ins == CardConstants.INS_TOP_UP) {
             long amount = CardCodec.readAmount(payload, 0);
             authorizeTopUp(card, amount, transfer);
+            requireNotAhead(topUpTime(payload));
             vouchers.issue(cardId, amount, topUpTime(payload), transfer);
         } else if (ins == CardConstants.INS_BUY_PASS) {
             authorizeBuyPass(card, payload, transfer);
@@ -180,6 +186,13 @@ public class IssuerService {
         }
     }
 
+    /** The card trusts the date in the payload, so a purchase or top-up may not be dated in the future. */
+    private void requireNotAhead(LocalDateTime payloadTime) {
+        if (payloadTime.isAfter(LocalDateTime.now(clock).plus(PAYLOAD_CLOCK_TOLERANCE))) {
+            throw new ApiException(HttpStatus.CONFLICT, "Thời điểm trong lệnh muộn hơn giờ máy chủ quá 5 phút");
+        }
+    }
+
     private void requireUsable(CardEntity card, String what) {
         CardStatus status = cardService.statusOf(card);
         if (status != CardStatus.ACTIVE) {
@@ -202,6 +215,7 @@ public class IssuerService {
         LocalDate expiry = CardCodec.readDate(payload, 3);
         long price = CardCodec.readAmount(payload, 7);
         LocalDateTime time = CardCodec.readDateTime(payload, 11);
+        requireNotAhead(time);
         if (type == PassType.INTERLINE && route != 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Vé liên tuyến phải có route 0");
         }

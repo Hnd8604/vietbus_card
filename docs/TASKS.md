@@ -44,7 +44,7 @@
 - [x] Q2. Backend: phiếu BUY_PASS, đối soát giá vé (FARE_MISMATCH, PASS_NOT_FOUND), phiên chủ thẻ cho KIOSK, đổi đối tượng lan sang thẻ, báo gian lận từ máy quẹt, bỏ AUTO_SERVER (H4: H1, H2, M1, M2, M3, L1)
 - [x] Q3. Desktop: mua vé qua chữ ký issuer, phiên chủ thẻ ở máy bán vé, giá theo đối tượng Backend + ghi lại chip, báo gian lận khi phát hiện thẻ quay lui (H4)
 
-- [ ] Q4. Backend: sửa lỗi kiểm định lại (N1 lỗ hổng bộ đếm tắt kiểm tra giá; N2 nâng đối tượng làm thẻ trung thực vào FRAUD; N3 vé tháng ngày tương lai; L2; L3 phiên chủ thẻ gắn theo phiên đăng nhập; vé không phiếu không tính doanh thu)
+- [x] Q4. Backend: sửa lỗi kiểm định lại (N1 lỗ hổng bộ đếm tắt kiểm tra giá; N2 nâng đối tượng làm thẻ trung thực vào FRAUD; N3 vé tháng ngày tương lai; L2; L3 phiên chủ thẻ gắn theo phiên đăng nhập; vé không phiếu không tính doanh thu)
 
 ## Kiểm thử (agent test-writer, viết theo đặc tả)
 - [x] T1. Applet + common: biên, đường từ chối, tính nguyên tử, an toàn giao thức

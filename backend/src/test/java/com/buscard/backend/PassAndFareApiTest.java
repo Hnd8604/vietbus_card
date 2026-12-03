@@ -15,6 +15,8 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Issuer-signed pass purchases, fare reconciliation and category changes. */
 class PassAndFareApiTest extends ApiTestSupport {
@@ -37,6 +39,15 @@ class PassAndFareApiTest extends ApiTestSupport {
     private String banSource(Card c) throws Exception {
         JsonNode e = blacklistEntry(c.id());
         return e == null ? null : e.path("source").asText();
+    }
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    /** Moves a category history entry back in time (the card was issued seconds ago). */
+    private void backdate(Card c, String category, ChronoUnit unit, long amount) {
+        jdbc.update("update card_category_history set since = ? where card_id = ? and category = ?",
+                java.sql.Timestamp.from(java.time.Instant.now().minus(amount, unit)), c.id(), category);
     }
 
     private Card funded(Category category, long amount) throws Exception {
@@ -192,13 +203,15 @@ class PassAndFareApiTest extends ApiTestSupport {
     }
 
     @Test
-    void fareIsJudgedOnlyOnceNothingBeforeItIsMissing() throws Exception {
+    void fareIsJudgedAtOnceWithTheCheapestPossibleBoarding() throws Exception {
         Card c = funded(Category.NORMAL, 100_000);
-        // counter 3 is a tap-out; without its tap-in (counter 2) the stops are unknown
-        assertEquals("COUNTER_GAP", tx(c, 3, TxType.TAP_OUT, 1_000, 99_000, 86, 8605, RECENT, 0).expect(200)
+        // Q4: counter 3 is a tap-out whose tap-in (counter 2) is missing; it is judged at once, assuming the
+        // cheapest boarding (5,000), so 1,000 is already underpaid
+        assertEquals("COUNTER_GAP,FARE_MISMATCH", tx(c, 3, TxType.TAP_OUT, 1_000, 99_000, 86, 8605, RECENT, 0)
+                .expect(200).text("anomaly"));
+        assertEquals("FRAUD", banSource(c));
+        assertEquals("BLACKLISTED_CARD", tx(c, 2, TxType.TAP_IN, 0, 100_000, 86, 8601, RECENT, 0).expect(200)
                 .text("anomaly"));
-        assertNull(blacklistEntry(c.id()));
-        assertNull(tx(c, 2, TxType.TAP_IN, 0, 100_000, 86, 8601, RECENT, 0).expect(200).text("anomaly"));
         assertEquals("FARE_MISMATCH", anomaly(c, 3));
         assertEquals("FRAUD", banSource(c));
     }
@@ -292,8 +305,11 @@ class PassAndFareApiTest extends ApiTestSupport {
     @Test
     void offlineRidesAfterADowngradeAreFlaggedButNotBlacklisted() throws Exception {
         Card c = funded(Category.STUDENT, 100_000);
-        LocalDateTime before = LocalDateTime.now().minusMinutes(10).truncatedTo(ChronoUnit.MINUTES);
+        // Q4: rides within 10 minutes of a change match either category, so the change is moved 20 minutes back
+        LocalDateTime before = LocalDateTime.now().minusMinutes(40).truncatedTo(ChronoUnit.MINUTES);
         put(ADMIN, "/api/passengers/" + c.passengerId(), passengerBody("Nguyễn Văn A", Category.NORMAL)).expect(200);
+        backdate(c, "STUDENT", ChronoUnit.DAYS, 1);
+        backdate(c, "NORMAL", ChronoUnit.MINUTES, 20);
         LocalDateTime after = LocalDateTime.now().plusMinutes(1).truncatedTo(ChronoUnit.MINUTES);
 
         // before the change the student fare was right
@@ -312,6 +328,8 @@ class PassAndFareApiTest extends ApiTestSupport {
     void anUpgradeMakesTheOldFareAnOverchargeOnly() throws Exception {
         Card c = funded(Category.NORMAL, 100_000);
         put(ADMIN, "/api/passengers/" + c.passengerId(), passengerBody("Nguyễn Văn A", Category.ELDERLY)).expect(200);
+        backdate(c, "NORMAL", ChronoUnit.DAYS, 1); // Q4: outside the ±10 minutes around the change
+        backdate(c, "ELDERLY", ChronoUnit.MINUTES, 20);
         LocalDateTime after = LocalDateTime.now().plusMinutes(1).truncatedTo(ChronoUnit.MINUTES);
         assertEquals("FARE_MISMATCH", tx(c, 2, TxType.TAP_IN, 7_000, 93_000, 1, 101, after, 0).expect(200)
                 .text("anomaly"));

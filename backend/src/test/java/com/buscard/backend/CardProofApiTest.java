@@ -158,7 +158,7 @@ class CardProofApiTest extends ApiTestSupport {
             sessions.delete(row);
             sessions.flush();
             sessions.save(new com.buscard.backend.domain.HolderSessionEntity(hash, row.getCardId(),
-                    row.getPassengerId(), row.getUsername(), Instant.now().minusSeconds(1)));
+                    row.getPassengerId(), row.getUsername(), row.getAuthTokenHash(), Instant.now().minusSeconds(1)));
         });
         get(KIOSK, "/api/passengers/" + c.passengerId()).expect(403);
         holderSession = "forged";

@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Optional;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -98,7 +99,7 @@ public class CardAuthService {
             Instant expiresAt = clock.instant().plus(SESSION_LIFETIME);
             sessions.deleteExpired(clock.instant());
             sessions.save(new HolderSessionEntity(Hashes.sha256Hex(token), cardId, card.getPassengerId(),
-                    CurrentUser.get().username(), expiresAt));
+                    CurrentUser.get().username(), loginTokenHash(), expiresAt));
             return new HolderSession(token, expiresAt);
         });
     }
@@ -151,7 +152,18 @@ public class CardAuthService {
         }
         return sessions.findById(Hashes.sha256Hex(token.trim()))
                 .filter(s -> clock.instant().isBefore(s.getExpiresAt()))
-                .filter(s -> s.getUsername().equals(CurrentUser.get().username()));
+                .filter(s -> s.getUsername().equals(CurrentUser.get().username()))
+                .filter(s -> s.getAuthTokenHash() != null && s.getAuthTokenHash().equals(loginTokenHash()));
+    }
+
+    /** The holder session belongs to the login session (bearer token) that opened it. */
+    private static String loginTokenHash() {
+        if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs)) {
+            return null;
+        }
+        String header = attrs.getRequest().getHeader(HttpHeaders.AUTHORIZATION);
+        return header != null && header.regionMatches(true, 0, "Bearer ", 0, 7)
+                ? Hashes.sha256Hex(header.substring(7).trim()) : null;
     }
 
     /** Single use: the challenge is gone whatever the outcome, so it is deleted in a transaction of its own. */
