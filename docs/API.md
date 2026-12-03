@@ -101,3 +101,5 @@ Tài khoản dev được tạo khi CSDL trống: `admin`, `kiosk`, `terminal`; 
 - Ký TOP_UP và BUY_PASS: thời điểm trong payload không được muộn hơn giờ máy chủ quá 5 phút (409). Vé tháng chỉ có hiệu lực từ ngày mua đến hạn; lượt `PASS_USED` trước ngày mua là `PASS_NOT_FOUND`.
 - Phiên chủ thẻ gắn với phiên đăng nhập (token) đã mở nó, không phải tên tài khoản.
 - Bản ghi `UNAUTHORIZED_PASS` không tính vào `passRevenue`.
+- Số dư qua khoảng trống: tổng tiền bị trừ trong các bản ghi còn thiếu = số dư sau bản ghi đã biết liền trước + các khoản nạp có thể nằm trong khoảng trống (phiếu đã ký chưa khớp bản ghi) − số dư trước bản ghi đã biết liền sau. Nếu trước khoảng trống có chuyến theo chặng đang mở, và bản ghi liền sau là TAP_IN không có cờ phạt, thì phần còn thiếu phải gồm ít nhất một lần quẹt xuống. Tổng tiền thiếu nhỏ hơn giá quẹt xuống rẻ nhất có thể (theo mọi đối tượng trong khoảng thời gian đối soát): `FARE_MISMATCH` cho bản ghi liền sau, thẻ vào danh sách đen `FRAUD`.
+- Ngày bắt đầu vé tháng có dung sai 15 phút: lượt `PASS_USED` trong vòng 15 phút trước thời điểm mua chỉ gắn `PASS_NOT_FOUND` (không FRAUD); sớm hơn nữa mới FRAUD.
