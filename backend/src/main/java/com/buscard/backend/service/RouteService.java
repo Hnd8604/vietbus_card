@@ -28,13 +28,15 @@ public class RouteService {
     private final TransactionRepository transactions;
     private final CardRepository cards;
     private final AuditService audit;
+    private final RouteHistoryService history;
 
     public RouteService(BusRouteRepository routes, TransactionRepository transactions, CardRepository cards,
-                        AuditService audit) {
+                        AuditService audit, RouteHistoryService history) {
         this.routes = routes;
         this.transactions = transactions;
         this.cards = cards;
         this.audit = audit;
+        this.history = history;
     }
 
     public BusRouteEntity create(int routeId, RouteSpec spec) {
@@ -46,7 +48,9 @@ public class RouteService {
             BusRouteEntity route = new BusRouteEntity(routeId, spec.code(), spec.name(), spec.mode(), spec.baseFare(),
                     spec.farePerStation(), spec.maxFare(), spec.monthlyPassPrice());
             spec.stations().forEach(s -> route.addStation(s.stationId(), s.sequenceOrder(), s.name()));
-            return routes.save(route);
+            BusRouteEntity saved = routes.save(route);
+            history.recordCurrent(saved);
+            return saved;
         });
     }
 
@@ -57,10 +61,13 @@ public class RouteService {
             if (transactions.existsByRouteId(routeId)) {
                 checkHistoryStaysValid(route, spec);
             }
+            history.ensureHistory(route);
             route.update(spec.code(), spec.name(), spec.mode(), spec.baseFare(), spec.farePerStation(), spec.maxFare(),
                     spec.monthlyPassPrice(), spec.stations().stream()
                             .map(s -> new RouteStationEntity(route, s.stationId(), s.sequenceOrder(), s.name())).toList());
-            return routes.save(route);
+            BusRouteEntity saved = routes.save(route);
+            history.recordCurrent(saved);
+            return saved;
         });
     }
 
@@ -73,6 +80,8 @@ public class RouteService {
             if (cards.existsByPassRoute(routeId) || cards.existsByTransferPassRoute(routeId)) {
                 throw new ApiException(HttpStatus.CONFLICT, "Tuyến đang có vé tháng, không thể xóa");
             }
+            history.ensureHistory(route);
+            history.recordDeleted(routeId);
             routes.delete(route);
             return routeId;
         });

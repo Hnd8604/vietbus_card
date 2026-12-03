@@ -48,7 +48,7 @@
 
 - [x] Q5. Backend: P1 (bản ghi bị giấu xóa chuyến theo chặng đang mở mà không bị chặn: đối chiếu số dư qua khoảng trống); P2 (dung sai đồng hồ cho ngày bắt đầu vé tháng)
 
-- [ ] Q6. Backend: lỗi kiểm định vòng 4 (M1 bản ghi ở trạm/tuyến lạ thoát FRAUD: `UNKNOWN_STOP`; M2 tăng giá tuyến làm thẻ trung thực bị FRAUD: lịch sử cấu hình tuyến)
+- [x] Q6. Backend: lỗi kiểm định vòng 4 (M1 bản ghi ở trạm/tuyến lạ thoát FRAUD: `UNKNOWN_STOP`; M2 tăng giá tuyến làm thẻ trung thực bị FRAUD: lịch sử cấu hình tuyến)
 
 ## Kiểm thử (agent test-writer, viết theo đặc tả)
 - [x] T1. Applet + common: biên, đường từ chối, tính nguyên tử, an toàn giao thức

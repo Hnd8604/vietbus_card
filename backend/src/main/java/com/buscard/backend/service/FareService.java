@@ -1,7 +1,6 @@
 package com.buscard.backend.service;
 
 import com.buscard.backend.domain.BusRouteEntity;
-import com.buscard.backend.domain.RouteStationEntity;
 import com.buscard.backend.repo.BusRouteRepository;
 import com.buscard.common.CardConstants.Category;
 import com.buscard.common.CardConstants.PassType;
@@ -31,25 +30,32 @@ public class FareService {
     public FareQuote quoteTrip(int routeId, Category category, Integer fromStationId, Integer toStationId) {
         BusRouteEntity route = routeRepository.findWithStationsByRouteId(routeId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy tuyến: " + routeId));
+        RouteConfig config = RouteConfig.of(route);
+        long penalty = penalty(config, category);
+        long minBoard = rideFare(config, category, null, null);
+        long fare = config.distance() ? rideFare(config, category, fromStationId, toStationId) : minBoard;
+        return new FareQuote(routeId, config.mode(), category, fare, minBoard, penalty);
+    }
+
+    /**
+     * The single-ride fare on {@code route}: the flat fare, or for a distance route the fare between the two stops
+     * (the boarding fare when either is unknown).
+     *
+     * @throws ApiException 400 if a given stop is not on a distance route
+     */
+    static long rideFare(RouteConfig route, Category category, Integer fromStationId, Integer toStationId) {
         int percent = singleRidePercent(category);
-        long penalty = applyPercent(route.getMaxFare(), percent);
-
-        if (route.getMode() == RouteMode.FLAT) {
-            long fare = applyPercent(route.getBaseFare(), percent);
-            return new FareQuote(routeId, RouteMode.FLAT, category, fare, fare, penalty);
+        if (!route.distance() || fromStationId == null || toStationId == null) {
+            return applyPercent(route.baseFare(), percent);
         }
+        int stops = Math.abs(sequence(route, toStationId) - sequence(route, fromStationId));
+        long rawFare = Math.min(route.maxFare(), route.baseFare() + stops * route.farePerStation());
+        return applyPercent(rawFare, percent);
+    }
 
-        long minBoard = applyPercent(route.getBaseFare(), percent);
-        if (fromStationId == null || toStationId == null) {
-            return new FareQuote(routeId, RouteMode.DISTANCE, category, minBoard, minBoard, penalty);
-        }
-
-        int fromSeq = findSequence(route, fromStationId);
-        int toSeq = findSequence(route, toStationId);
-        int stops = Math.abs(toSeq - fromSeq);
-        long rawFare = Math.min(route.getMaxFare(), route.getBaseFare() + stops * route.getFarePerStation());
-        long fare = applyPercent(rawFare, percent);
-        return new FareQuote(routeId, RouteMode.DISTANCE, category, fare, minBoard, penalty);
+    /** What a forgotten tap-out on {@code route} costs. */
+    static long penalty(RouteConfig route, Category category) {
+        return applyPercent(route.maxFare(), singleRidePercent(category));
     }
 
     public long quoteMonthlyPass(PassType type, Integer routeId, Category category) {
@@ -83,13 +89,12 @@ public class FareService {
         return (amount * percent) / 100;
     }
 
-    private static int findSequence(BusRouteEntity route, int stationId) {
-        for (RouteStationEntity s : route.getStations()) {
-            if (s.getStationId() == stationId) {
-                return s.getSequenceOrder();
-            }
+    private static int sequence(RouteConfig route, int stationId) {
+        Integer seq = route.sequenceByStation().get(stationId);
+        if (seq == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Trạm " + stationId + " không thuộc tuyến " + route.routeId());
         }
-        throw new ApiException(HttpStatus.BAD_REQUEST,
-                "Trạm " + stationId + " không thuộc tuyến " + route.getRouteId());
+        return seq;
     }
 }

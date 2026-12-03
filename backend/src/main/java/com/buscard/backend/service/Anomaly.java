@@ -9,7 +9,7 @@ import java.util.stream.Collectors;
 /** Reconciliation anomaly codes, in the order they are written into a transaction. */
 enum Anomaly {
     BALANCE_MISMATCH, COUNTER_GAP, COUNTER_GAP_STALE, BLACKLISTED_CARD, FUTURE_TIME, UNAUTHORIZED_TOP_UP, UNAUTHORIZED_PASS,
-    PASS_PRICE_MISMATCH, FARE_MISMATCH, PASS_NOT_FOUND;
+    PASS_PRICE_MISMATCH, FARE_MISMATCH, PASS_NOT_FOUND, UNKNOWN_STOP;
 
     static Set<Anomaly> of(TransactionEntity t) {
         Set<Anomaly> set = EnumSet.noneOf(Anomaly.class);

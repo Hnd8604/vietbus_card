@@ -20,7 +20,12 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -126,5 +131,31 @@ class LegacyDatabaseTest extends ApiTestSupport {
         assertEquals(10_000, trips.at("items").get(0).path("fare").asLong());
         assertEquals(3, get(ADMIN, "/api/transactions/card/BC2026LEG001").expect(200).body().size());
         assertEquals(50_000, get(ADMIN, "/api/reports/summary?from=2026-11-26&to=2026-11-26").expect(200).num("topUpTotal"));
+    }
+
+    /** Q6: a route from before route versions existed keeps its configuration as the version in force until then. */
+    @Test
+    void routeFromBeforeTheHistoryKeepsItsOldFareAfterAChange() throws Exception {
+        Card c = activeCard();
+        topUp(c, 1, 100_000, 100_000).expect(200);
+        LocalDateTime t = LocalDateTime.now().minusHours(1).truncatedTo(ChronoUnit.MINUTES);
+        assertNull(tx(c, 2, TxType.TAP_IN, 8_000, 92_000, 32, 3201, t, 0).expect(200).text("anomaly"));
+
+        Map<String, Object> r32 = new HashMap<>(Map.of("routeId", 32, "code", "32", "name", "Tuyến 32",
+                "mode", "FLAT", "baseFare", 9_000, "farePerStation", 0, "maxFare", 9_000, "monthlyPassPrice", 160_000));
+        List<Map<String, Object>> stations = new ArrayList<>();
+        for (int i = 1; i <= 5; i++) {
+            stations.add(Map.of("stationId", 3200 + i, "sequenceOrder", i, "name", "Trạm " + i));
+        }
+        r32.put("stations", stations);
+        put(ADMIN, "/api/routes/32", r32).expect(200);
+
+        // a terminal still on the old table, and one with the new table
+        assertNull(tx(c, 3, TxType.TAP_IN, 8_000, 84_000, 32, 3202, t.plusMinutes(5), 0).expect(200).text("anomaly"));
+        assertNull(tx(c, 4, TxType.TAP_IN, 9_000, 75_000, 32, 3203, t.plusMinutes(6), 0).expect(200).text("anomaly"));
+        assertNull(blacklistEntry(c.id()));
+        assertEquals("UNKNOWN_STOP", tx(c, 5, TxType.TAP_IN, 9_000, 66_000, 32, 9999, t.plusMinutes(7), 0)
+                .expect(200).text("anomaly"));
+        assertEquals("FRAUD", blacklistEntry(c.id()).path("source").asText());
     }
 }
