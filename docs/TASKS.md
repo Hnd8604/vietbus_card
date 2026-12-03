@@ -51,6 +51,7 @@
 - [x] Q6. Backend: lỗi kiểm định vòng 4 (M1 bản ghi ở trạm/tuyến lạ thoát FRAUD: `UNKNOWN_STOP`; M2 tăng giá tuyến làm thẻ trung thực bị FRAUD: lịch sử cấu hình tuyến)
 - [x] Q7. Backend: lỗi kiểm định vòng 5 (N1 lùi thời điểm bản ghi vượt cửa sổ đối soát; N2 trạm lên/xuống ở hai phiên bản khác nhau thoát FRAUD; N3 kiểu chuyến theo một phiên bản làm thẻ trung thực bị FRAUD; N5 mã tuyến đã xóa trong báo cáo)
 - [x] Q8. Desktop: nhãn tiếng Việt cho mã bất thường `UNKNOWN_STOP`, `TIME_REGRESSION`, `COUNTER_GAP_STALE`; màn hình thống kê chịu được nhiều dòng cùng ngày/tuyến
+- [ ] Q9. Backend: lỗi kiểm định vòng 6 (R6-1 máy quẹt chạy nhanh giờ ngày cuối vé tháng làm thẻ trung thực bị FRAUD; R6-2 quẹt xuống qua nửa đêm tới trước lượt quẹt lên làm thẻ trung thực bị FRAUD vĩnh viễn)
 
 ## Kiểm thử (agent test-writer, viết theo đặc tả)
 - [x] T1. Applet + common: biên, đường từ chối, tính nguyên tử, an toàn giao thức
