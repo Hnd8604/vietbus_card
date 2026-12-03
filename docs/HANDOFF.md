@@ -3,24 +3,22 @@
 Phiên mới: đọc file này, `docs/TASKS.md`, rồi làm theo `.claude/skills/hoan-thanh/SKILL.md`.
 
 ## Trạng thái
-- Mọi việc đã xong và commit, trừ **Q5** và **H4**.
-- Lần chạy gần nhất (commit 095494f): `scripts/verify.sh` 1105 test pass, `scripts/e2e.sh` 22/22.
-- Kiểm định độc lập vòng 3: không còn lỗi cao; còn 2 lỗi trung bình P1, P2 (mô tả trong Q5 và cuối `docs/API.md`).
+- Mọi việc trong `docs/TASKS.md` đã xong và commit, gồm H4.
+- Kiểm định độc lập chạy 7 vòng; vòng 7 (sau Q9, commit d7cc224) không còn lỗi cao/trung bình.
+- `scripts/verify.sh --final`: PASS (1154 test, E2E 22/22, không còn việc mở).
 
-## Đang dở khi dừng
-- Q5 (backend-dev): vừa bắt đầu thì dừng. Thay đổi chưa commit (nếu có) nằm trong `backend/`; xem `git diff`, làm tiếp, không xóa.
-
-## Làm tiếp
-1. Hoàn tất Q5: test tái hiện P1, P2 đỏ trước rồi sửa; `mvn -o -q -pl backend test` từ thư mục class sạch; cài backend rồi `E2E_SKIP_BUILD=1 scripts/e2e.sh`.
-2. `scripts/verify.sh`, commit, rồi chạy `qa-verifier` vòng 4 (chạy lại tái hiện P1, P2 và thử lách).
-3. Không còn lỗi cao/trung bình: đánh [x] H4, chạy `scripts/verify.sh --final`.
+## Lỗi thấp còn lại (chưa sửa)
+- N7-1: applet `passValidOn` (`BusCardApplet.java`) chỉ so ngày hết hạn, không so ngày mua: chuyến lên trước khi mua vé được miễn phạt, hoặc quẹt xuống miễn phí rồi Backend gắn FRAUD. Sửa cần đổi applet (lưu ngày mua) + common + test T1.
+- L1–L5 vòng 4, các mục "Giới hạn đã biết" trong `docs/API.md`.
 
 ## Quyết định đã chốt
 - Chỉ commit cục bộ trên `feature/complete-system`; không push, không đụng `main`.
 - Vé tháng sai tuyến: từ chối, hành khách được chọn "Trả bằng số dư".
 - Quẹt offline chỉ nhận thẻ máy đó từng xác minh online; bản sao bị từ chối nếu máy đã thấy bộ đếm cao hơn.
 - Mua vé tháng cần Backend online (chữ ký issuer).
+- Đối soát theo lịch sử cấu hình tuyến (cửa sổ 30 ngày trước, 24 giờ sau) và theo "thời điểm đối soát" chống lùi giờ; lệch giờ ≤ 24 giờ chỉ gắn cờ.
 
 ## Chờ người dùng quyết
 - Tắt `java.autobuild.enabled` của VS Code cho workspace (IDE ghi đè `target/classes`). `scripts/verify.sh` đã luôn build sạch; khi cài vào `~/.m2` phải xóa `target/classes` trước.
 - Khoản nạp bị gắn `UNAUTHORIZED_TOP_UP` rồi được Admin gỡ cờ hiện vẫn được chuyển khi cấp lại thẻ.
+- Có sửa N7-1 (lỗi thấp, đụng applet) hay chấp nhận là giới hạn.
