@@ -6,6 +6,8 @@ Các ca **phải chạy theo thứ tự**: số dư mong đợi ở mỗi bướ
 
 Test tự động (đã có, không thay thế được kịch bản này): `scripts/verify.sh --final`. Bảng truy vết: [TEST_MATRIX.md](TEST_MATRIX.md).
 
+> **Kịch bản này cần CSDL trống, không chạy trên dữ liệu seed.** Sau `scripts/seed-demo.sh`, các khe Slot 1 và 2 đã được phát hành (TC-2.4 sẽ bị từ chối), PIN là `123456` và báo cáo đã có số liệu một tuần, nên số dư và báo cáo ở đây sẽ không khớp. Để demo trên dữ liệu seed, dùng [KICH-BAN-DEMO.md](KICH-BAN-DEMO.md).
+
 ---
 
 ## 0. Chuẩn bị
