@@ -1,0 +1,147 @@
+# Cách chạy VietBus Card
+
+Hệ thống gồm 3 phần chạy riêng: **thẻ** (applet `BusCardApplet` chạy trong JCardSim, được ứng dụng Desktop nạp sẵn), **Backend** (Spring Boot, cổng 8080) và **Desktop** (Swing: Quản trị, máy bán vé, máy quẹt trên xe).
+
+```
+ Desktop (Swing)  ──APDU──▶  Thẻ ảo JCardSim (BusCardApplet)
+       │
+       └──REST/JSON──▶  Backend (Spring Boot) ──JPA──▶ H2 (mặc định) / PostgreSQL
+```
+
+## 1. Yêu cầu
+
+| Công cụ | Ghi chú |
+|---|---|
+| JDK 21 | `java -version` phải là 21 |
+| Maven 3.9+ | `mvn -v` |
+| Git | Trên Windows dùng Git Bash để chạy các script `.sh` |
+| Python 3, `curl` | Chỉ cần cho `scripts/e2e.sh` |
+| Docker | Tùy chọn, khi muốn dùng PostgreSQL thay H2 |
+| Màn hình đồ họa | Cho ứng dụng Desktop |
+
+## 2. Cài đặt một lần: jcardsim đã vá
+
+```bash
+scripts/setup-jcardsim.sh
+```
+
+Script tải mã nguồn jcardsim và Oracle Java Card SDK, chép `api_classic.jar` vào `lib/` (không đưa lên git), vá rồi cài `com.licel:jcardsim:3.0.5-vietbus` vào `~/.m2`. Cần mạng ở lần chạy này.
+
+> **Bắt buộc dùng bản vá `3.0.5-vietbus`.** jcardsim gốc sinh khóa từ nguồn ngẫu nhiên không có seed, nên mọi thẻ mô phỏng có **cùng một cặp khóa RSA** và thẻ sao chép vẫn qua được xác thực. Bản vá dùng `SecureRandom`, mỗi thẻ một khóa riêng.
+
+## 3. Build và kiểm thử
+
+```bash
+scripts/verify.sh                 # build sạch + toàn bộ test các module
+scripts/verify.sh --final         # thêm E2E và kiểm tra docs/TASKS.md không còn việc mở
+scripts/e2e.sh                    # E2E: Backend thật (H2 tạm, cổng trống) + dịch vụ desktop + thẻ JCardSim
+E2E_SKIP_BUILD=1 scripts/e2e.sh   # E2E dùng artifact đã build
+```
+
+Chạy test một module:
+
+```bash
+mvn -q install -DskipTests -pl common,card-applet -am   # khi vừa sửa common hoặc card-applet
+mvn -o -q -pl backend test
+mvn -o -q -pl desktop test
+```
+
+Bảng truy vết test theo 10 tính năng: [TEST_MATRIX.md](TEST_MATRIX.md).
+
+## 4. Chạy Backend
+
+### 4.1. H2 (mặc định)
+
+Dữ liệu lưu trong `./data/` (tính từ thư mục chạy), cổng 8080.
+
+```bash
+export BUSCARD_MASTER_KEY="$(head -c 32 /dev/urandom | base64)"   # lưu giá trị này lại!
+export BUSCARD_ADMIN_PASSWORD=...  BUSCARD_KIOSK_PASSWORD=...  BUSCARD_TERMINAL_PASSWORD=...
+./run-backend.sh                       # Windows: run-backend.bat
+./run-backend.sh --server.port=9090    # tham số thêm được chuyển cho Spring
+```
+
+`run-backend.sh` tự build `backend/target/backend-1.0.0-SNAPSHOT.jar` nếu chưa có. Kiểm tra: `curl http://localhost:8080/api/health` → `{"status":"UP"}`.
+
+### 4.2. PostgreSQL
+
+```bash
+docker compose up -d                                   # Postgres 16
+./run-backend.sh --spring.profiles.active=postgres
+```
+
+Profile `postgres` đọc `BUSCARD_DB_URL`, `BUSCARD_DB_USER`, `BUSCARD_DB_PASSWORD` (mặc định `jdbc:postgresql://localhost:5432/buscard`, `buscard` / `buscard_dev`).
+
+### 4.3. Biến môi trường
+
+| Biến | Ý nghĩa | Mặc định |
+|---|---|---|
+| `BUSCARD_MASTER_KEY` | Base64 của 32 byte; mã hóa AES-256-GCM khóa riêng nhà phát hành (issuer) trong CSDL | Tạo tệp `./data/master.key` |
+| `BUSCARD_ADMIN_PASSWORD` | Mật khẩu tài khoản `admin` | `admin123` (có cảnh báo) |
+| `BUSCARD_KIOSK_PASSWORD` | Mật khẩu tài khoản `kiosk` | `kiosk123` |
+| `BUSCARD_TERMINAL_PASSWORD` | Mật khẩu tài khoản `terminal` | `terminal123` |
+| `BUSCARD_DB_*` | Kết nối PostgreSQL (profile `postgres`) | xem trên |
+
+Lưu ý:
+- **Mất khóa chủ thì mọi thẻ đã phát hành không nhận lệnh issuer nữa** (không nạp tiền, không khóa/mở được). Sao lưu khóa chủ tách khỏi CSDL.
+- Ba tài khoản dev chỉ được tạo khi CSDL trống: đặt mật khẩu **trước** lần chạy đầu tiên.
+- Đăng nhập sai 5 lần liên tiếp khóa tài khoản 5 phút. Phiên đăng nhập có hạn 12 giờ.
+
+## 5. Chạy Desktop
+
+```bash
+BACKEND_URL=http://localhost:8080 ./run-desktop.sh
+# Windows:  set BACKEND_URL=http://localhost:8080  rồi  run-desktop.bat
+```
+
+Script build `desktop/target/vietbus-desktop.jar` nếu chưa có và chạy kèm các cờ `--add-opens` mà JCardSim cần trên Java 21. Địa chỉ Backend cũng sửa được ở màn hình đăng nhập.
+
+Đăng nhập bằng một trong ba tài khoản; vai trò quyết định các tab hiện ra:
+
+| Tài khoản | Vai trò | Màn hình |
+|---|---|---|
+| `admin` | ADMIN | Tất cả các tab |
+| `kiosk` | KIOSK | Máy bán vé |
+| `terminal` | TERMINAL | Máy quẹt trên xe |
+
+Nút **"Chạy máy quẹt ngoại tuyến"** ở màn hình đăng nhập mở máy quẹt không cần đăng nhập; giao dịch xếp hàng đợi đến khi đăng nhập lại.
+
+### Dữ liệu cục bộ của Desktop (`cards/`)
+
+| Tệp / thư mục | Nội dung |
+|---|---|
+| `cards/slot_1..3/` và các khe khác | Ảnh thẻ ảo JCardSim (trạng thái chip, gồm khóa riêng và PIN, **không mã hóa**) |
+| `pending_tx_queue.json` | Giao dịch đã ký chưa gửi được lên Backend |
+| `rejected_tx.json` | Giao dịch Backend từ chối (gửi lại được) |
+| bộ đệm tuyến, thẻ, danh sách đen, phiếu phát hành dở | Cho chế độ ngoại tuyến |
+
+Không xóa `pending_tx_queue.json` khi còn giao dịch chưa đồng bộ. Thẻ ảo lưu bởi phiên bản applet cũ có thể không đọc được: ứng dụng đề nghị làm trắng khe (Reset).
+
+## 6. Kịch bản demo nhanh
+
+1. Chạy Backend, rồi Desktop, đăng nhập `admin`.
+2. Tab **Hành khách và thẻ** → thêm hành khách (có ảnh, chọn đối tượng).
+3. Cắm **Thẻ ảo Slot 1** (thẻ trắng) → tab **Quản trị thẻ** → chọn hành khách, nhập mã thẻ, PIN → **Phát hành và kích hoạt**.
+4. Tab **Máy bán vé** → nạp 100.000 đ (nhập PIN).
+5. Tab **Máy quẹt trên xe** → chọn tuyến 01 (đồng giá, 7.000 đ) → quẹt lên: số dư giảm ngay.
+6. Chọn tuyến 86 (theo chặng) → quẹt lên tại Ga Hà Nội → đổi trạm sang Âu Cơ → quẹt xuống: trừ 5.000 + 3 × 2.500 = 12.500 đ.
+7. **Máy bán vé** → mua vé tháng tuyến 01 → quay lại máy quẹt tuyến 01: quẹt không trừ tiền.
+8. Tab **Báo cáo**, **Chuyến đi**, **Nhật ký hệ thống**, **Cảnh báo gian lận**, **Hàng đợi và APDU** để xem kết quả.
+
+Tuyến mặc định (tạo khi CSDL trống):
+
+| Tuyến | Kiểu | Giá | Vé tháng |
+|---|---|---|---|
+| 01 Gia Lâm – Yên Nghĩa | Đồng giá | 7.000 đ | 140.000 đ |
+| 32 Giáp Bát – Nhổn | Đồng giá | 8.000 đ | 160.000 đ |
+| 86 Ga Hà Nội – Nội Bài | Theo chặng | 5.000 đ + 2.500 đ/trạm, tối đa 20.000 đ | 250.000 đ |
+
+## 7. Sự cố thường gặp
+
+| Hiện tượng | Cách xử lý |
+|---|---|
+| Maven không tìm thấy `com.licel:jcardsim:3.0.5-vietbus` | Chạy `scripts/setup-jcardsim.sh` |
+| Desktop báo lỗi `InaccessibleObjectException` | Chạy bằng `run-desktop.sh` (có cờ `--add-opens`), không chạy `java -jar` trực tiếp |
+| Test hoặc build cho kết quả lạ sau khi sửa trong VS Code | IDE ghi đè `target/classes`; dùng `scripts/verify.sh` (luôn build sạch) hoặc tắt `java.autobuild.enabled` |
+| Thẻ ảo không đọc được sau khi đổi applet | Làm trắng khe (Reset) rồi phát hành lại |
+| Máy quẹt ngoại tuyến từ chối thẻ mới | Thẻ phải được quẹt online ở máy đó ít nhất một lần |
