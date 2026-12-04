@@ -7,6 +7,7 @@
 | [LUONG-APPLET.md](LUONG-APPLET.md) | Luồng của applet `BusCardApplet`: dữ liệu trên thẻ, vòng đời, lệnh APDU, phát hành, PIN, mã hóa, quẹt thẻ, nạp tiền, ký giao dịch |
 | [API.md](API.md) | Hợp đồng REST của Backend |
 | [TEST_MATRIX.md](TEST_MATRIX.md) | Truy vết test theo 10 tính năng |
+| [KICH-BAN-TEST.md](KICH-BAN-TEST.md) | Kịch bản kiểm thử thủ công qua giao diện: 94 ca theo thứ tự, có số dư mong đợi từng bước |
 | [TASKS.md](TASKS.md) | Danh sách việc cần làm |
 | [HANDOFF.md](HANDOFF.md) | Trạng thái hiện tại, quyết định đã chốt, lỗi còn lại |
 | [screenshots/](screenshots/) | Ảnh chụp giao diện |

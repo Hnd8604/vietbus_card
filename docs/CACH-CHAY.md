@@ -47,6 +47,7 @@ mvn -o -q -pl desktop test
 ```
 
 Bảng truy vết test theo 10 tính năng: [TEST_MATRIX.md](TEST_MATRIX.md).
+Kịch bản kiểm thử thủ công qua giao diện: [KICH-BAN-TEST.md](KICH-BAN-TEST.md).
 
 ## 4. Chạy Backend
 

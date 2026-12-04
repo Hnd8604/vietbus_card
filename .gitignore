@@ -14,6 +14,9 @@ cards/
 data/
 # Copies of data/ and cards/ made by scripts/seed-demo.sh
 backups/
+# Renamed copies made by the manual test script (docs/KICH-BAN-TEST.md)
+cards.bak-*/
+data.bak-*/
 *.mv.db
 *.lock.db
 *.trace.db
