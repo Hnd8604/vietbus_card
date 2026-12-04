@@ -12,7 +12,7 @@ Phiên mới: đọc file này, `docs/TASKS.md`, rồi làm theo `.claude/skills
 - L1–L5 vòng 4, các mục "Giới hạn đã biết" trong `docs/API.md`.
 
 ## Quyết định đã chốt
-- Commit trên `feature/complete-system`; được phép push lên `origin` và đưa vào `main` bằng merge fast-forward.
+- Repo chỉ có nhánh `main`: commit thẳng lên `main`, được phép push lên `origin`.
 - Vé tháng sai tuyến: từ chối, hành khách được chọn "Trả bằng số dư".
 - Quẹt offline chỉ nhận thẻ máy đó từng xác minh online; bản sao bị từ chối nếu máy đã thấy bộ đếm cao hơn.
 - Mua vé tháng cần Backend online (chữ ký issuer).

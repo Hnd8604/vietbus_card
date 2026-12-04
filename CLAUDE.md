@@ -29,5 +29,5 @@
 - Chỉ đánh `[x]` khi có test tự động hoặc bằng chứng chạy thật. Không xóa, nới lỏng hay bỏ qua test để cho pass.
 - Giao diện, thông báo, comment và Javadoc tiếng Việt; tên định danh trong mã nguồn tiếng Anh.
 - Số dư và txCounter ở Backend chỉ đổi theo bản ghi có chữ ký thẻ, không theo số liệu client tự khai.
-- Làm việc và commit trên nhánh `feature/complete-system`. Được phép push lên `origin` và đưa vào `main` (merge fast-forward từ nhánh này).
+- Repo chỉ có nhánh `main`: commit thẳng lên `main` và được phép push lên `origin`.
 - Không commit bí mật, `lib/api_classic.jar`, `cards/`, `data/`.
