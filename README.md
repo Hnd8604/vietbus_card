@@ -87,6 +87,27 @@ Màn hình đăng nhập có nút "Chạy máy quẹt ngoại tuyến": máy qu�
 
 Ảnh chụp: `docs/screenshots/` (Backend giả lập) và `docs/screenshots/real/` (Backend thật).
 
+## Dữ liệu demo
+
+```bash
+scripts/seed-demo.sh       # hoặc ./run-all.sh --seed (seed rồi chạy luôn)
+```
+
+Tắt Backend và Desktop trước khi seed. Script chuyển `data/` và `cards/` hiện có sang `backups/<thời điểm>/`, bật một Backend tạm, rồi `DemoSeeder` (module desktop) chạy đúng luồng thật: Admin phát hành thẻ, máy bán vé nạp tiền/bán vé tháng, máy quẹt ghi các chuyến đi của 7 ngày gần nhất. Mọi giao dịch đều do thẻ JCardSim ký, và script dừng với lỗi nếu đối soát có bất thường. Bộ sinh ngẫu nhiên có seed cố định; số chuyến của hôm nay phụ thuộc giờ chạy seed (không tạo chuyến trong tương lai).
+
+| Khe | Thẻ | Dùng để demo |
+|---|---|---|
+| Slot 1 | `VB26000001` Nguyễn Minh Anh, HSSV | quẹt (giảm 50 %), nạp tiền, hồ sơ, đổi PIN |
+| Slot 2 | `VB26000002` Trần Quốc Bảo | vé tháng tuyến 32: quẹt tuyến 32 không trừ tiền, tuyến khác thì "Trả bằng số dư" |
+| Slot 3 | trống | phát hành thẻ cho hành khách "Lê Thu Hà" đã đăng ký sẵn |
+| `demo-10` | `VB26000010`, HSSV, số dư 6.000 đ | tuyến 01/32: đi được kèm cảnh báo số dư thấp; tuyến 86: từ chối vì không đủ số dư |
+| `demo-11` | `VB26000011`, bị khóa | từ chối thẻ bị khóa |
+| `demo-12` | `VB26000012`, báo mất | máy quẹt từ chối và khóa luôn chip |
+| `demo-13` | `VB26000013`, danh sách đen | từ chối thẻ trong danh sách đen |
+| `demo-14` | `VB26000014`, hết hạn hôm qua | từ chối thẻ hết hạn |
+
+Các thẻ `demo-04`..`demo-09` (người cao tuổi, người khuyết tật, vé liên tuyến, tuyến 86 theo chặng...) tạo số liệu cho *Báo cáo* và *Chuyến đi*. Mọi thẻ có PIN `123456`.
+
 ## Demo nhanh 10 tính năng
 
 Chạy Backend, rồi Desktop, đăng nhập `admin`:

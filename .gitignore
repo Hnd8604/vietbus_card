@@ -12,6 +12,8 @@ cards/
 
 # Local embedded H2 database files
 data/
+# Copies of data/ and cards/ made by scripts/seed-demo.sh
+backups/
 *.mv.db
 *.lock.db
 *.trace.db
