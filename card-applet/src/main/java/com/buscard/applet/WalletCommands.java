@@ -101,15 +101,19 @@ final class WalletCommands implements AppletConstants {
         rec[REC_TYPE] = type;
         Util.arrayCopy(amt, amtOff, rec, REC_AMOUNT, AMOUNT_LEN);
         Util.arrayCopy(a.balance, (short) 0, rec, REC_BALANCE, AMOUNT_LEN);
+        // Gán từng byte thay cho Util.arrayFillNonAtomic: hàm đó không tham gia giao dịch, mất điện trước commit sẽ
+        // để lại tuyến/trạm bằng 0 trong bản ghi cũ đã được khôi phục.
         if (route != null) {
             Util.arrayCopy(route, routeOff, rec, REC_ROUTE, (short) 2);
         } else {
-            Util.arrayFillNonAtomic(rec, REC_ROUTE, (short) 2, (byte) 0);
+            rec[REC_ROUTE] = 0;
+            rec[(short) (REC_ROUTE + 1)] = 0;
         }
         if (station != null) {
             Util.arrayCopy(station, stationOff, rec, REC_STATION, (short) 2);
         } else {
-            Util.arrayFillNonAtomic(rec, REC_STATION, (short) 2, (byte) 0);
+            rec[REC_STATION] = 0;
+            rec[(short) (REC_STATION + 1)] = 0;
         }
         Util.arrayCopy(dt, dtOff, rec, REC_TIME, DATETIME_LEN);
         rec[REC_FLAGS] = txFlags;
