@@ -12,7 +12,7 @@ public interface CardChallengeRepository extends JpaRepository<CardChallengeEnti
     @Query("delete from CardChallengeEntity c where c.expiresAt < :now")
     void deleteExpired(Instant now);
 
-    /** Deletes the challenge if it belongs to the card and is still valid; returns 1 if it did. */
+    /** Xóa chuỗi thử thách nếu nó thuộc về thẻ và vẫn còn hiệu lực; trả về 1 nếu đã xóa. */
     @Modifying
     @Query("delete from CardChallengeEntity c where c.challengeHex = :hex and c.cardId = :cardId and c.expiresAt >= :now")
     int consume(String hex, String cardId, Instant now);

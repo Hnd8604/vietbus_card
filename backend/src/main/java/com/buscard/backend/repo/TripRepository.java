@@ -22,11 +22,11 @@ public interface TripRepository extends JpaRepository<TripEntity, Long>, JpaSpec
 
     List<TripEntity> findByCardId(String cardId);
 
-    /** The trips behind one {@link #countRides} row; {@code end} is exclusive. */
+    /** Các chuyến đi đứng sau một dòng {@link #countRides}; {@code end} không bao gồm. */
     List<TripEntity> findByRouteIdAndBoardTimeGreaterThanEqualAndBoardTimeLessThan(int routeId, LocalDateTime start,
                                                                                 LocalDateTime end);
 
-    /** {@code end} is exclusive. */
+    /** {@code end} không bao gồm. */
     @Query("""
             select cast(t.boardTime as LocalDate) as day, t.routeId as route, count(t) as rides,
                    sum(case when t.passUsed = true then 1L else 0L end) as passRides

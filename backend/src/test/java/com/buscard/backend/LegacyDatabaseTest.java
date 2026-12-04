@@ -31,7 +31,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-/** Boots on a database created by the first release: plaintext issuer key, none of the new columns or tables. */
+/** Khởi động trên cơ sở dữ liệu tạo bởi bản phát hành đầu tiên: khóa bên phát hành dạng rõ, không có cột hay bảng mới nào. */
 class LegacyDatabaseTest extends ApiTestSupport {
 
     private static final KeyPair ISSUER = RsaKeys.generate1024();
@@ -99,11 +99,11 @@ class LegacyDatabaseTest extends ApiTestSupport {
     void topUpsFromBeforeTheUpgradeNeedNoVoucherButLaterOnesDo() throws Exception {
         String id = "BC2026LEG002";
         sync(ADMIN, id, "ACTIVE").expect(200);
-        // queued offline before the upgrade, delivered after it
+        // xếp hàng ngoại tuyến trước khi nâng cấp, gửi lên sau đó
         assertNull(postTopUpAt(id, 1, 5_000, BEFORE_UPGRADE).text("anomaly"));
         assertNull(blacklistEntry(id));
 
-        // a signature given out now is tracked even if its payload is back-dated: it works once
+        // chữ ký cấp bây giờ được theo dõi kể cả khi payload ghi lùi ngày: nó chỉ chạy một lần
         LocalDateTime backdated = BEFORE_UPGRADE.plusDays(1);
         sign(KIOSK, id, CardConstants.INS_TOP_UP, topUpPayload(5_000, backdated), null).expect(200);
         assertNull(postTopUpAt(id, 2, 10_000, backdated).text("anomaly"));
@@ -111,7 +111,7 @@ class LegacyDatabaseTest extends ApiTestSupport {
         assertEquals("FRAUD", blacklistEntry(id).path("source").asText());
         delete(ADMIN, "/api/blacklist/" + id).expect(204);
 
-        // dated after the upgrade
+        // ghi ngày sau khi nâng cấp
         assertEquals("UNAUTHORIZED_TOP_UP", postTopUpAt(id, 4, 20_000, LocalDateTime.now()).text("anomaly"));
         assertEquals("FRAUD", blacklistEntry(id).path("source").asText());
     }
@@ -133,7 +133,7 @@ class LegacyDatabaseTest extends ApiTestSupport {
         assertEquals(50_000, get(ADMIN, "/api/reports/summary?from=2026-11-26&to=2026-11-26").expect(200).num("topUpTotal"));
     }
 
-    /** Q6: a route from before route versions existed keeps its configuration as the version in force until then. */
+    /** Q6: tuyến có từ trước khi có phiên bản tuyến giữ cấu hình của nó làm phiên bản có hiệu lực đến lúc đó. */
     @Test
     void routeFromBeforeTheHistoryKeepsItsOldFareAfterAChange() throws Exception {
         Card c = activeCard();
@@ -150,7 +150,7 @@ class LegacyDatabaseTest extends ApiTestSupport {
         r32.put("stations", stations);
         put(ADMIN, "/api/routes/32", r32).expect(200);
 
-        // a terminal still on the old table, and one with the new table
+        // một máy vẫn dùng bảng cũ, và một máy có bảng mới
         assertNull(tx(c, 3, TxType.TAP_IN, 8_000, 84_000, 32, 3202, t.plusMinutes(5), 0).expect(200).text("anomaly"));
         assertNull(tx(c, 4, TxType.TAP_IN, 9_000, 75_000, 32, 3203, t.plusMinutes(6), 0).expect(200).text("anomaly"));
         assertNull(blacklistEntry(c.id()));

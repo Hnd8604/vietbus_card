@@ -12,7 +12,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 
-/** Blacklist management. */
+/** Quản lý danh sách đen. */
 public final class BlacklistPanel extends JPanel {
 
     private final AppContext app;
@@ -39,7 +39,7 @@ public final class BlacklistPanel extends JPanel {
         change(() -> null);
     }
 
-    /** Runs a change, then reloads both the table and the copy used by taps. */
+    /** Chạy một thay đổi, rồi tải lại cả bảng lẫn bản sao dùng khi quẹt thẻ. */
     private void change(Callable<?> work) {
         Async.net(this, () -> {
             work.call();

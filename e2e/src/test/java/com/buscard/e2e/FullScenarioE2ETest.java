@@ -76,15 +76,15 @@ import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The whole system, end to end: the real backend (started by {@code scripts/e2e.sh}, URL in {@code -Dbackend.url}),
- * the real desktop services of three machines (Admin, ticket kiosk, on-bus validator, each logged in with its own
- * role) and real JCardSim cards running {@code BusCardApplet}. Nothing is faked.
+ * Toàn bộ hệ thống, đầu cuối: backend thật (khởi động bởi {@code scripts/e2e.sh}, URL trong {@code -Dbackend.url}),
+ * các service desktop thật của ba máy (Admin, máy bán vé, máy quẹt trên xe, mỗi máy đăng nhập với
+ * vai trò riêng) và thẻ JCardSim thật chạy {@code BusCardApplet}. Không có gì là giả.
  *
- * <p>The steps follow the 10 features of the specification in order and build on each other (one passenger story),
- * so they run in a fixed order. Expected values come from the specification and the REST contract, not from what
- * the code happens to do. Trips are dated two days ago (A), yesterday (B) and today (T) at fixed hours, so the result
- * does not depend on the time the build runs; reports are compared as differences from a baseline taken first, so a
- * backend that already holds data gives the same verdict.
+ * <p>Các bước đi theo 10 tính năng của đặc tả theo thứ tự và xây trên nhau (một câu chuyện hành khách),
+ * nên chúng chạy theo thứ tự cố định. Giá trị kỳ vọng lấy từ đặc tả và hợp đồng REST, không phải từ những gì
+ * mã nguồn tình cờ làm. Chuyến đi được ghi ngày hai ngày trước (A), hôm qua (B) và hôm nay (T) vào giờ cố định, nên kết quả
+ * không phụ thuộc thời điểm build chạy; báo cáo được so dưới dạng chênh lệch với một mốc lấy trước, nên một
+ * backend đã có dữ liệu vẫn cho cùng kết luận.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(OrderAnnotation.class)
@@ -92,16 +92,16 @@ class FullScenarioE2ETest {
 
     private static final String URL = System.getProperty("backend.url", "");
 
-    // dates: A = two days ago, B = yesterday, T = today
+    // ngày: A = hai ngày trước, B = hôm qua, T = hôm nay
     private static final LocalDate T = LocalDate.now();
     private static final LocalDate A = T.minusDays(2);
     private static final LocalDate B = T.minusDays(1);
     private static final LocalDate EXPIRY = T.plusYears(5);
 
-    // seeded routes (backend RouteSeeder): 1 and 32 FLAT, 86 DISTANCE
-    private static final int R1 = 1;        // flat 7.000, pass 140.000
-    private static final int R32 = 32;      // flat 8.000, pass 160.000
-    private static final int R86 = 86;      // 5.000 + 2.500/stop, max 20.000, pass 250.000
+    // tuyến tạo sẵn (RouteSeeder của backend): 1 và 32 FLAT, 86 DISTANCE
+    private static final int R1 = 1;        // đồng hạng 7.000, vé tháng 140.000
+    private static final int R32 = 32;      // đồng hạng 8.000, vé tháng 160.000
+    private static final int R86 = 86;      // 5.000 + 2.500/trạm, tối đa 20.000, vé tháng 250.000
 
     private static final String PIN_S = "123456";
     private static final String PIN_S_CHANGED = "246810";
@@ -120,12 +120,12 @@ class FullScenarioE2ETest {
     private AppContext terminal;
 
     private final String run = token();
-    private final String idS = "E2E" + run + "-S";     // student, photo, PIN, pass, lost, reissued
-    private final String idS2 = "E2E" + run + "-S2";   // replacement of S
-    private final String idN = "E2E" + run + "-N";     // normal: distance trips, penalty, interline, lock
-    private final String idW = "E2E" + run + "-W";     // normal: low balance, insufficient funds, offline
-    private final String idE = "E2E" + run + "-E";     // elderly, expired yesterday, then revoked
-    private final String idX = "E2E" + run + "-X";     // disabled, expires today (still valid)
+    private final String idS = "E2E" + run + "-S";     // học sinh, ảnh, PIN, vé tháng, báo mất, cấp lại
+    private final String idS2 = "E2E" + run + "-S2";   // thẻ thay thế của S
+    private final String idN = "E2E" + run + "-N";     // thường: chuyến theo chặng, tiền phạt, liên tuyến, khóa
+    private final String idW = "E2E" + run + "-W";     // thường: số dư thấp, không đủ tiền, ngoại tuyến
+    private final String idE = "E2E" + run + "-E";     // người cao tuổi, hết hạn hôm qua, rồi bị thu hồi
+    private final String idX = "E2E" + run + "-X";     // người khuyết tật, hết hạn hôm nay (vẫn còn hiệu lực)
 
     private SimCard cardS;
     private SimCard cardS2;
@@ -157,7 +157,7 @@ class FullScenarioE2ETest {
         assertEquals("ADMIN", admin.backend.login("admin", "admin123").role().name());
         assertEquals("KIOSK", kiosk.backend.login("kiosk", "kiosk123").role().name());
         assertEquals("TERMINAL", terminal.backend.login("terminal", "terminal123").role().name());
-        // The validator downloads routes and blacklist, as its background sync does at start.
+        // Máy quẹt tải tuyến và danh sách đen, như đồng bộ nền của nó làm lúc khởi động.
         BackgroundSync.State s = terminal.sync.runOnce();
         assertTrue(s.online() && s.problem() == null, "terminal sync: " + s);
         assertNotNull(terminal.routes.find(R86), "seeded route 86 is missing");
@@ -190,7 +190,7 @@ class FullScenarioE2ETest {
         }
     }
 
-    // ================================================================== 1 + 3: passengers, issue, activate
+    // ================================================================== 1 + 3: hành khách, phát hành, kích hoạt
 
     @Test
     @Order(10)
@@ -231,7 +231,7 @@ class FullScenarioE2ETest {
                 () -> assertEquals(CardConstants.PIN_TRY_LIMIT, chip.pinTriesRemaining()),
                 () -> assertEquals(RsaKeys.fromBase64(card.publicKeyX509()), s.getPublicKey(),
                         "backend holds the key generated on the card"));
-        // Feature 3: the profile and photo were written encrypted to the chip.
+        // Tính năng 3: hồ sơ và ảnh đã được ghi mã hóa vào chip.
         s.verifyPin(PIN_S);
         assertEquals(profileP1, s.readProfile());
         assertArrayEquals(photo, s.readPhoto(s.getInfo().photoLength()));
@@ -240,7 +240,7 @@ class FullScenarioE2ETest {
         issue(cardW, idW, EXPIRY, p5, PIN_W);
     }
 
-    // ================================================================== 8: keys generated on the card
+    // ================================================================== 8: khóa được sinh trên thẻ
 
     @Test
     @Order(15)
@@ -256,7 +256,7 @@ class FullScenarioE2ETest {
         assertEquals(409, dup.status(), "duplicate public key must be refused");
     }
 
-    // ================================================================== 2: PIN change, 5 wrong tries, reset
+    // ================================================================== 2: đổi PIN, 5 lần sai, đặt lại
 
     @Test
     @Order(20)
@@ -288,13 +288,13 @@ class FullScenarioE2ETest {
         assertEquals(CardState.LOCKED, atBackend.state(), "the backend learns the PIN lock");
         assertEquals("LOCKED", atBackend.status());
 
-        // A PIN-locked card cannot board either.
+        // Thẻ bị khóa PIN cũng không lên xe được.
         BusCardClient bus = cardS.insertInto(terminal);
         CardInfo before = bus.getInfo();
         TapResult r = tapIn(bus, R1, 101, at(A, 6, 0));
         assertRefused(r, before, bus.getInfo(), "khóa");
 
-        // Admin resets the PIN; the chip wipes the encrypted area and the profile is written back from the backend.
+        // Admin đặt lại PIN; chip xóa vùng mã hóa và hồ sơ được ghi lại từ backend.
         BusCardClient adminSlot = cardS.insertInto(admin);
         admin.admin.resetPin(adminSlot, PIN_S_RESET);
         CardInfo after = adminSlot.getInfo();
@@ -308,7 +308,7 @@ class FullScenarioE2ETest {
         assertArrayEquals(photo, kiosk.profiles.workspace().photo(), "photo restored from the backend");
     }
 
-    // ================================================================== 3: view and update the profile
+    // ================================================================== 3: xem và cập nhật hồ sơ
 
     @Test
     @Order(30)
@@ -316,7 +316,7 @@ class FullScenarioE2ETest {
         BusCardClient s = cardS.insertInto(kiosk);
         CardStatusException noPin = assertThrows(CardStatusException.class, s::readProfile);
         assertEquals(CardConstants.SW_SECURITY_STATUS, noPin.sw(), "profile needs the PIN");
-        // H4 contract: a KIOSK reads personal data only in a cardholder session opened with the card's PIN.
+        // Hợp đồng H4: KIOSK chỉ đọc dữ liệu cá nhân trong phiên chủ thẻ mở bằng PIN của thẻ.
         assertEquals(403, assertThrows(BackendRejectedException.class, () -> kiosk.backend.passenger(p1)).status(),
                 "no passenger record for a KIOSK without a cardholder session");
         assertNull(kiosk.backend.card(idS).passengerId(), "no passenger link without a cardholder session");
@@ -348,7 +348,7 @@ class FullScenarioE2ETest {
         assertArrayEquals(photo, again.readPhoto(again.getInfo().photoLength()), "photo kept");
     }
 
-    // ================================================================== 4: wallet top-up, balance, history
+    // ================================================================== 4: nạp ví, số dư, lịch sử
 
     @Test
     @Order(40)
@@ -374,10 +374,10 @@ class FullScenarioE2ETest {
         WalletResult rn = kiosk.kiosk.topUp(n, "200000", PIN_N, at(A, 7, 10));
         assertEquals(Status.ACCEPTED, rn.outcome().status(), rn.outcome().message());
         assertEquals(200_000, n.getInfo().balance());
-        // An attacker dumps the chip image now, to restore it after spending (feature 8).
+        // Kẻ tấn công dump ảnh chip lúc này, để khôi phục sau khi tiêu tiền (tính năng 8).
         cardNCopy = cardN.copyImageAs("card-n-dump");
 
-        // History: only after the PIN.
+        // Lịch sử: chỉ sau khi nhập PIN.
         BusCardClient again = cardS.insertInto(kiosk);
         assertThrows(ServiceException.class, () -> kiosk.kiosk.history(again), "history needs the PIN");
         kiosk.profiles.unlock(again, PIN_S_RESET);
@@ -393,18 +393,18 @@ class FullScenarioE2ETest {
                 () -> assertTrue(h.pending().isEmpty()));
     }
 
-    // ================================================================== 2 + 5: flat tap, student discount, no PIN
+    // ================================================================== 2 + 5: quẹt đồng hạng, giảm giá học sinh, không PIN
 
     @Test
     @Order(50)
     void f5FlatTapChargesTheStudentFareWithoutPin() {
-        BusCardClient s = cardS.insertInto(terminal); // new session: no PIN verified
+        BusCardClient s = cardS.insertInto(terminal); // phiên mới: chưa xác minh PIN
         TapResult r = tapIn(s, R1, 101, at(A, 8, 0));
         assertAccepted(r, 3_500, 96_500, false);
         assertEquals(96_500, admin.backend.card(idS).balance());
     }
 
-    // ================================================================== 5: distance trip
+    // ================================================================== 5: chuyến theo chặng
 
     @Test
     @Order(55)
@@ -416,11 +416,11 @@ class FullScenarioE2ETest {
         assertEquals(R86, n.getInfo().tripRoute());
         assertEquals(8601, n.getInfo().tripStation());
         TapResult out = tapOut(n, R86, 8604, at(A, 9, 30));
-        assertAccepted(out, 12_500, 187_500, false); // 5.000 + 3 stops x 2.500
+        assertAccepted(out, 12_500, 187_500, false); // 5.000 + 3 trạm x 2.500
         assertFalse(n.getInfo().onBoard());
     }
 
-    // ================================================================== 5: forgotten tap-out
+    // ================================================================== 5: quên quẹt xuống
 
     @Test
     @Order(57)
@@ -428,11 +428,11 @@ class FullScenarioE2ETest {
         BusCardClient n = cardN.insertInto(terminal);
         assertAccepted(tapIn(n, R86, 8602, at(A, 17, 0)), 0, 187_500, false);
         TapResult next = tapIn(n, R1, 101, at(B, 8, 0));
-        assertAccepted(next, 27_000, 160_500, false); // 20.000 max fare of route 86 + 7.000
+        assertAccepted(next, 27_000, 160_500, false); // 20.000 giá tối đa tuyến 86 + 7.000
         assertTrue(next.penalty(), "penalty flagged");
     }
 
-    // ================================================================== 6: monthly pass
+    // ================================================================== 6: vé tháng
 
     @Test
     @Order(60)
@@ -460,7 +460,7 @@ class FullScenarioE2ETest {
         assertEquals(PassType.SINGLE_ROUTE, c.passType());
         assertEquals(R32, c.passRoute());
         assertEquals(A.plusDays(30), c.passExpiry());
-        // H4 contract: BUY_PASS is issuer-signed; the backend does not sign a price of its own choosing.
+        // Hợp đồng H4: BUY_PASS có chữ ký bên phát hành; backend không ký mức giá do máy bán vé tự chọn.
         assertThrows(BackendRejectedException.class, () -> s.buyPass(kiosk.backend.issuer(), PassType.INTERLINE, 0,
                 A.plusDays(30), 1_000, at(A, 12, 1)), "an underpriced pass is not signed");
         assertEquals(16_500, s.getInfo().balance());
@@ -510,7 +510,7 @@ class FullScenarioE2ETest {
         assertAccepted(tapOut(bus, R86, 8607, at(B, 11, 40)), 0, 80_500, true);
     }
 
-    // ================================================================== 4 + 7: low balance, insufficient funds
+    // ================================================================== 4 + 7: số dư thấp, không đủ tiền
 
     @Test
     @Order(70)
@@ -526,7 +526,7 @@ class FullScenarioE2ETest {
         assertTrue(ok.lowBalance(), "low balance warning at the validator");
 
         CardInfo before = bus.getInfo();
-        TapResult refused = tapIn(bus, R32, 3202, at(B, 13, 0)); // 1 dong short of 8.000
+        TapResult refused = tapIn(bus, R32, 3202, at(B, 13, 0)); // thiếu 1 đồng so với 8.000
         assertRefused(refused, before, bus.getInfo(), "số dư");
         assertTrue(refused.lowBalance());
         assertEquals(7_999, admin.backend.card(idW).balance());
@@ -535,7 +535,7 @@ class FullScenarioE2ETest {
         assertEquals(57_999, kiosk.kiosk.topUp(k, "50000", PIN_W, at(B, 13, 10)).tx().balanceAfter());
     }
 
-    // ================================================================== 7 + 5: expired card, expiry day, discounts
+    // ================================================================== 7 + 5: thẻ hết hạn, ngày hết hạn, giảm giá
 
     @Test
     @Order(75)
@@ -554,9 +554,9 @@ class FullScenarioE2ETest {
 
         BusCardClient x = cardX.insertInto(terminal);
         TapResult free = tapIn(x, R1, 101, T.atTime(0, 0));
-        assertAccepted(free, 0, 0, false); // disabled: 100% discount
+        assertAccepted(free, 0, 0, false); // người khuyết tật: giảm 100%
 
-        // Feature 1: revoke, and the chip follows the backend decision.
+        // Tính năng 1: thu hồi, và chip làm theo quyết định của backend.
         Card revoked = admin.admin.revoke(idE, "Thu hồi thẻ hết hạn");
         assertEquals("REVOKED", revoked.status());
         assertTrue(revoked.blacklisted());
@@ -565,7 +565,7 @@ class FullScenarioE2ETest {
         assertEquals(CardState.REVOKED, ea.getInfo().state());
     }
 
-    // ================================================================== 1 + 7: admin lock
+    // ================================================================== 1 + 7: admin khóa thẻ
 
     @Test
     @Order(80)
@@ -581,7 +581,7 @@ class FullScenarioE2ETest {
         assertAccepted(tapIn(n, R1, 101, at(B, 14, 30)), 0, 80_500, true);
     }
 
-    // ================================================================== 1 + 7: report lost, blacklist
+    // ================================================================== 1 + 7: báo mất, danh sách đen
 
     @Test
     @Order(85)
@@ -604,7 +604,7 @@ class FullScenarioE2ETest {
         assertEquals(CardState.LOCKED, after.state(), "the validator locks the chip of a blacklisted card");
     }
 
-    // ================================================================== 1: reissue with balance and pass
+    // ================================================================== 1: cấp lại kèm số dư và vé tháng
 
     @Test
     @Order(90)
@@ -650,7 +650,7 @@ class FullScenarioE2ETest {
         assertEquals(before.txCounter(), oldCard.getInfo().txCounter());
     }
 
-    // ================================================================== 8: clone, rollback, forged and replayed records
+    // ================================================================== 8: sao chép, quay lui, bản ghi giả mạo và phát lại
 
     @Test
     @Order(95)
@@ -679,12 +679,12 @@ class FullScenarioE2ETest {
         assertEquals(0, clone.getInfo().txCounter());
         fake.eject();
 
-        // A record whose bytes were changed after signing is refused; resending the genuine one changes nothing.
+        // Bản ghi bị đổi byte sau khi ký bị từ chối; gửi lại bản thật không thay đổi gì.
         BusCardClient n = cardN.insertInto(terminal);
         TxRecord last = n.getLastTx();
         assertEquals(before.lastTxCounter(), last.counter());
         byte[] tampered = last.raw().clone();
-        tampered[21] ^= 0x01; // amount
+        tampered[21] ^= 0x01; // số tiền
         BackendRejectedException forged = assertThrows(BackendRejectedException.class, () ->
                 terminal.backend.postTransaction(idN, last.counter(), b64(tampered), b64(last.signature()),
                         null, null, null));
@@ -695,12 +695,12 @@ class FullScenarioE2ETest {
         assertEquals(before.balance(), after.balance());
         assertEquals(before.lastTxCounter(), after.lastTxCounter());
         assertEquals(10, admin.backend.cardTransactions(idN).size());
-        // Contract H4 (fraud-report): the rolled-back image detected online above is reported with the card's own
-        // signature, so N is blacklisted as FRAUD; the forged/replayed records themselves add nothing.
+        // Hợp đồng H4 (fraud-report): ảnh bị quay lui phát hiện trực tuyến ở trên được báo bằng chữ ký của chính
+        // thẻ, nên N vào danh sách đen với lý do FRAUD; bản thân các bản ghi giả mạo/phát lại không cộng thêm gì.
         assertTrue(after.blacklisted(), "a rolled-back image detected online is reported as fraud");
     }
 
-    // ================================================================== 10 + 4: offline validator, queued then synced
+    // ================================================================== 10 + 4: máy quẹt ngoại tuyến, xếp hàng rồi đồng bộ
 
     @Test
     @Order(100)
@@ -713,7 +713,7 @@ class FullScenarioE2ETest {
             TapResult t2 = tapIn(w, R86, 8601, at(B, 19, 0));
             assertQueued(t2, 0, 49_999);
             TapResult t3 = tapOut(w, R86, 8603, at(B, 19, 20));
-            assertQueued(t3, 10_000, 39_999); // 5.000 + 2 stops x 2.500
+            assertQueued(t3, 10_000, 39_999); // 5.000 + 2 trạm x 2.500
             List<Long> queued = terminal.transactions.queue().pendingFor(idW).stream()
                     .filter(p -> !"TOP_UP".equals(p.txType())).map(PendingTx::txCounter).toList();
             assertEquals(List.of(4L, 5L, 6L), queued);
@@ -731,7 +731,7 @@ class FullScenarioE2ETest {
         assertEquals(6, w.lastTxCounter());
     }
 
-    // ================================================================== 9: trips, reports, audit log
+    // ================================================================== 9: chuyến đi, báo cáo, nhật ký kiểm toán
 
     @Test
     @Order(110)
@@ -779,7 +779,7 @@ class FullScenarioE2ETest {
         assertEquals(money, diff(revenue(admin.backend.revenue(A, T, null)), revenue(baseRevenue)),
                 "revenue [fare, penalty, pass] by day/route");
 
-        // Filtering by route keeps only that route.
+        // Lọc theo tuyến chỉ giữ tuyến đó.
         assertTrue(admin.backend.ridership(A, T, R86).stream().allMatch(r -> r.routeId() == R86));
 
         Summary now = admin.backend.summary(A, T);
@@ -846,7 +846,7 @@ class FullScenarioE2ETest {
         assertEquals(403, denied.status(), "the audit log is for ADMIN");
     }
 
-    // ================================================================== 10: core data on the chip, history at backend
+    // ================================================================== 10: dữ liệu cốt lõi trên chip, lịch sử ở backend
 
     @Test
     @Order(130)
@@ -874,12 +874,12 @@ class FullScenarioE2ETest {
                 .filter(t -> ours.contains(t.cardId())).toList(), "no anomalies on the scenario cards");
     }
 
-    // ================================================================== 8 + 10: restored dump on an offline validator
+    // ================================================================== 8 + 10: bản dump được khôi phục trên máy quẹt ngoại tuyến
 
     /**
-     * Last, because a failure here changes the state of card N. Offline, the validator still holds the last counter
-     * it saw for N (10), so a dump restored at counter 1 is provably a copy and must not ride. Should it ride anyway,
-     * the backend must catch the second record with the same counter at sync time: 409 and N blacklisted as FRAUD.
+     * Để cuối cùng, vì lỗi ở đây làm thay đổi trạng thái thẻ N. Khi ngoại tuyến, máy quẹt vẫn giữ bộ đếm cuối cùng
+     * nó đã thấy của N (10), nên bản dump khôi phục ở bộ đếm 1 có thể chứng minh là bản sao và không được lên xe. Nếu nó vẫn lên được,
+     * backend phải bắt được bản ghi thứ hai cùng bộ đếm lúc đồng bộ: 409 và N vào danh sách đen với lý do FRAUD.
      */
     @Test
     @Order(140)
@@ -909,7 +909,7 @@ class FullScenarioE2ETest {
                 () -> assertEquals(80_500, n.balance(), "backend balance of N must not follow the dump"),
                 () -> assertEquals(10, n.lastTxCounter()),
                 () -> {
-                    if (rode) { // defence in depth at the backend
+                    if (rode) { // phòng thủ nhiều lớp ở backend
                         assertNotNull(nEntry, "duplicate counter must blacklist N");
                         assertEquals("FRAUD", nEntry.source());
                         assertEquals(1, terminal.transactions.queue().rejected().size());
@@ -920,7 +920,7 @@ class FullScenarioE2ETest {
                 });
     }
 
-    // ================================================================== helpers
+    // ================================================================== hàm hỗ trợ
 
     private void issue(SimCard card, String cardId, LocalDate expiry, long passengerId, String pin) {
         BusCardClient c = card.insertInto(admin);
@@ -973,7 +973,7 @@ class FullScenarioE2ETest {
                 () -> assertEquals(balance, r.balance()));
     }
 
-    /** Spec 7: refused with a message and the remaining balance; the chip is not written. */
+    /** Đặc tả 7: bị từ chối kèm thông báo và số dư còn lại; chip không bị ghi. */
     private static void assertRefused(TapResult r, CardInfo before, CardInfo after, String keyword) {
         assertAll("refusal",
                 () -> assertFalse(r.accepted(), "accepted: " + r.message()),
@@ -1032,7 +1032,7 @@ class FullScenarioE2ETest {
         return sum;
     }
 
-    /** {@code after - before}, keeping only keys that changed. */
+    /** {@code after - before}, chỉ giữ các khóa đã thay đổi. */
     private static Map<String, List<Long>> diff(Map<String, List<Long>> after, Map<String, List<Long>> before) {
         Map<String, List<Long>> d = new TreeMap<>();
         for (var e : after.entrySet()) {
@@ -1058,7 +1058,7 @@ class FullScenarioE2ETest {
                 .filter(a -> target.equals(a.target())).toList();
     }
 
-    /** Entries with the action and outcome whose detail contains {@code detail} (amounts without separators). */
+    /** Các mục có thao tác và kết quả mà detail chứa {@code detail} (số tiền không có dấu phân cách). */
     private static long count(List<AuditLog> logs, String action, boolean success, String detail) {
         return logs.stream().filter(a -> action.equals(a.action()) && a.success() == success)
                 .filter(a -> detail == null || (a.detail() != null && a.detail().contains(detail))).count();
@@ -1094,7 +1094,7 @@ class FullScenarioE2ETest {
 
     private static int deadPort() throws IOException {
         try (ServerSocket s = new ServerSocket(0)) {
-            return s.getLocalPort(); // closed again: nothing listens there
+            return s.getLocalPort(); // đã đóng lại: không có gì lắng nghe ở đó
         }
     }
 

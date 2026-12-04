@@ -22,7 +22,7 @@ import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 
-/** Offline queue, rejected transactions and the (masked) APDU log. */
+/** Hàng đợi ngoại tuyến, giao dịch bị từ chối và log APDU (đã che). */
 public final class MonitorPanel extends JPanel {
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
@@ -101,7 +101,7 @@ public final class MonitorPanel extends JPanel {
         }
     }
 
-    /** Any thread. Entries arrive already masked from the slot manager. */
+    /** Luồng bất kỳ. Các mục đến đã được trình quản lý khe che sẵn. */
     public void appendLog(String entry) {
         SwingUtilities.invokeLater(() -> {
             if (log.getDocument().getLength() > MAX_LOG) {

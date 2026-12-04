@@ -45,7 +45,7 @@ url="http://127.0.0.1:$port"
 mkdir -p "$work/backend"
 
 echo "== e2e: backend $url (dữ liệu tạm $work) =="
-# Run from the temp dir so any relative path (./data) also lands there; nothing touches the repo's data/.
+# Chạy từ thư mục tạm để mọi đường dẫn tương đối (./data) cũng nằm ở đó; không gì đụng đến data/ của repo.
 (
   cd "$work/backend" || exit 1
   export BUSCARD_MASTER_KEY

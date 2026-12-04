@@ -7,7 +7,7 @@ import com.buscard.common.CardConstants.PassType;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-/** Public card data returned by GET_INFO (no PIN required). */
+/** Dữ liệu công khai của thẻ do GET_INFO trả về (không cần PIN). */
 public record CardInfo(
         CardState state,
         LockReason lockReason,
@@ -64,7 +64,7 @@ public record CardInfo(
                 passExpiry, onBoard, tripRoute, tripStation, tripTime, counter, tries, photoLen);
     }
 
-    /** Card expiry is inclusive: a card expiring today still works today. */
+    /** Hạn thẻ tính cả ngày cuối: thẻ hết hạn hôm nay vẫn dùng được hôm nay. */
     public boolean isExpiredOn(LocalDate day) {
         return cardExpiry != null && day.isAfter(cardExpiry);
     }

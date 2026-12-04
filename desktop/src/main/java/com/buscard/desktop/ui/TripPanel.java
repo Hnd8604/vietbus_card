@@ -13,7 +13,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 
-/** Trips of the whole system. */
+/** Chuyến đi của toàn hệ thống. */
 public final class TripPanel extends JPanel {
 
     private final AppContext app;

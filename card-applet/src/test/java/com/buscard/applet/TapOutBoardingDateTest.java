@@ -15,7 +15,7 @@ import com.buscard.common.TxRecord;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 
-/** TAP_OUT judges monthly-pass coverage by the trip's boarding date, the same rule as a forgotten tap-out. */
+/** TAP_OUT xét việc vé tháng bao phủ theo ngày lên xe của chuyến, cùng quy tắc với chuyến quên quẹt. */
 class TapOutBoardingDateTest {
 
     private static CardFixture withPass(LocalDate expiry, long balanceLeft) {

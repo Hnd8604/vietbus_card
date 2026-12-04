@@ -7,15 +7,15 @@ import javacard.framework.Util;
 import javacard.security.Signature;
 
 /**
- * Issuer authorization: GET_CHALLENGE hands out a one-shot card challenge, and every issuer-authorized command
- * must carry the issuer's RSA signature over challenge(16) || cardId(16) || INS(1) || payload.
+ * Cho phép của bên phát hành: GET_CHALLENGE cấp một chuỗi thử thách dùng một lần của thẻ, và mọi lệnh cần bên phát hành cho phép
+ * phải mang chữ ký RSA của bên phát hành trên challenge(16) || cardId(16) || INS(1) || payload.
  */
 final class IssuerAuth implements AppletConstants {
 
     private IssuerAuth() {
     }
 
-    /** Fresh 16-byte challenge for one issuer-authorized command in this session. */
+    /** Chuỗi thử thách 16 byte mới cho một lệnh cần bên phát hành cho phép trong phiên này. */
     static void getChallenge(BusCardApplet a, APDU apdu) {
         byte[] buf = apdu.getBuffer();
         a.rng.generateData(a.challenge, (short) 0, CHALLENGE_LEN);
@@ -24,14 +24,14 @@ final class IssuerAuth implements AppletConstants {
         apdu.setOutgoingAndSend((short) 0, CHALLENGE_LEN);
     }
 
-    /** Receives an issuer-signed command and returns the payload length (data minus signature). */
+    /** Nhận một lệnh có chữ ký bên phát hành và trả về độ dài payload (dữ liệu trừ chữ ký). */
     static short receiveIssuerCommand(BusCardApplet a, APDU apdu, byte ins) {
         return receiveIssuerCommand(a, apdu, ins, (short) -1);
     }
 
     /**
-     * As above; data of exactly {@code bareLen} bytes is the payload sent without its signature, refused with
-     * 6A96 (and the challenge is consumed) rather than as a length error.
+     * Như trên; dữ liệu dài đúng {@code bareLen} byte là payload gửi không kèm chữ ký, bị từ chối với
+     * 6A96 (và chuỗi thử thách bị tiêu thụ) thay vì báo lỗi độ dài.
      */
     static short receiveIssuerCommand(BusCardApplet a, APDU apdu, byte ins, short bareLen) {
         short len = BusCardApplet.receive(apdu);
@@ -48,8 +48,8 @@ final class IssuerAuth implements AppletConstants {
     }
 
     /**
-     * Verifies issuer signature over challenge(16) || cardId(16) || INS(1) || payload.
-     * The signature (128 bytes) follows the payload in the command data. Consumes the challenge.
+     * Xác minh chữ ký bên phát hành trên challenge(16) || cardId(16) || INS(1) || payload.
+     * Chữ ký (128 byte) nằm sau payload trong dữ liệu lệnh. Tiêu thụ chuỗi thử thách.
      */
     private static void verifyIssuer(BusCardApplet a, byte ins, byte[] buf, short payloadOff, short payloadLen) {
         if (!a.flags[0]) {

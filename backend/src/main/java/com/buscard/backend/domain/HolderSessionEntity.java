@@ -6,7 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 
-/** Proof that the card holder entered the PIN at a counter. Only the token's SHA-256 is stored. */
+/** Bằng chứng chủ thẻ đã nhập PIN tại quầy. Chỉ lưu SHA-256 của token. */
 @Entity
 @Table(name = "holder_sessions")
 public class HolderSessionEntity {
@@ -21,11 +21,11 @@ public class HolderSessionEntity {
     @Column(name = "passenger_id")
     private Long passengerId;
 
-    /** The operator who opened it; nobody else can use it. */
+    /** Người vận hành đã mở phiên; không ai khác dùng được. */
     @Column(nullable = false, length = 64)
     private String username;
 
-    /** SHA-256 of the login token that opened it; only that login can use it. Null for older rows (unusable). */
+    /** SHA-256 của token đăng nhập đã mở phiên; chỉ phiên đăng nhập đó dùng được. Null với các dòng cũ (không dùng được). */
     @Column(name = "auth_token_hash", length = 64)
     private String authTokenHash;
 

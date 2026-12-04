@@ -1,10 +1,10 @@
 package com.buscard.backend.domain;
 
-/** Administrative state kept by the backend, independent of the on-chip state. */
+/** Trạng thái quản trị do backend giữ, độc lập với trạng thái trên chip. */
 public enum AdminStatus {
     NORMAL, LOCKED, LOST, REVOKED, REPLACED;
 
-    /** REVOKED and REPLACED cards can never change again. */
+    /** Thẻ REVOKED và REPLACED không bao giờ thay đổi được nữa. */
     public boolean isTerminal() {
         return this == REVOKED || this == REPLACED;
     }

@@ -10,7 +10,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 
-/** Query building blocks shared by the list endpoints. */
+/** Các khối dựng truy vấn dùng chung cho các endpoint danh sách. */
 final class Specs {
 
     private static final int MAX_PAGE_SIZE = 500;
@@ -18,7 +18,7 @@ final class Specs {
     private Specs() {
     }
 
-    /** Case-insensitive substring match on any of the fields. */
+    /** Khớp chuỗi con không phân biệt hoa thường trên bất kỳ trường nào. */
     static <T> Specification<T> contains(String q, String... fields) {
         String pattern = "%" + q.trim().toLowerCase(Locale.ROOT)
                 .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
@@ -27,7 +27,7 @@ final class Specs {
                 .toArray(Predicate[]::new));
     }
 
-    /** Both days inclusive; null means unbounded. */
+    /** Cả hai ngày đều bao gồm; null nghĩa là không giới hạn. */
     static <T> Specification<T> between(String field, LocalDate from, LocalDate to) {
         checkRange(from, to);
         return (root, cq, cb) -> {
@@ -57,7 +57,7 @@ final class Specs {
             throw new ApiException(HttpStatus.BAD_REQUEST, "page phải >= 0 và size phải >= 1");
         }
         int clamped = Math.min(size, MAX_PAGE_SIZE);
-        // the database takes the row offset as an int
+        // cơ sở dữ liệu nhận offset dòng dạng int
         if ((long) page * clamped > Integer.MAX_VALUE) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "page quá lớn");
         }

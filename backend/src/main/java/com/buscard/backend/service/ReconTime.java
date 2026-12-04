@@ -9,21 +9,21 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The time a record is reconciled at. The time in a record is the terminal's claim, so a record cannot be judged
- * earlier than the records the card made before it: the reconciliation time is the later of its own time and the
- * latest time of the received records with a smaller counter. A smaller record counts at most up to when the backend
- * received it (plus the clock tolerance), so a record dated in the future does not drag the records after it along.
+ * Thời điểm một bản ghi được đối soát. Thời gian trong bản ghi là lời khai của máy, nên không thể xét một bản ghi
+ * sớm hơn các bản ghi thẻ tạo trước nó: thời điểm đối soát là giá trị muộn hơn giữa thời gian của chính nó và
+ * thời gian muộn nhất của các bản ghi đã nhận có bộ đếm nhỏ hơn. Một bản ghi nhỏ hơn chỉ được tính tối đa đến lúc backend
+ * nhận nó (cộng sai số đồng hồ), nên bản ghi ghi ngày ở tương lai không kéo theo các bản ghi sau nó.
  */
 final class ReconTime {
 
-    /** A record this much older than its reconciliation time is flagged {@code TIME_REGRESSION}. */
+    /** Bản ghi cũ hơn thời điểm đối soát của nó quá mức này bị gắn cờ {@code TIME_REGRESSION}. */
     static final Duration REGRESSION_LIMIT = Duration.ofHours(24);
     static final Duration CLOCK_TOLERANCE = Duration.ofMinutes(5);
 
     private ReconTime() {
     }
 
-    /** @param inCounterOrder every record of one card, by counter */
+    /** @param inCounterOrder mọi bản ghi của một thẻ, theo bộ đếm */
     static Map<Long, LocalDateTime> byCounter(List<TransactionEntity> inCounterOrder, ZoneId zone) {
         Map<Long, LocalDateTime> prior = priorByCounter(inCounterOrder, zone);
         Map<Long, LocalDateTime> result = new HashMap<>();
@@ -36,10 +36,10 @@ final class ReconTime {
     }
 
     /**
-     * The latest credible time of the received records with a smaller counter, by counter; absent for a record with
-     * none before it. The reconciliation time of a record is the later of this and its own time.
+     * Thời gian đáng tin muộn nhất của các bản ghi đã nhận có bộ đếm nhỏ hơn, theo bộ đếm; không có với bản ghi
+     * không có bản ghi nào trước nó. Thời điểm đối soát của một bản ghi là giá trị muộn hơn giữa giá trị này và thời gian của chính nó.
      *
-     * @param inCounterOrder every record of one card, by counter
+     * @param inCounterOrder mọi bản ghi của một thẻ, theo bộ đếm
      */
     static Map<Long, LocalDateTime> priorByCounter(List<TransactionEntity> inCounterOrder, ZoneId zone) {
         Map<Long, LocalDateTime> result = new HashMap<>();
@@ -58,7 +58,7 @@ final class ReconTime {
         return result;
     }
 
-    /** True if a record dated {@code time} and reconciled at {@code recon} is dated back too far. */
+    /** True nếu bản ghi ghi ngày {@code time} và được đối soát lúc {@code recon} bị lùi ngày quá xa. */
     static boolean regressed(LocalDateTime time, LocalDateTime recon) {
         return time.plus(REGRESSION_LIMIT).isBefore(recon);
     }

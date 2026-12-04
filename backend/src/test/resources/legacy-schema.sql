@@ -1,4 +1,4 @@
--- Dump of a database created by the first release (two cards share a key; keys are substituted by the test).
+-- Bản dump CSDL tạo bởi bản phát hành đầu tiên (hai thẻ dùng chung một khóa; khóa được test thay thế).
 -- H2 2.3.232;
 CREATE CACHED TABLE "PUBLIC"."BUS_ROUTES"(
     "ROUTE_ID" INTEGER NOT NULL,

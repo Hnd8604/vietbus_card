@@ -68,7 +68,7 @@ class BusCardAppletTest {
         card.activate(issuer);
     }
 
-    // ------------------------------------------------------------------ lifecycle & authenticity
+    // ------------------------------------------------------------------ vòng đời & tính xác thực
 
     @Test
     void personalizedCardReportsPublicInfo() {
@@ -91,7 +91,7 @@ class BusCardAppletTest {
     void internalAuthProvesGenuineCardAndDetectsClone() {
         assertTrue(card.authenticate(cardKey, card.getInfo()));
 
-        // A "clone" with the same id cannot produce signatures for the registered key.
+        // "Bản sao" cùng id không thể tạo chữ ký cho khóa đã đăng ký.
         CardSimulator otherSim = new CardSimulator();
         otherSim.installApplet(AID_BUSCARD, BusCardApplet.class);
         BusCardClient clone = new BusCardClient(otherSim::transmitCommand);
@@ -100,7 +100,7 @@ class BusCardAppletTest {
         assertFalse(clone.authenticate(cardKey, clone.getInfo()));
     }
 
-    // ------------------------------------------------------------------ PIN & encrypted profile
+    // ------------------------------------------------------------------ PIN & hồ sơ mã hóa
 
     @Test
     void profileRequiresPinAndRoundTrips() {
@@ -112,7 +112,7 @@ class BusCardAppletTest {
         card.updateProfile(p);
         assertEquals(p, card.readProfile());
 
-        // New session (re-select) => PIN required again.
+        // Phiên mới (chọn lại applet) => lại cần PIN.
         card.select();
         expectSw(CardConstants.SW_SECURITY_STATUS, () -> card.readProfile());
         card.verifyPin(PIN);
@@ -142,13 +142,13 @@ class BusCardAppletTest {
             expectSw(0x63C0 | left, () -> card.verifyPin("0000"));
         }
         expectSw(CardConstants.SW_PIN_BLOCKED, () -> card.verifyPin("0000"));
-        expectSw(CardConstants.SW_PIN_BLOCKED, () -> card.verifyPin(PIN)); // even the right PIN
+        expectSw(CardConstants.SW_PIN_BLOCKED, () -> card.verifyPin(PIN)); // kể cả PIN đúng
 
         CardInfo info = card.getInfo();
         assertEquals(CardState.LOCKED, info.state());
         assertEquals(LockReason.PIN, info.lockReason());
         expectSw(CardConstants.SW_CARD_BLOCKED, () -> tapFlat(ROUTE_32, 7_000));
-        // A PIN lock cannot be lifted by a plain status change.
+        // Khóa PIN không thể gỡ bằng đổi trạng thái thường.
         expectSw(CardConstants.SW_CONDITIONS, () -> card.setStatus(issuer, CardState.ACTIVE));
 
         card.unblockPin(issuer, "2468");
@@ -157,7 +157,7 @@ class BusCardAppletTest {
         assertNull(card.readProfile(), "old profile is unrecoverable without the old PIN and must be wiped");
     }
 
-    // ------------------------------------------------------------------ wallet
+    // ------------------------------------------------------------------ ví
 
     @Test
     void topUpNeedsPinAndIssuerSignature() {
@@ -183,7 +183,7 @@ class BusCardAppletTest {
         byte[][] captured = new byte[1][];
         IssuerAuthority recording = (ch, id, ins, payload) -> captured[0] = issuer.sign(ch, id, ins, payload);
         card.topUp(recording, 20_000, NOW);
-        // Replaying the captured signature against a new challenge must fail.
+        // Phát lại chữ ký đã bắt được với chuỗi thử thách mới phải thất bại.
         expectSw(CardConstants.SW_ISSUER_AUTH_FAILED, () -> card.topUp((ch, id, ins, p) -> captured[0], 20_000, NOW));
         assertEquals(20_000, card.getInfo().balance());
     }
@@ -196,7 +196,7 @@ class BusCardAppletTest {
         assertEquals(9_000_000, card.getInfo().balance());
     }
 
-    // ------------------------------------------------------------------ taps
+    // ------------------------------------------------------------------ quẹt thẻ
 
     @Test
     void flatRouteChargesAtTapInWithSignedRecord() {
@@ -264,7 +264,7 @@ class BusCardAppletTest {
         LocalDateTime afterExpiry = CARD_EXPIRY.plusDays(1).atTime(8, 0);
         expectSw(CardConstants.SW_CARD_EXPIRED,
                 () -> card.tapIn(ROUTE_32, 1, afterExpiry, 7_000, 0, RouteMode.FLAT));
-        // Last valid day still works.
+        // Ngày cuối còn hạn vẫn dùng được.
         card.tapIn(ROUTE_32, 1, CARD_EXPIRY.atTime(22, 0), 7_000, 0, RouteMode.FLAT);
     }
 
@@ -284,7 +284,7 @@ class BusCardAppletTest {
         expectSw(CardConstants.SW_CONDITIONS, () -> card.setStatus(issuer, CardState.ACTIVE));
     }
 
-    // ------------------------------------------------------------------ monthly pass
+    // ------------------------------------------------------------------ vé tháng
 
     @Test
     void monthlyPassMakesRidesFreeOnItsRouteOnly() {
@@ -303,10 +303,10 @@ class BusCardAppletTest {
         assertEquals(0, free.amount());
         assertTrue(free.passUsed());
 
-        // Other route: charged normally from the wallet.
+        // Tuyến khác: trừ tiền bình thường từ ví.
         assertEquals(7_000, tapFlat(ROUTE_86, 7_000).amount());
 
-        // After the pass expires the route is charged again.
+        // Sau khi vé tháng hết hạn, tuyến lại bị trừ tiền.
         TxRecord later = card.tapIn(ROUTE_32, 1, passEnd.plusDays(1).atTime(7, 0), 7_000, 0, RouteMode.FLAT);
         assertEquals(7_000, later.amount());
     }
@@ -341,7 +341,7 @@ class BusCardAppletTest {
                 () -> card.buyPass(issuer, PassType.INTERLINE, 0, NOW.toLocalDate().plusDays(30), 300_000, NOW));
     }
 
-    // ------------------------------------------------------------------ photo
+    // ------------------------------------------------------------------ ảnh
 
     @Test
     void photoRoundTripsEncrypted() {
@@ -350,7 +350,7 @@ class BusCardAppletTest {
         card.verifyPin(PIN);
         card.writePhoto(jpeg);
         int len = card.getInfo().photoLength();
-        assertEquals(5_008, len); // 2-byte length prefix, padded to 16
+        assertEquals(5_008, len); // tiền tố độ dài 2 byte, đệm đến bội 16
 
         card.select();
         expectSw(CardConstants.SW_SECURITY_STATUS, () -> card.readPhoto(len));
@@ -358,12 +358,12 @@ class BusCardAppletTest {
         assertArrayEquals(jpeg, card.readPhoto(len));
     }
 
-    // ------------------------------------------------------------------ helpers
+    // ------------------------------------------------------------------ hàm hỗ trợ
 
     private void topUp(long amount) {
         card.verifyPin(PIN);
         card.topUp(issuer, amount, NOW);
-        card.select(); // end the PIN session like a real kiosk would
+        card.select(); // kết thúc phiên PIN như máy bán vé thật
     }
 
     private TxRecord tapFlat(int route, long fare) {

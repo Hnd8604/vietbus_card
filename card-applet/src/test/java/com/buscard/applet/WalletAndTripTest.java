@@ -31,7 +31,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Spec 4-7: wallet, taps, monthly pass and the checks made when tapping. */
+/** Đặc tả 4-7: ví, quẹt thẻ, vé tháng và các kiểm tra khi quẹt. */
 class WalletAndTripTest {
 
     private static final int NO_FUNDS = CardConstants.SW_INSUFFICIENT_FUNDS;
@@ -58,7 +58,7 @@ class WalletAndTripTest {
         return f;
     }
 
-    // ------------------------------------------------------------------ top-up
+    // ------------------------------------------------------------------ nạp tiền
 
     @Test
     void theWalletCapCanBeReachedButNotExceeded() {
@@ -101,7 +101,7 @@ class WalletAndTripTest {
         assertEquals(NOW, tx.time());
     }
 
-    // ------------------------------------------------------------------ issuer authorization
+    // ------------------------------------------------------------------ cho phép của bên phát hành
 
     @Test
     void aTopUpCannotBeReplayedWithOrWithoutANewChallenge() {
@@ -121,7 +121,7 @@ class WalletAndTripTest {
         CardFixture f = CardFixture.active();
         f.client.verifyPin(PIN);
         byte[] payload = CardFixture.topUpPayload(20_000);
-        // The thief asks the issuer to authorize card 2, but with card 1's challenge.
+        // Kẻ trộm xin bên phát hành cho phép thẻ 2, nhưng dùng chuỗi thử thách của thẻ 1.
         byte[] sig = ISSUER.sign(f.challenge(), CardIds.toBytes("BC2026000002"), CardConstants.INS_TOP_UP, payload);
         byte[] before = f.snapshot();
         assertEquals(hex(CardConstants.SW_ISSUER_AUTH_FAILED),
@@ -165,7 +165,7 @@ class WalletAndTripTest {
                         hex(signedFor) + " signature used for " + hex(sent));
                 assertArrayEquals(before, f.snapshot());
             }
-            f.client.verifyPin(PIN); // the PIN is unchanged too
+            f.client.verifyPin(PIN); // PIN cũng không đổi
             byte[] good = CardCodec.concat(payload, f.issuerSignature(f.challenge(), sent, payload));
             assertEquals(CardConstants.SW_OK, f.sw(sent, good), "control: the right signature works");
         }
@@ -220,14 +220,14 @@ class WalletAndTripTest {
         f.client.select();
         f.client.verifyPin(PIN);
         assertEquals(hex(CardConstants.SW_CONDITIONS), hex(f.sw(CardConstants.INS_TOP_UP, cmd)));
-        // ... and the cleared (all-zero) challenge is not accepted either.
+        // ... và chuỗi thử thách đã xóa (toàn 0) cũng không được chấp nhận.
         byte[] payload = CardFixture.topUpPayload(20_000);
         byte[] zero = CardCodec.concat(payload, f.issuerSignature(new byte[16], CardConstants.INS_TOP_UP, payload));
         assertEquals(hex(CardConstants.SW_CONDITIONS), hex(f.sw(CardConstants.INS_TOP_UP, zero)));
         assertEquals(0, f.client.getInfo().balance());
     }
 
-    // ------------------------------------------------------------------ one VND short
+    // ------------------------------------------------------------------ thiếu một đồng
 
     @Test
     void flatFareOneVndShort() {
@@ -296,7 +296,7 @@ class WalletAndTripTest {
         assertTrue(f.client.getInfo().onBoard());
     }
 
-    // ------------------------------------------------------------------ 32-bit edges in fares
+    // ------------------------------------------------------------------ biên 32 bit trong giá vé
 
     @ParameterizedTest
     @ValueSource(longs = {10_000_001L, 0x7FFFFFFFL, 0x80000000L, 0xFFFFFFFFL})
@@ -320,7 +320,7 @@ class WalletAndTripTest {
                 () -> f.client.tapIn(FLAT_ROUTE, 1, NOW.plusHours(1), fare, penalty, RouteMode.FLAT));
     }
 
-    // ------------------------------------------------------------------ flat trips
+    // ------------------------------------------------------------------ chuyến đồng hạng
 
     @Test
     void flatTapRecordsRouteStationAndTimeAndOpensNoTrip() {
@@ -341,7 +341,7 @@ class WalletAndTripTest {
         TxRecord tx = f.client.tapIn(FLAT_ROUTE, 1, NOW, 7_000, 15_000, RouteMode.FLAT);
         assertEquals(7_000, tx.amount());
         assertFalse(tx.penaltyApplied());
-        // A closed trip leaves no penalty behind.
+        // Chuyến đã đóng không để lại tiền phạt.
         f.tapDistance(DISTANCE_ROUTE, 5_000, NOW);
         f.client.tapOut(DISTANCE_ROUTE, 2, NOW, 5_000);
         assertFalse(f.client.tapIn(FLAT_ROUTE, 1, NOW, 1_000, 15_000, RouteMode.FLAT).penaltyApplied());
@@ -349,7 +349,7 @@ class WalletAndTripTest {
 
     @Test
     void aFullDiscountIsARideForZeroNotAPassRide() {
-        CardFixture f = CardFixture.active(); // empty wallet
+        CardFixture f = CardFixture.active(); // ví rỗng
         TxRecord flat = f.tapFlat(FLAT_ROUTE, 0, NOW);
         assertEquals(0, flat.amount());
         assertFalse(flat.passUsed());
@@ -371,7 +371,7 @@ class WalletAndTripTest {
         assertArrayEquals(before, f.snapshot());
     }
 
-    // ------------------------------------------------------------------ distance trips
+    // ------------------------------------------------------------------ chuyến theo chặng
 
     @Test
     void boardingRecordsTheTripInPublicInfo() {
@@ -431,7 +431,7 @@ class WalletAndTripTest {
         assertEquals(36_000, out.balanceAfter());
     }
 
-    // ------------------------------------------------------------------ card expiry
+    // ------------------------------------------------------------------ hạn thẻ
 
     @ParameterizedTest
     @CsvSource({"2026-11-30, 2026-12-01", "2026-12-31, 2027-01-01", "2028-02-29, 2028-03-01", "2027-12-31, 2028-01-01",
@@ -472,7 +472,7 @@ class WalletAndTripTest {
         f.tapFlat(FLAT_ROUTE, 0, NOW);
     }
 
-    // ------------------------------------------------------------------ monthly pass
+    // ------------------------------------------------------------------ vé tháng
 
     @Test
     void buyingAPassDebitsAndRecordsIt() {
@@ -563,7 +563,7 @@ class WalletAndTripTest {
 
     @Test
     void aForgottenTripMadeWhileThePassWasValidIsNotPenalizedAfterThePassExpires() {
-        // Spec 6: rides made while the pass is valid are free. docs/API.md: the penalty belongs to the forgotten trip.
+        // Đặc tả 6: chuyến đi khi vé tháng còn hạn là miễn phí. docs/API.md: tiền phạt thuộc về chuyến quên quẹt.
         LocalDate expiry = TODAY.plusDays(30);
         CardFixture f = withPass(PassType.SINGLE_ROUTE, DISTANCE_ROUTE, expiry, 50_000);
         assertTrue(f.tapDistance(DISTANCE_ROUTE, 5_000, expiry.atTime(8, 0)).passUsed());
@@ -574,7 +574,7 @@ class WalletAndTripTest {
 
     @Test
     void aChargedRideIsNotMarkedAsAPassRide() {
-        // Open trip on the pass route (free), then a normally charged ride on a route the pass does not cover.
+        // Chuyến đang mở trên tuyến của vé tháng (miễn phí), rồi một chuyến trừ tiền bình thường trên tuyến vé tháng không bao phủ.
         CardFixture f = withPass(PassType.SINGLE_ROUTE, DISTANCE_ROUTE, TODAY.plusDays(30), 50_000);
         f.tapDistance(DISTANCE_ROUTE, 5_000, NOW);
         TxRecord tx = f.client.tapIn(FLAT_ROUTE, 1, NOW.plusHours(1), 7_000, 15_000, RouteMode.FLAT);
@@ -584,7 +584,7 @@ class WalletAndTripTest {
 
     @Test
     void notHavingThePenaltyIsNotReportedAsAPassForAnotherRoute() {
-        // The pass does cover this route; what is missing is money for the previous trip's penalty.
+        // Vé tháng có bao phủ tuyến này; thứ còn thiếu là tiền cho tiền phạt của chuyến trước.
         CardFixture f = withPass(PassType.SINGLE_ROUTE, FLAT_ROUTE, TODAY.plusDays(30), 5_000);
         f.tapDistance(DISTANCE_ROUTE, 5_000, NOW);
         f.assertRefusedUnchanged(NO_FUNDS,

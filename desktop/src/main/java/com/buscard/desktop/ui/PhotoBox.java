@@ -13,7 +13,7 @@ import javax.swing.JLabel;
 import javax.swing.SwingConstants;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
-/** Portrait preview. */
+/** Xem trước ảnh chân dung. */
 final class PhotoBox extends JLabel {
 
     private static final int WIDTH = 120;
@@ -41,7 +41,7 @@ final class PhotoBox extends JLabel {
                 Math.max(1, (int) (img.getHeight() * scale)), Image.SCALE_SMOOTH)));
     }
 
-    /** Lets the operator pick an image file; null when cancelled. */
+    /** Cho người vận hành chọn file ảnh; null khi bị hủy. */
     File chooseFile() {
         JFileChooser chooser = new JFileChooser();
         chooser.setFileFilter(new FileNameExtensionFilter("Hình ảnh (JPG, PNG)", "jpg", "jpeg", "png"));

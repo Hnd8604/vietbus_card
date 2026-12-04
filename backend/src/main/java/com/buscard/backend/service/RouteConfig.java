@@ -8,7 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
-/** A route's fare policy and stops, either as configured now or as one version of its history. */
+/** Chính sách giá vé và trạm dừng của một tuyến, theo cấu hình hiện tại hoặc theo một phiên bản trong lịch sử. */
 public record RouteConfig(int routeId, RouteMode mode, long baseFare, long farePerStation, long maxFare,
                           long monthlyPassPrice, Map<Integer, Integer> sequenceByStation) {
 

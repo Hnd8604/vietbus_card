@@ -14,8 +14,8 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 
 /**
- * Ties every TOP_UP and BUY_PASS record to a signature the issuer gave out. All calls happen while the card row is
- * locked, so signing and posting for one card cannot interleave.
+ * Gắn mỗi bản ghi TOP_UP và BUY_PASS với một chữ ký bên phát hành đã cấp. Mọi lời gọi diễn ra khi dòng thẻ đang bị
+ * khóa, nên việc ký và gửi bản ghi cho cùng một thẻ không thể xen kẽ nhau.
  */
 @Service
 public class TopUpVoucherService {
@@ -24,7 +24,7 @@ public class TopUpVoucherService {
         PAID, TRANSFER, EXEMPT, NONE
     }
 
-    /** The outcome, and for a pass the voucher whose signed expiry the pass gets. */
+    /** Kết quả, và với vé tháng là phiếu mà vé tháng nhận hạn dùng đã ký của nó. */
     record Redemption(Match match, TopUpVoucherEntity voucher) {
     }
 
@@ -48,13 +48,13 @@ public class TopUpVoucherService {
                 clock.instant()));
     }
 
-    /** Uses up the voucher behind a TOP_UP record. One accepted transfer voids the card's other transfer vouchers. */
+    /** Dùng hết phiếu đứng sau một bản ghi TOP_UP. Một khoản chuyển được chấp nhận sẽ hủy các phiếu chuyển khác của thẻ. */
     Match redeem(CardEntity card, TxRecord record) {
         return redeem(card, record, vouchers.findMatching(card.getCardId(), record.amount(), record.time()),
                 Kind.TOP_UP, UpgradeMarkers.TOP_UP_VOUCHERS).match();
     }
 
-    /** The same for a BUY_PASS record, matched on price, minute, signed type and route. */
+    /** Tương tự với bản ghi BUY_PASS, khớp theo giá, phút, loại đã ký và tuyến. */
     Redemption redeemPass(CardEntity card, TxRecord record) {
         PassType type = record.purchasedPassType();
         List<TopUpVoucherEntity> matching = type == null ? List.of()
@@ -74,13 +74,13 @@ public class TopUpVoucherService {
                 return new Redemption(Match.PAID, v);
             }
         }
-        // A used or void voucher means it was signed after the upgrade, whatever date the payload carried.
+        // Phiếu đã dùng hoặc đã hủy nghĩa là nó được ký sau khi nâng cấp, bất kể payload mang ngày nào.
         boolean exempt = matching.isEmpty() && card.getIssuedAt().isBefore(markers.since(marker))
                 && markers.before(marker, record.time());
         return new Redemption(exempt ? Match.EXEMPT : Match.NONE, null);
     }
 
-    /** Called when what is owed moves on to yet another card. */
+    /** Gọi khi khoản nợ được chuyển tiếp sang một thẻ khác nữa. */
     void voidTransfers(String cardId) {
         vouchers.voidUnusedTransfers(cardId, Kind.TOP_UP);
         vouchers.voidUnusedTransfers(cardId, Kind.BUY_PASS);

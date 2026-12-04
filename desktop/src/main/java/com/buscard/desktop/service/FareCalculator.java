@@ -4,7 +4,7 @@ import com.buscard.common.CardConstants.Category;
 import com.buscard.desktop.net.Api.Route;
 import com.buscard.desktop.net.Api.Station;
 
-/** Same fare rules as the backend, so a terminal can charge offline. */
+/** Cùng quy tắc giá vé như backend, để máy quẹt có thể trừ tiền khi ngoại tuyến. */
 public final class FareCalculator {
 
     private FareCalculator() {
@@ -18,17 +18,17 @@ public final class FareCalculator {
         };
     }
 
-    /** FLAT: the fare. DISTANCE: minimum balance to board. */
+    /** FLAT: giá vé. DISTANCE: số dư tối thiểu để được lên xe. */
     public static long boarding(Route route, Category category) {
         return discounted(route.baseFare(), category);
     }
 
-    /** Charged when a DISTANCE trip on {@code route} was never closed. */
+    /** Trừ khi một chuyến DISTANCE trên {@code route} chưa từng đóng. */
     public static long penalty(Route route, Category category) {
         return discounted(route.maxFare(), category);
     }
 
-    /** {@code from} null (station no longer on the route): the maximum fare. */
+    /** {@code from} null (trạm không còn trên tuyến): giá tối đa. */
     public static long distance(Route route, Station from, Station to, Category category) {
         if (from == null) {
             return penalty(route, category);

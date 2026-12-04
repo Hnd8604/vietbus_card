@@ -6,7 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 
-/** Server-side session. Only the SHA-256 of the bearer token is stored. */
+/** Phiên phía server. Chỉ lưu SHA-256 của bearer token. */
 @Entity
 @Table(name = "auth_tokens")
 public class AuthTokenEntity {

@@ -49,7 +49,7 @@ class BusCardBackendApplicationTests extends ApiTestSupport {
 
     @Test
     void fareCalculationAppliesDiscountsCorrectly() {
-        // Route 1 is FLAT (7,000 VND)
+        // Tuyến 1 là FLAT (7.000 VND)
         var normalQuote = fareService.quoteTrip(1, Category.NORMAL, null, null);
         assertEquals(7_000, normalQuote.fare());
 
@@ -59,12 +59,12 @@ class BusCardBackendApplicationTests extends ApiTestSupport {
         var elderlyQuote = fareService.quoteTrip(1, Category.ELDERLY, null, null);
         assertEquals(0, elderlyQuote.fare());
 
-        // Route 86 is DISTANCE (Ga HN -> Long Bien: 2 stops => 5000 + 2*2500 = 10000)
+        // Tuyến 86 là DISTANCE (Ga HN -> Long Biên: 2 trạm => 5000 + 2*2500 = 10000)
         var distQuote = fareService.quoteTrip(86, Category.NORMAL, 8601, 8603);
         assertEquals(RouteMode.DISTANCE, distQuote.mode());
         assertEquals(10_000, distQuote.fare());
 
-        // Monthly pass single route (Route 1: 140,000)
+        // Vé tháng một tuyến (Tuyến 1: 140.000)
         assertEquals(140_000, fareService.quoteMonthlyPass(PassType.SINGLE_ROUTE, 1, Category.NORMAL));
         assertEquals(70_000, fareService.quoteMonthlyPass(PassType.SINGLE_ROUTE, 1, Category.STUDENT));
     }

@@ -6,7 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Canned report data for tests and screenshots: 7 days x 3 routes. */
+/** Dữ liệu báo cáo soạn sẵn cho test và ảnh chụp màn hình: 7 ngày x 3 tuyến. */
 public final class SampleData {
 
     private SampleData() {

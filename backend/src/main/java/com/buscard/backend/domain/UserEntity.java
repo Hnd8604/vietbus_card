@@ -10,7 +10,7 @@ import java.time.Instant;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** Operator account. */
+/** Tài khoản người vận hành. */
 @Entity
 @Table(name = "app_users")
 public class UserEntity {

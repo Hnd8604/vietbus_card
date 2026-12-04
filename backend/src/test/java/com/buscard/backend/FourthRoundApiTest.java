@@ -21,8 +21,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
 
 /**
- * Reproductions of the fourth verification round (Q6), each written before its fix: records at stops or routes the
- * backend does not know (M1), and honest cards judged by a fare table changed after the ride (M2).
+ * Tái hiện các lỗi của vòng kiểm định thứ tư (Q6), mỗi test viết trước khi sửa: bản ghi tại trạm hoặc tuyến mà
+ * backend không biết (M1), và thẻ trung thực bị xét theo bảng giá đã đổi sau chuyến đi (M2).
  */
 @Import(SpecClockConfig.class)
 class FourthRoundApiTest extends ApiTestSupport {
@@ -90,27 +90,27 @@ class FourthRoundApiTest extends ApiTestSupport {
         return id;
     }
 
-    // ------------------------------------------------------------------ M1: unknown stops and routes
+    // ------------------------------------------------------------------ M1: trạm và tuyến không xác định
 
-    /** A1: a tap-out at a stop the route never had closes the trip for free unless it is caught. */
+    /** A1: lần quẹt xuống tại trạm tuyến chưa từng có sẽ đóng chuyến miễn phí nếu không bị bắt. */
     @Test
     void tapOutAtAnUnknownStopIsFraud() throws Exception {
         Card c = activeCard();
         topUp(c, 1, 100_000, 100_000).expect(200);                                             // #1
         LocalDateTime t = RECENT.plusMinutes(1);
-        tx(c, 2, TxType.TAP_IN, 0, 100_000, 86, 8601, t, 0).expect(200);                       // #2 real
+        tx(c, 2, TxType.TAP_IN, 0, 100_000, 86, 8601, t, 0).expect(200);                       // #2 thật
         String a3 = tx(c, 3, TxType.TAP_OUT, 0, 100_000, 86, 9999, t.plusMinutes(10), 0).expect(200)
-                .text("anomaly");                                                              // #3 no such stop
+                .text("anomaly");                                                              // #3 không có trạm này
         tx(c, 4, TxType.TAP_IN, 7_000, 93_000, 1, 101, t.plusMinutes(20), 0).expect(200);      // #4
         assertTrue(has(a3, "UNKNOWN_STOP"), "#3 " + a3);
         assertEquals("FRAUD", banSource(c));
-        // the unknown stop does not close the distance trip as a completed free ride
+        // trạm không xác định không đóng chuyến theo chặng như một chuyến miễn phí đã hoàn tất
         JsonNode trip86 = trip(c, 86);
         assertTrue(!"COMPLETED".equals(trip86.path("status").asText()), "trip 86: " + trip86);
         assertTrue(audit("FRAUD_DETECTED", c.id()) != null);
     }
 
-    /** A2: a tap-in on a route that does not exist, with a zero "penalty" for the open distance trip. */
+    /** A2: lần quẹt lên trên tuyến không tồn tại, với "tiền phạt" bằng 0 cho chuyến theo chặng đang mở. */
     @Test
     void tapInOnAnUnknownRouteIsFraudAndItsPenaltyIsChecked() throws Exception {
         Card c = activeCard();
@@ -124,7 +124,7 @@ class FourthRoundApiTest extends ApiTestSupport {
         assertEquals("FRAUD", banSource(c));
     }
 
-    /** A3: a tap-in at a stop the route does not have, then a free tap-out. */
+    /** A3: lần quẹt lên tại trạm tuyến không có, rồi quẹt xuống miễn phí. */
     @Test
     void boardingAtAnUnknownStopIsFraud() throws Exception {
         Card c = activeCard();
@@ -138,7 +138,7 @@ class FourthRoundApiTest extends ApiTestSupport {
         assertEquals("FRAUD", banSource(c));
     }
 
-    /** A stop of another route is not a stop of this one. */
+    /** Trạm của tuyến khác không phải trạm của tuyến này. */
     @Test
     void stopOfAnotherRouteIsUnknown() throws Exception {
         Card c = activeCard();
@@ -149,7 +149,7 @@ class FourthRoundApiTest extends ApiTestSupport {
         assertEquals("FRAUD", banSource(c));
     }
 
-    /** A station that only existed in a configuration retired more than 30 days before the ride is unknown. */
+    /** Trạm chỉ có trong một cấu hình đã ngừng hơn 30 ngày trước chuyến đi là không xác định. */
     @Test
     void stopRetiredMoreThanThirtyDaysBeforeTheRideIsUnknown() throws Exception {
         clock.freezeAt(LocalDateTime.now().minusDays(40));
@@ -174,9 +174,9 @@ class FourthRoundApiTest extends ApiTestSupport {
         assertNull(blacklistEntry(d.id()));
     }
 
-    // ------------------------------------------------------------------ M2: fare changes
+    // ------------------------------------------------------------------ M2: thay đổi giá vé
 
-    /** D1: the terminal still charged the old flat fare after the admin raised it. */
+    /** D1: máy vẫn tính giá đồng hạng cũ sau khi admin tăng giá. */
     @Test
     void priceRaiseDoesNotFlagAnHonestCard() throws Exception {
         int id = newRoute("FLAT", 7_000, 0, 7_000, 1, 2);
@@ -186,13 +186,13 @@ class FourthRoundApiTest extends ApiTestSupport {
         tx(c, 2, TxType.TAP_IN, 7_000, 93_000, id, 1, t, 0).expect(200);
         put(ADMIN, "/api/routes/" + id, route(id, "FLAT", 8_000, 0, 8_000, 1, 2)).expect(200);
         assertNull(tx(c, 3, TxType.TAP_IN, 7_000, 86_000, id, 1, t.plusMinutes(5), 0).expect(200).text("anomaly"));
-        // a terminal that already has the new fare is right too
+        // máy đã có giá mới cũng đúng
         assertNull(tx(c, 4, TxType.TAP_IN, 8_000, 78_000, id, 2, t.plusMinutes(6), 0).expect(200).text("anomaly"));
         assertNull(blacklistEntry(c.id()));
-        // the API still shows only the current configuration
+        // API vẫn chỉ hiển thị cấu hình hiện tại
         assertEquals(8_000, get(TERMINAL, "/api/fares/quote?routeId=" + id).expect(200).num("fare"));
 
-        // less than every fare in force is still fraud
+        // thấp hơn mọi giá vé đang hiệu lực vẫn là gian lận
         Card d = activeCard();
         topUp(d, 1, 100_000, 100_000).expect(200);
         String a2 = tx(d, 2, TxType.TAP_IN, 6_000, 94_000, id, 1, t.plusMinutes(7), 0).expect(200).text("anomaly");
@@ -200,20 +200,20 @@ class FourthRoundApiTest extends ApiTestSupport {
         assertEquals("FRAUD", banSource(d));
     }
 
-    /** A cut fare: the record charged at the old, higher fare arrives after the change. */
+    /** Giảm giá: bản ghi tính theo giá cũ cao hơn đến sau khi đổi. */
     @Test
     void priceCutThenLateRecordAtTheOldFareIsNotFlagged() throws Exception {
         int id = newRoute("FLAT", 8_000, 0, 8_000, 1, 2);
         Card c = activeCard();
         topUp(c, 1, 100_000, 100_000).expect(200);
         LocalDateTime t = RECENT.plusMinutes(1);
-        // #2 tapped offline at 8,000 before the cut
+        // #2 quẹt ngoại tuyến với 8.000 trước khi giảm
         put(ADMIN, "/api/routes/" + id, route(id, "FLAT", 7_000, 0, 7_000, 1, 2)).expect(200);
         assertNull(tx(c, 2, TxType.TAP_IN, 8_000, 92_000, id, 1, t, 0).expect(200).text("anomaly"));
         assertNull(blacklistEntry(c.id()));
     }
 
-    /** A station added to the route can be tapped at, and distance fares count it. */
+    /** Trạm mới thêm vào tuyến có thể quẹt được, và giá theo chặng tính cả nó. */
     @Test
     void newStationCanBeUsed() throws Exception {
         int id = newRoute("DISTANCE", 5_000, 1_000, 12_000, 1, 2);
@@ -226,7 +226,7 @@ class FourthRoundApiTest extends ApiTestSupport {
         assertNull(blacklistEntry(c.id()));
     }
 
-    /** A route deleted before anyone used it, while an offline terminal kept selling rides on it. */
+    /** Tuyến bị xóa trước khi có ai dùng, trong khi một máy ngoại tuyến vẫn tiếp tục bán chuyến trên đó. */
     @Test
     void deletedRouteStillPricesOfflineRidesInTheWindow() throws Exception {
         int id = newRoute("DISTANCE", 4_000, 1_000, 9_000, 1, 2, 3);
@@ -246,7 +246,7 @@ class FourthRoundApiTest extends ApiTestSupport {
         assertEquals(6_000, trip.path("fare").asLong());
     }
 
-    /** Q5 gap rule: the cheapest tap-out is judged by the fares in force around the ride, not today's. */
+    /** Quy tắc khoảng trống Q5: lần quẹt xuống rẻ nhất được xét theo giá vé có hiệu lực quanh chuyến đi, không phải hôm nay. */
     @Test
     void gapRuleUsesTheFareInForceAtTheRide() throws Exception {
         int id = newRoute("DISTANCE", 5_000, 1_000, 12_000, 1, 2, 3);
@@ -255,7 +255,7 @@ class FourthRoundApiTest extends ApiTestSupport {
         LocalDateTime t = RECENT.plusMinutes(1);
         tx(c, 2, TxType.TAP_IN, 0, 100_000, id, 1, t, 0).expect(200);
         put(ADMIN, "/api/routes/" + id, route(id, "DISTANCE", 6_000, 1_000, 12_000, 1, 2, 3)).expect(200);
-        // #3 tap-out 1 -> 1 at the old base fare 5,000, not delivered yet
+        // #3 quẹt xuống 1 -> 1 với giá cơ bản cũ 5.000, chưa gửi lên
         assertEquals("COUNTER_GAP", tx(c, 4, TxType.TAP_IN, 7_000, 88_000, 1, 101, t.plusMinutes(5), 0)
                 .expect(200).text("anomaly"));
         assertNull(blacklistEntry(c.id()));
@@ -264,7 +264,7 @@ class FourthRoundApiTest extends ApiTestSupport {
         assertNull(blacklistEntry(c.id()));
     }
 
-    /** The penalty for a forgotten tap-out at the maximum fare in force when the terminal charged it. */
+    /** Tiền phạt quên quẹt xuống theo giá tối đa có hiệu lực khi máy tính tiền. */
     @Test
     void penaltyAtTheOldMaximumFareIsNotFlagged() throws Exception {
         int id = newRoute("DISTANCE", 5_000, 1_000, 12_000, 1, 2, 3);
@@ -276,7 +276,7 @@ class FourthRoundApiTest extends ApiTestSupport {
         assertNull(tx(c, 3, TxType.TAP_IN, 19_000, 81_000, 1, 101, t.plusMinutes(5), PENALTY).expect(200)
                 .text("anomaly"));
         assertNull(blacklistEntry(c.id()));
-        // a penalty below every maximum fare in force is still fraud
+        // tiền phạt dưới mọi giá tối đa đang hiệu lực vẫn là gian lận
         Card d = activeCard();
         topUp(d, 1, 100_000, 100_000).expect(200);
         tx(d, 2, TxType.TAP_IN, 0, 100_000, id, 1, t, 0).expect(200);

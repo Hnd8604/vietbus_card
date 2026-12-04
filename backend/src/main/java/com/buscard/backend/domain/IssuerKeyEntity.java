@@ -6,7 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 
-/** Persisted issuer RSA-1024 key pair used to authorize sensitive card commands. */
+/** Cặp khóa RSA-1024 của bên phát hành được lưu trữ, dùng để cho phép các lệnh nhạy cảm trên thẻ. */
 @Entity
 @Table(name = "issuer_keys")
 public class IssuerKeyEntity {
@@ -18,7 +18,7 @@ public class IssuerKeyEntity {
     @Column(name = "public_key_x509", nullable = false, columnDefinition = "TEXT")
     private String publicKeyX509;
 
-    /** AES-GCM sealed PKCS#8 (see KeyVault). */
+    /** PKCS#8 được niêm phong bằng AES-GCM (xem KeyVault). */
     @Column(name = "private_key_pkcs8", nullable = false, columnDefinition = "TEXT")
     private String privateKeyPkcs8;
 

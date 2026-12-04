@@ -19,7 +19,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.UIManager;
 
-/** Shared modern color palette, FlatLaf properties, and rounded card helpers for VietBus Desktop. */
+/** Bảng màu hiện đại dùng chung, thuộc tính FlatLaf và hàm hỗ trợ thẻ bo tròn cho VietBus Desktop. */
 public final class UiTheme {
 
     public static final Color BG_CANVAS = new Color(0xF1F5F9);      // Slate-100
@@ -36,10 +36,10 @@ public final class UiTheme {
     public static final Color WARNING_BG = new Color(0xFFFBEB);
     public static final Color DANGER = new Color(0xDC2626);         // Red-600
     public static final Color DANGER_BG = new Color(0xFEF2F2);
-    public static final Color CONSOLE_BG = new Color(0x0F172A);     // Dark terminal
-    public static final Color CONSOLE_FG = new Color(0x38BDF8);     // Cyan text
+    public static final Color CONSOLE_BG = new Color(0x0F172A);     // Nền máy quẹt tối
+    public static final Color CONSOLE_FG = new Color(0x38BDF8);     // Chữ màu cyan
 
-    /** Validated categorical order for charts: blue, amber, violet. */
+    /** Thứ tự màu phân loại đã kiểm định cho biểu đồ: xanh dương, hổ phách, tím. */
     public static final Color[] SERIES = {new Color(0x0284C7), new Color(0xD97706), new Color(0x7C3AED)};
 
     private static final String FAMILY = pickFamily("Segoe UI", "Noto Sans", "Arial");
@@ -89,7 +89,7 @@ public final class UiTheme {
         return b;
     }
 
-    /** Transparent left-aligned row. */
+    /** Dòng trong suốt căn trái. */
     public static JPanel row(Component... parts) {
         JPanel p = new JPanel(new WrapLayout(FlowLayout.LEFT, 8, 4));
         p.setOpaque(false);
@@ -99,7 +99,7 @@ public final class UiTheme {
         return p;
     }
 
-    /** Transparent label/field grid, one pair per line. */
+    /** Lưới nhãn/ô nhập trong suốt, mỗi dòng một cặp. */
     public static JPanel form(Object... labelsAndFields) {
         JPanel p = new JPanel(new GridBagLayout());
         p.setOpaque(false);
@@ -118,7 +118,7 @@ public final class UiTheme {
         return p;
     }
 
-    /** Fixed-width column whose cards keep their natural height. */
+    /** Cột độ rộng cố định mà các thẻ bên trong giữ chiều cao tự nhiên. */
     public static JPanel side(JPanel column, int width) {
         JPanel p = new JPanel(new BorderLayout());
         p.setOpaque(false);
@@ -127,7 +127,7 @@ public final class UiTheme {
         return p;
     }
 
-    /** Root panel of a screen. */
+    /** Panel gốc của một màn hình. */
     public static void screen(JPanel p) {
         p.setLayout(new BorderLayout(14, 14));
         p.setBackground(BG_CANVAS);
@@ -155,7 +155,7 @@ public final class UiTheme {
         UIManager.put("defaultFont", base);
     }
 
-    /** Creates a clean white rounded card panel with a bold header label. */
+    /** Tạo panel thẻ bo tròn màu trắng gọn gàng với nhãn tiêu đề in đậm. */
     public static JPanel createSectionCard(String title, JPanel body) {
         JPanel card = new JPanel(new BorderLayout(0, 10));
         card.setBackground(BG_CARD);

@@ -1,11 +1,11 @@
 package com.buscard.applet;
 
 /**
- * Applet constants: APDU instructions, status words, card states, domain codes, sizes and memory layouts.
- * An interface of constants, like {@code javacard.framework.ISO7816}: the applet and its command classes
- * implement it, so {@code BusCardApplet.X} still names every constant.
+ * Hằng số của applet: lệnh APDU, status word, trạng thái thẻ, mã nghiệp vụ, kích thước và bố cục bộ nhớ.
+ * Là một interface chứa hằng số, giống {@code javacard.framework.ISO7816}: applet và các lớp lệnh
+ * implement nó, nên {@code BusCardApplet.X} vẫn gọi được mọi hằng số.
  *
- * <p>Keep in sync with {@code com.buscard.common.CardConstants}.
+ * <p>Giữ đồng bộ với {@code com.buscard.common.CardConstants}.
  */
 interface AppletConstants {
 
@@ -33,7 +33,7 @@ interface AppletConstants {
     byte INS_PERSONALIZE = (byte) 0x60;
     byte INS_ACTIVATE = (byte) 0x61;
 
-    // ---------------------------------------------------------------- status words
+    // ---------------------------------------------------------------- status word
     short SW_INSUFFICIENT_FUNDS = (short) 0x6A90;
     short SW_CARD_EXPIRED = (short) 0x6A91;
     short SW_CARD_BLOCKED = (short) 0x6A92;
@@ -43,17 +43,17 @@ interface AppletConstants {
     short SW_ISSUER_AUTH_FAILED = (short) 0x6A96;
     short SW_PIN_BLOCKED = (short) 0x6983;
     short SW_PIN_TRIES_BASE = (short) 0x63C0;
-    /** GET_LAST_TX on a card that has not made any transaction yet. */
+    /** GET_LAST_TX trên thẻ chưa thực hiện giao dịch nào. */
     short SW_NO_RECORD = (short) 0x6A88;
 
-    // ---------------------------------------------------------------- card states
+    // ---------------------------------------------------------------- trạng thái thẻ
     byte ST_INSTALLED = 1;
     byte ST_PERSONALIZED = 2;
     byte ST_ACTIVE = 3;
     byte ST_LOCKED = 4;
     byte ST_REVOKED = 5;
 
-    /** INTERNAL_AUTH P1: plain card authentication, or attestation that the PIN was verified in this session. */
+    /** INTERNAL_AUTH P1: xác thực thẻ thông thường, hoặc chứng thực rằng PIN đã được xác minh trong phiên này. */
     byte AUTH_PLAIN = 0x00;
     byte AUTH_PIN = 0x01;
 
@@ -61,16 +61,16 @@ interface AppletConstants {
     byte LOCK_PIN = 1;
     byte LOCK_ADMIN = 2;
 
-    /** Passenger categories are 0..CATEGORY_MAX (NORMAL, STUDENT, ELDERLY, DISABLED). */
+    /** Đối tượng hành khách là 0..CATEGORY_MAX (NORMAL, STUDENT, ELDERLY, DISABLED). */
     byte CATEGORY_MAX = 3;
 
-    // ---------------------------------------------------------------- domain codes
+    // ---------------------------------------------------------------- mã nghiệp vụ
     byte PASS_NONE = 0;
     byte PASS_SINGLE_ROUTE = 1;
     byte PASS_INTERLINE = 2;
 
-    byte ROUTE_FLAT = 0;      // fare charged at tap-in
-    byte ROUTE_DISTANCE = 1;  // fare charged at tap-out by number of stations
+    byte ROUTE_FLAT = 0;      // trừ tiền vé khi quẹt lên
+    byte ROUTE_DISTANCE = 1;  // trừ tiền vé khi quẹt xuống theo số trạm
 
     byte TX_TOP_UP = 1;
     byte TX_TAP_IN = 2;
@@ -80,11 +80,11 @@ interface AppletConstants {
     byte FLAG_PASS_USED = 0x01;
     byte FLAG_PENALTY = 0x02;
 
-    // ---------------------------------------------------------------- sizes
+    // ---------------------------------------------------------------- kích thước
     short CARD_ID_LEN = 16;
     short DATE_LEN = 4;        // YYYY(2) MM(1) DD(1)
     short DATETIME_LEN = 6;    // date(4) HH(1) mm(1)
-    short AMOUNT_LEN = 4;      // unsigned 32-bit VND, big endian
+    short AMOUNT_LEN = 4;      // VND không dấu 32 bit, big endian
     short CHALLENGE_LEN = 16;
     short RSA_BITS = 1024;
     short RSA_LEN = 128;
@@ -92,13 +92,13 @@ interface AppletConstants {
     byte PIN_MIN = 4;
     byte PIN_MAX = 8;
     short PROFILE_MAX = 192;
-    short BUY_PASS_LEN = 17;   // BUY_PASS payload, before the issuer signature
+    short BUY_PASS_LEN = 17;   // payload BUY_PASS, trước chữ ký bên phát hành
     short PHOTO_CHUNK = 224;
     short PHOTO_CHUNKS = 37;
-    short PHOTO_MAX = (short) (PHOTO_CHUNKS * PHOTO_CHUNK); // 8288 bytes
+    short PHOTO_MAX = (short) (PHOTO_CHUNKS * PHOTO_CHUNK); // 8288 byte
 
-    // Transaction record: cardId(16) counter(4) type(1) amount(4) balanceAfter(4)
-    //                     route(2) station(2) dateTime(6) flags(1)
+    // Bản ghi giao dịch: cardId(16) counter(4) type(1) amount(4) balanceAfter(4)
+    //                    route(2) station(2) dateTime(6) flags(1)
     short REC_COUNTER = 16;
     short REC_TYPE = 20;
     short REC_AMOUNT = 21;
@@ -109,11 +109,11 @@ interface AppletConstants {
     short REC_FLAGS = 39;
     short REC_LEN = 40;
 
-    // Scratch (RAM) layout
-    short S_DIGEST = 0;    // 32 bytes
-    short S_KEY = 32;      // 16 bytes: DEK material / IV
-    short S_AMOUNT = 48;   // 4 bytes: computed amount
-    short S_AMOUNT2 = 52;  // 4 bytes: second operand / result
-    short S_DATA = 64;     // 224 bytes: cipher in/out
+    // Bố cục vùng nhớ tạm (RAM)
+    short S_DIGEST = 0;    // 32 byte
+    short S_KEY = 32;      // 16 byte: vật liệu DEK / IV
+    short S_AMOUNT = 48;   // 4 byte: số tiền đã tính
+    short S_AMOUNT2 = 52;  // 4 byte: toán hạng thứ hai / kết quả
+    short S_DATA = 64;     // 224 byte: vào/ra của bộ mã hóa
     short SCRATCH_LEN = (short) (S_DATA + PHOTO_CHUNK);
 }

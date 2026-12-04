@@ -34,8 +34,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Card registry and administrative life cycle. Balance, counter and pass are never set here: they only follow
- * card-signed records (see {@link TransactionService}).
+ * Sổ đăng ký thẻ và vòng đời quản trị. Số dư, bộ đếm và vé tháng không bao giờ được gán ở đây: chúng chỉ đi theo
+ * bản ghi có chữ ký thẻ (xem {@link TransactionService}).
  */
 @Service
 public class CardService {
@@ -62,7 +62,7 @@ public class CardService {
         this.clock = clock;
     }
 
-    // ------------------------------------------------------------------ registration & queries
+    // ------------------------------------------------------------------ đăng ký & truy vấn
 
     public CardEntity registerCard(String cardId, String publicKeyBase64, Category category, LocalDate cardExpiry,
                                    Long passengerId) {
@@ -102,8 +102,8 @@ public class CardService {
     }
 
     /**
-     * After an admin changed a passenger's category: every card of theirs that is still in use follows, and stays
-     * marked until a counter reports that the chip was updated too. Runs in the caller's transaction.
+     * Sau khi admin đổi đối tượng của hành khách: mọi thẻ còn dùng của người đó đổi theo, và giữ dấu
+     * cho đến khi bộ đếm báo chip cũng đã được cập nhật. Chạy trong giao dịch của bên gọi.
      */
     void followPassengerCategory(long passengerId, Category category) {
         for (CardEntity listed : cards.findByPassengerId(passengerId)) {
@@ -153,9 +153,9 @@ public class CardService {
         };
     }
 
-    // ------------------------------------------------------------------ effective status
+    // ------------------------------------------------------------------ trạng thái hiệu lực
 
-    /** Keep in step with {@link #hasStatus}. */
+    /** Giữ đồng bộ với {@link #hasStatus}. */
     public CardStatus statusOf(CardEntity c) {
         return switch (c.getAdminStatus()) {
             case LOCKED -> CardStatus.LOCKED;
@@ -207,7 +207,7 @@ public class CardService {
         };
     }
 
-    // ------------------------------------------------------------------ life cycle
+    // ------------------------------------------------------------------ vòng đời
 
     public CardEntity lock(String cardId, String reason) {
         return change("CARD_LOCK", cardId, reason, card -> {
@@ -237,7 +237,7 @@ public class CardService {
     public CardEntity cancelLost(String cardId, String reason) {
         return change("CARD_CANCEL_LOST", cardId, reason, card -> {
             requireStatus(card, AdminStatus.LOST, "Thẻ không ở trạng thái báo mất");
-            // A card that was locked before it was lost stays locked.
+            // Thẻ đã bị khóa trước khi báo mất thì vẫn bị khóa.
             AdminStatus previous = card.getStatusBeforeLost() == null ? AdminStatus.NORMAL : card.getStatusBeforeLost();
             card.setStatusBeforeLost(null);
             setStatus(card, previous, reason);
@@ -252,7 +252,7 @@ public class CardService {
         });
     }
 
-    /** Gives an anonymous card an owner. */
+    /** Gán chủ cho một thẻ vô danh. */
     public CardEntity linkPassenger(String cardId, long passengerId) {
         return audit.audited("CARD_LINK_PASSENGER", cardId, "hành khách " + passengerId, () -> {
             CardEntity card = lockRow(cardId);
@@ -276,7 +276,7 @@ public class CardService {
         }
     }
 
-    /** Replaces a card, handing its reconciled balance and valid pass over to the new one. */
+    /** Thay thẻ, chuyển số dư đã đối soát và vé tháng còn hạn sang thẻ mới. */
     public CardEntity reissue(String oldCardId, String newCardId, String publicKeyBase64, LocalDate cardExpiry,
                               String reason) {
         return audit.audited("CARD_REISSUE", oldCardId, c -> "thẻ mới " + newCardId + ", chuyển "
@@ -288,14 +288,14 @@ public class CardService {
             if (owner == null) {
                 throw new ApiException(HttpStatus.CONFLICT, "Thẻ chưa gắn với hành khách nên không thể cấp lại");
             }
-            // The balance of a card caught cheating is not reconciled; an admin must clear the case first.
+            // Số dư của thẻ bị bắt gian lận không được đối soát; admin phải xử lý vụ việc trước.
             if (blacklist.find(oldCardId).filter(e -> e.getSource() == BlacklistSource.FRAUD).isPresent()) {
                 throw new ApiException(HttpStatus.CONFLICT,
                         "Thẻ đang bị nghi gian lận, cần xử lý và gỡ khỏi danh sách đen trước khi cấp lại");
             }
             CardEntity fresh = create(newCardId, publicKeyBase64, owner.getCategory(), cardExpiry, owner.getId());
             fresh.setReplaces(oldCardId);
-            // A transfer the old card never received is still owed to the passenger.
+            // Khoản chuyển mà thẻ cũ chưa nhận vẫn là khoản nợ hành khách.
             fresh.setPendingTransfer(old.getBalance() + old.getPendingTransfer());
             old.setPendingTransfer(0);
             vouchers.voidTransfers(oldCardId);
@@ -324,7 +324,7 @@ public class CardService {
         old.setTransferPassExpiry(null);
     }
 
-    /** Copies the chip state reported by a counter. Money, counter, pass and admin status are out of reach. */
+    /** Chép trạng thái chip do một bộ đếm báo về. Tiền, bộ đếm, vé tháng và trạng thái quản trị nằm ngoài phạm vi. */
     public CardEntity syncCard(String cardId, CardState state, LockReason lockReason, Category category,
                                LocalDate cardExpiry) {
         return audit.audited("CARD_SYNC", cardId, c -> "chip " + c.getState() + "/" + c.getLockReason(), () -> {
@@ -344,7 +344,7 @@ public class CardService {
             if (admin && cardExpiry != null) {
                 card.setCardExpiry(cardExpiry);
             }
-            // A passenger's card follows the passenger's category; the chip is reported, not obeyed.
+            // Thẻ của hành khách theo đối tượng của hành khách; chip chỉ được ghi nhận, không được tuân theo.
             if (category != null && category != card.getCategory()) {
                 if (admin && card.getPassengerId() == null) {
                     card.setCategory(category);
@@ -361,7 +361,7 @@ public class CardService {
         });
     }
 
-    // ------------------------------------------------------------------ helpers
+    // ------------------------------------------------------------------ hàm hỗ trợ
 
     private CardEntity change(String action, String cardId, String reason, Consumer<CardEntity> change) {
         return audit.audited(action, cardId, reason, () -> {
@@ -378,7 +378,7 @@ public class CardService {
         card.setUpdatedAt(clock.instant());
     }
 
-    /** Judged by the effective status: a card revoked on the chip is as final as one revoked by an admin. */
+    /** Xét theo trạng thái hiệu lực: thẻ bị thu hồi trên chip cũng là cuối cùng như thẻ bị admin thu hồi. */
     private void requireNotTerminal(CardEntity card) {
         CardStatus status = statusOf(card);
         if (status == CardStatus.REVOKED || status == CardStatus.REPLACED) {
@@ -415,7 +415,7 @@ public class CardService {
                 return key;
             }
         } catch (IllegalArgumentException e) {
-            // reported below
+            // báo bên dưới
         }
         throw new ApiException(HttpStatus.BAD_REQUEST, "Khóa công khai RSA-1024 không hợp lệ");
     }

@@ -16,7 +16,7 @@ import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** Server-side registry record for an issued VietBus smart card. */
+/** Bản ghi đăng ký phía server của một thẻ VietBus đã phát hành. */
 @Entity
 @Table(name = "cards")
 public class CardEntity {
@@ -59,7 +59,7 @@ public class CardEntity {
     @Column(name = "last_tx_counter", nullable = false)
     private long lastTxCounter;
 
-    /** SHA-256 of the DER public key; unique so two cards can never share a key. Null only for legacy duplicates. */
+    /** SHA-256 của khóa công khai dạng DER; là duy nhất để hai thẻ không bao giờ dùng chung khóa. Chỉ null với bản trùng cũ. */
     @Column(name = "public_key_hash", length = 64, unique = true)
     private String publicKeyHash;
 
@@ -86,7 +86,7 @@ public class CardEntity {
     @Column(name = "replaces", length = 16)
     private String replaces;
 
-    /** Reconciled balance of the replaced card still to be loaded onto this one. */
+    /** Số dư đã đối soát của thẻ bị thay thế, còn chờ nạp sang thẻ này. */
     @ColumnDefault("0")
     @Column(name = "pending_transfer", nullable = false)
     private long pendingTransfer;
@@ -102,7 +102,7 @@ public class CardEntity {
     @Column(name = "transfer_pass_expiry")
     private LocalDate transferPassExpiry;
 
-    /** The backend category changed and the chip has not been updated yet. */
+    /** Đối tượng ở backend đã đổi nhưng chip chưa được cập nhật. */
     @ColumnDefault("false")
     @Column(name = "category_pending_on_chip", nullable = false)
     private boolean categoryPendingOnChip;

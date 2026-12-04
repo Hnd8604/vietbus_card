@@ -1,6 +1,6 @@
 package com.buscard.common;
 
-/** A non-9000 status word from the card, with a passenger-facing Vietnamese message. */
+/** Status word khác 9000 từ thẻ, kèm thông báo tiếng Việt cho hành khách. */
 public class CardStatusException extends RuntimeException {
 
     private final int sw;
@@ -14,7 +14,7 @@ public class CardStatusException extends RuntimeException {
         return sw;
     }
 
-    /** Remaining PIN tries for SW 63Cx, otherwise -1. */
+    /** Số lần thử PIN còn lại với SW 63Cx, ngược lại là -1. */
     public int pinTriesRemaining() {
         return (sw & 0xFFF0) == 0x63C0 ? sw & 0x0F : -1;
     }

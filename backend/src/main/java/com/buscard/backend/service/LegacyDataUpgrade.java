@@ -11,7 +11,7 @@ import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Fills in data that databases created by earlier versions lack, before the web server accepts requests. Does nothing when complete. */
+/** Bổ sung dữ liệu còn thiếu ở cơ sở dữ liệu tạo bởi các phiên bản trước, trước khi web server nhận yêu cầu. Không làm gì nếu đã đủ. */
 @Component
 public class LegacyDataUpgrade implements SmartInitializingSingleton {
 

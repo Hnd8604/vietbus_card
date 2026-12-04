@@ -4,7 +4,7 @@ import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.Locale;
 
-/** VND formatting, independent of the machine's locale. */
+/** Định dạng VND, không phụ thuộc locale của máy. */
 public final class Money {
 
     private Money() {

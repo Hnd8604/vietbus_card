@@ -6,7 +6,7 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Insets;
 
-/** FlowLayout whose preferred height accounts for wrapping at the container's current width. */
+/** FlowLayout có chiều cao ưu tiên tính đến việc xuống dòng theo độ rộng hiện tại của container. */
 final class WrapLayout extends FlowLayout {
 
     WrapLayout(int align, int hgap, int vgap) {

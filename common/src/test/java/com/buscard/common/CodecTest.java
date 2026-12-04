@@ -20,7 +20,7 @@ class CodecTest {
         assertEquals(d, CardCodec.readDate(CardCodec.date(d), 0));
         LocalDateTime t = LocalDateTime.of(2026, 1, 2, 23, 59);
         assertEquals(t, CardCodec.readDateTime(CardCodec.dateTime(t), 0));
-        // The card compares dates as unsigned big-endian bytes.
+        // Thẻ so sánh ngày dưới dạng byte big-endian không dấu.
         assertTrue(java.util.Arrays.compareUnsigned(CardCodec.date(LocalDate.of(2026, 12, 1)),
                 CardCodec.date(LocalDate.of(2027, 1, 1))) < 0);
     }

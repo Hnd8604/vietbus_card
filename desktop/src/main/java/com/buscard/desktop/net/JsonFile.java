@@ -22,13 +22,13 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * One JSON document on disk. Writes go to a temp file that is moved over the target, so a crash leaves either the
- * old or the new content; a file that cannot be parsed is set aside, never overwritten.
+ * Một tài liệu JSON trên đĩa. Việc ghi đi vào file tạm rồi được chuyển đè lên file đích, nên khi sập chỉ còn lại
+ * nội dung cũ hoặc mới; file không phân tích được sẽ được để sang một bên, không bao giờ bị ghi đè.
  */
 final class JsonFile<T> {
 
     private static final ObjectMapper JSON = BackendClient.newMapper().enable(SerializationFeature.INDENT_OUTPUT);
-    /** Serializes users in this JVM; the lock file serializes other running copies of the app. */
+    /** Tuần tự hóa người dùng trong JVM này; file khóa tuần tự hóa các bản sao ứng dụng khác đang chạy. */
     private static final Object JVM_LOCK = new Object();
 
     private final Path file;
@@ -49,7 +49,7 @@ final class JsonFile<T> {
         }
     }
 
-    /** Read-modify-write under the file lock. */
+    /** Đọc-sửa-ghi dưới khóa file. */
     void update(Function<T, T> change) {
         synchronized (JVM_LOCK) {
             try {

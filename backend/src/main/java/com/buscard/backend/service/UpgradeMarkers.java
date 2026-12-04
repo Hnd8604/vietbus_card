@@ -12,8 +12,8 @@ import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.stereotype.Component;
 
 /**
- * Remembers when this database first ran with each check, i.e. the upgrade time of an older database. Data from
- * before a check existed is not judged by it.
+ * Ghi nhớ lần đầu cơ sở dữ liệu này chạy với mỗi bước kiểm tra, tức thời điểm nâng cấp của cơ sở dữ liệu cũ. Dữ liệu từ
+ * trước khi có một bước kiểm tra không bị xét theo nó.
  */
 @Component
 public class UpgradeMarkers implements SmartInitializingSingleton {
@@ -48,7 +48,7 @@ public class UpgradeMarkers implements SmartInitializingSingleton {
         return since.get(name);
     }
 
-    /** Card clocks have minute precision, so the minute of the upgrade itself counts as after it. */
+    /** Đồng hồ thẻ chính xác đến phút, nên chính phút nâng cấp được tính là sau nâng cấp. */
     public boolean before(String name, LocalDateTime cardTime) {
         return cardTime.isBefore(LocalDateTime.ofInstant(since(name), clock.getZone()).truncatedTo(ChronoUnit.MINUTES));
     }

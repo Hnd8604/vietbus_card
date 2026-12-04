@@ -32,7 +32,7 @@ import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 
-/** Issue, reissue and maintain the card in the slot. */
+/** Phát hành, cấp lại và bảo trì thẻ trong khe. */
 public final class AdminCardPanel extends CardPanel {
 
     private final SmartCardVisualPanel visual = new SmartCardVisualPanel();
@@ -121,7 +121,7 @@ public final class AdminCardPanel extends CardPanel {
         });
     }
 
-    /** Prefills the reissue form (from the card list). */
+    /** Điền sẵn form cấp lại (từ danh sách thẻ). */
     void prepareReissue(String cardToReplace) {
         oldCardId.setText(cardToReplace);
         reason.requestFocusInWindow();
@@ -167,7 +167,7 @@ public final class AdminCardPanel extends CardPanel {
         Dialogs.info(this, "Thẻ " + r.card().cardId() + " đã sẵn sàng.\n" + String.join("\n", r.steps()));
     }
 
-    /** Failures leave the card resumable; say so. */
+    /** Lỗi để thẻ ở trạng thái có thể tiếp tục; hãy nói rõ điều đó. */
     private void runIssue(Function<BusCardClient, IssueResult> work) {
         Async.card(this, () -> callCard(work), this::showIssued, t -> Dialogs.error(this, Errors.describe(t)
                 + (card != null && card.state() != CardState.INSTALLED

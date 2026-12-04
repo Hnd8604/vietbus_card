@@ -37,10 +37,10 @@ import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 
-/** Ticket machine: wallet, monthly pass, profile and history of the inserted card. */
+/** Máy bán vé: ví, vé tháng, hồ sơ và lịch sử của thẻ đang cắm. */
 public final class KioskPanel extends CardPanel {
 
-    /** One line of the history table: accepted, queued, or a trip. */
+    /** Một dòng của bảng lịch sử: đã chấp nhận, đang chờ, hoặc một chuyến đi. */
     private record Line(String time, String type, long amount, Long balance, String place, String state) {
     }
 
@@ -183,7 +183,7 @@ public final class KioskPanel extends CardPanel {
         return tab;
     }
 
-    // ------------------------------------------------------------------ data
+    // ------------------------------------------------------------------ dữ liệu
 
     public void showRoutes(List<Route> routes) {
         Route selected = (Route) passRoute.getSelectedItem();
@@ -200,7 +200,7 @@ public final class KioskPanel extends CardPanel {
         return r == null || passType.getSelectedItem() == PassType.INTERLINE ? null : Integer.valueOf(r.routeId());
     }
 
-    /** Asks for price and resulting validity; only the answer to the latest question is shown. */
+    /** Hỏi giá và thời hạn sau khi mua; chỉ hiển thị câu trả lời cho câu hỏi mới nhất. */
     private void quotePass() {
         PassType type = (PassType) passType.getSelectedItem();
         passRoute.setEnabled(type == PassType.SINGLE_ROUTE);
@@ -266,7 +266,7 @@ public final class KioskPanel extends CardPanel {
         saveProfile.setEnabled(open);
     }
 
-    // ------------------------------------------------------------------ actions
+    // ------------------------------------------------------------------ thao tác
 
     private void onTopUp() {
         String text = amount.getText();
@@ -380,7 +380,7 @@ public final class KioskPanel extends CardPanel {
         }
     }
 
-    /** Package-private for the screenshot tool. */
+    /** Phạm vi package cho công cụ chụp màn hình. */
     void fetchHistory() {
         withCard(app.kiosk::history, h -> {
             List<Line> lines = new ArrayList<>();

@@ -7,7 +7,7 @@ import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Seeds default bus routes and stations when the database is empty, before the web server accepts requests. */
+/** Tạo sẵn các tuyến và trạm mặc định khi cơ sở dữ liệu trống, trước khi web server nhận yêu cầu. */
 @Component
 public class RouteSeeder implements SmartInitializingSingleton {
 

@@ -17,7 +17,7 @@ import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 
-/** Reconciled transactions; by default only those flagged as suspicious. */
+/** Giao dịch đã đối soát; mặc định chỉ hiển thị giao dịch bị gắn cờ đáng ngờ. */
 public final class TransactionPanel extends JPanel {
 
     private final AppContext app;

@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-/** Route, station and fare administration. */
+/** Quản trị tuyến, trạm và giá vé. */
 @Service
 public class RouteService {
 
@@ -87,7 +87,7 @@ public class RouteService {
         });
     }
 
-    /** Trips are rebuilt from records, so a used route keeps its charging mode and the stations already tapped at. */
+    /** Chuyến đi được dựng lại từ bản ghi, nên tuyến đã dùng giữ nguyên cách tính tiền và các trạm đã có người quẹt. */
     private void checkHistoryStaysValid(BusRouteEntity route, RouteSpec spec) {
         if (route.getMode() != spec.mode()) {
             throw new ApiException(HttpStatus.CONFLICT, "Tuyến đã có giao dịch, không thể đổi cách tính giá");

@@ -14,7 +14,7 @@ import java.time.Instant;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** A card's category from {@code since} until the next entry. */
+/** Đối tượng của thẻ từ {@code since} cho đến mục kế tiếp. */
 @Entity
 @Table(name = "card_category_history", indexes = @Index(name = "ix_category_card", columnList = "card_id"))
 public class CategoryHistoryEntity {

@@ -41,17 +41,17 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Verifies and reconciles card-signed transaction records. Records may arrive late or out of order; every post for
- * one card is serialized by locking the card row.
+ * Xác minh và đối soát các bản ghi giao dịch có chữ ký thẻ. Bản ghi có thể đến muộn hoặc sai thứ tự; mọi lần gửi cho
+ * một thẻ được tuần tự hóa bằng cách khóa dòng thẻ.
  */
 @Service
 public class TransactionService {
 
     private static final Duration CLOCK_TOLERANCE = Duration.ofMinutes(5);
     private static final Duration STALE_GAP = Duration.ofHours(72);
-    /** A terminal clock running slow makes a ride look a little older than the pass bought just before it. */
+    /** Đồng hồ máy chạy chậm khiến chuyến đi trông cũ hơn một chút so với vé tháng mua ngay trước đó. */
     private static final Duration PASS_START_TOLERANCE = Duration.ofMinutes(15);
-    /** A monthly pass is sold for 30 days; allow for a calendar month. */
+    /** Vé tháng bán theo 30 ngày; chừa khoảng cho một tháng dương lịch. */
     private static final int MAX_PASS_DAYS = 31;
 
     private final CardRepository cards;
@@ -88,7 +88,7 @@ public class TransactionService {
         this.clock = clock;
     }
 
-    /** {@code passType}/{@code passRoute} are informational: the signed record decides. The expiry is not signed. */
+    /** {@code passType}/{@code passRoute} chỉ để tham khảo: bản ghi đã ký mới quyết định. Hạn dùng không được ký. */
     public TransactionEntity recordTransaction(String rawBase64, String signatureBase64,
                                                PassType passType, Integer passRoute, LocalDate passExpiry) {
         byte[] raw = decodeBase64(rawBase64, "rawBase64", TxRecord.LENGTH);
@@ -102,7 +102,7 @@ public class TransactionService {
             throw new ApiException(HttpStatus.FORBIDDEN, "Chữ ký thẻ không hợp lệ cho giao dịch " + record.counter());
         }
 
-        // A conflicting record must be committed as fraud evidence, so the error is raised after the transaction.
+        // Bản ghi mâu thuẫn phải được commit làm bằng chứng gian lận, nên lỗi được ném sau giao dịch.
         Optional<TransactionEntity> stored = tx.execute(s -> {
             CardEntity card = cards.findForUpdate(record.cardId()).orElseThrow();
             Optional<TransactionEntity> existing =
@@ -195,7 +195,7 @@ public class TransactionService {
         return entity;
     }
 
-    /** Compares with the records just before and after, which may have arrived earlier or later. */
+    /** So với các bản ghi ngay trước và ngay sau, những bản ghi này có thể đã đến sớm hơn hoặc muộn hơn. */
     private void checkNeighbours(TransactionEntity entity, Set<Anomaly> anomalies) {
         long counter = entity.getTxCounter();
         if (counter > 1) {
@@ -221,8 +221,8 @@ public class TransactionService {
     }
 
     /**
-     * A gap still open 72 hours after the record behind it was submitted, while newer records keep arriving, is
-     * reported: someone may be withholding a record. It is not grounds for a ban by itself.
+     * Khoảng trống vẫn còn 72 giờ sau khi bản ghi phía sau nó được gửi, trong khi bản ghi mới hơn vẫn tiếp tục đến, sẽ được
+     * báo cáo: có thể ai đó đang giữ lại bản ghi. Bản thân nó không đủ căn cứ để cấm thẻ.
      */
     private void markStaleGaps(CardEntity card, TransactionEntity arriving) {
         Instant limit = clock.instant().minus(STALE_GAP);
@@ -247,8 +247,8 @@ public class TransactionService {
     }
 
     /**
-     * Notes what a BUY_PASS record bought. The card's pass itself is derived by {@link #replayPasses}. The type and
-     * route are signed; the expiry is only the terminal's claim.
+     * Ghi nhận bản ghi BUY_PASS đã mua gì. Vé tháng của thẻ được suy ra bởi {@link #replayPasses}. Loại và
+     * tuyến được ký; hạn dùng chỉ là lời khai của máy.
      */
     private void recordPassPurchase(CardEntity card, TransactionEntity entity, TxRecord record, LocalDate claim) {
         PassType type = record.purchasedPassType();
@@ -275,8 +275,8 @@ public class TransactionService {
     }
 
     /**
-     * The pass a card holds after a purchase. {@code start}: when it was bought (a pass is valid from that day);
-     * null if unknown.
+     * Vé tháng thẻ đang giữ sau một lần mua. {@code start}: thời điểm mua (vé có hiệu lực từ ngày đó);
+     * null nếu không rõ.
      */
     record PassState(PassType type, int route, LocalDateTime start, LocalDate expiry) {
 
@@ -284,7 +284,7 @@ public class TransactionService {
             return holds(routeId, day) && (start == null || !day.isBefore(start.toLocalDate()));
         }
 
-        /** Not covered, but the ride is within the clock tolerance before the purchase. */
+        /** Không được bao phủ, nhưng chuyến đi nằm trong sai số đồng hồ trước lần mua. */
         boolean coversWithClockTolerance(int routeId, LocalDateTime ride) {
             return holds(routeId, ride.toLocalDate()) && start != null
                     && !ride.isBefore(start.minus(PASS_START_TOLERANCE));
@@ -297,20 +297,20 @@ public class TransactionService {
     }
 
     /**
-     * Rebuilds the card's pass from all its BUY_PASS records in counter order, so a late or withheld record is judged
-     * as if it had arrived in order. Each paid purchase adds at most {@value #MAX_PASS_DAYS} days to the pass it
-     * extends; a longer claim is capped, and flagged once no earlier record is missing. An underpaid or unknown
-     * purchase is flagged and ignored. A purchase the issuer signed gets exactly the signed expiry; one nobody signed
-     * is not recognised at all. The caller holds the card lock.
+     * Dựng lại vé tháng của thẻ từ mọi bản ghi BUY_PASS theo thứ tự bộ đếm, để bản ghi đến muộn hoặc bị giữ lại được xét
+     * như thể đã đến đúng thứ tự. Mỗi lần mua có trả tiền cộng tối đa {@value #MAX_PASS_DAYS} ngày vào vé tháng nó
+     * gia hạn; lời khai dài hơn bị cắt bớt, và bị gắn cờ khi không còn thiếu bản ghi nào trước đó. Lần mua trả thiếu hoặc không rõ
+     * bị gắn cờ và bỏ qua. Lần mua bên phát hành đã ký nhận đúng hạn dùng đã ký; lần mua không ai ký
+     * hoàn toàn không được công nhận. Bên gọi giữ khóa thẻ.
      *
-     * @return the pass after each purchase, by counter
+     * @return vé tháng sau mỗi lần mua, theo bộ đếm
      */
     private NavigableMap<Long, PassState> replayPasses(CardEntity card) {
         NavigableMap<Long, PassState> states = new TreeMap<>();
         List<TransactionEntity> purchases =
                 transactions.findByCardIdAndTxTypeOrderByTxCounterAsc(card.getCardId(), TxType.BUY_PASS);
         if (purchases.isEmpty()) {
-            return states; // cards without purchase records keep what an older version stored
+            return states; // thẻ không có bản ghi mua giữ nguyên những gì phiên bản cũ đã lưu
         }
         List<Long> counters = transactions.findCounters(card.getCardId());
         PassType type = PassType.NONE;
@@ -347,9 +347,9 @@ public class TransactionService {
                 LocalDate latest = start.plusDays(MAX_PASS_DAYS);
                 LocalDate claimed = t.getPassClaim() == null ? start.plusDays(30) : t.getPassClaim();
                 if (claimed.isAfter(latest)) {
-                    // with earlier records missing, the pass this one renews may not be known yet
+                    // khi còn thiếu bản ghi trước đó, có thể chưa biết vé tháng mà lần này gia hạn
                     if (!missingBefore(counters, t.getTxCounter())) {
-                        flags.add(Anomaly.PASS_PRICE_MISMATCH); // paid for one month, claims more
+                        flags.add(Anomaly.PASS_PRICE_MISMATCH); // trả tiền cho một tháng nhưng khai nhiều hơn
                     }
                     claimed = latest;
                 }
@@ -368,11 +368,11 @@ public class TransactionService {
     }
 
     /**
-     * Compares what each ride charged with the backend fare. Every ride is judged when it arrives, with the nearest
-     * context available (the tap-in of its trip, the forgotten trip, the pass in force), and judged again whenever
-     * that context changes, e.g. when a missing record arrives. Where context is missing, the judgement assumes what
-     * is cheapest for the passenger and still consistent with the records known. Records stored before fare checks
-     * existed are not judged.
+     * So số tiền mỗi chuyến đi đã trừ với giá vé backend. Mỗi chuyến đi được xét khi đến, với ngữ cảnh gần nhất
+     * hiện có (lần quẹt lên của chuyến, chuyến quên quẹt xuống, vé tháng đang hiệu lực), và được xét lại mỗi khi
+     * ngữ cảnh đó thay đổi, ví dụ khi một bản ghi còn thiếu đến nơi. Khi thiếu ngữ cảnh, việc xét giả định trường hợp
+     * rẻ nhất cho hành khách mà vẫn nhất quán với các bản ghi đã biết. Bản ghi lưu trước khi có kiểm tra giá vé
+     * không bị xét.
      */
     private void checkFares(CardEntity card, Map<Long, TripService.TapContext> taps,
                             NavigableMap<Long, PassState> passes, RouteBook book) {
@@ -400,7 +400,7 @@ public class TransactionService {
                     + "|" + at.toEpochSecond(ZoneOffset.UTC) / 60;
             LocalDateTime before = prior.get(t.getTxCounter());
             if (boardingUnknown(t, uncertain) && before != null) {
-                key += "|" + before.toEpochSecond(ZoneOffset.UTC) / 60; // the window below depends on it
+                key += "|" + before.toEpochSecond(ZoneOffset.UTC) / 60; // cửa sổ bên dưới phụ thuộc vào nó
             }
             if (key.equals(t.getFareContext())) {
                 continue;
@@ -408,7 +408,7 @@ public class TransactionService {
             boolean judgedBefore = t.isFareChecked() && t.getFareContext() == null && !gapBefore;
             t.setFareContext(key);
             if (judgedBefore) {
-                continue; // fully judged by the previous version, with nothing missing
+                continue; // đã được phiên bản trước xét đầy đủ, không thiếu gì
             }
             t.setFareChecked(true);
             if (signedPasses == null && gapBefore) {
@@ -424,9 +424,9 @@ public class TransactionService {
     }
 
     /**
-     * A record dated more than {@link ReconTime#REGRESSION_LIMIT} before a record the card made earlier is flagged
-     * and journaled; a terminal clock may be off, so this alone is not fraud. Reconciliation times only grow as
-     * records arrive, so the flag is never taken back.
+     * Bản ghi ghi ngày sớm hơn quá {@link ReconTime#REGRESSION_LIMIT} so với một bản ghi thẻ đã tạo trước đó bị gắn cờ
+     * và ghi nhật ký; đồng hồ máy có thể lệch, nên riêng điều này chưa phải gian lận. Thời điểm đối soát chỉ tăng khi
+     * bản ghi đến, nên cờ không bao giờ bị gỡ.
      */
     private void markTimeRegressions(CardEntity card, List<TransactionEntity> all, Map<Long, LocalDateTime> recon) {
         for (TransactionEntity t : all) {
@@ -462,9 +462,9 @@ public class TransactionService {
         if (unknownStop) {
             flags.add(Anomaly.UNKNOWN_STOP);
         }
-        // the terminal's clock decides nothing: windows are around the reconciliation time
+        // đồng hồ của máy không quyết định gì: các cửa sổ nằm quanh thời điểm đối soát
         LocalDateTime time = recon.get(t.getTxCounter());
-        // card clocks have minute precision and may run a few minutes off
+        // đồng hồ thẻ chính xác đến phút và có thể lệch vài phút
         boolean matches = false;
         for (Category c : categories.within(card, time.minusMinutes(10), time.plusMinutes(10))) {
             matches |= prices(book, t, time, context, c, uncertain).exact().contains(t.getAmount());
@@ -472,8 +472,8 @@ public class TransactionService {
         if (!matches) {
             flags.add(Anomaly.FARE_MISMATCH);
         }
-        // underpaid for every category the card had lately and every fare in force around the ride: not an offline
-        // terminal behind a category or fare change
+        // trả thiếu với mọi đối tượng thẻ có gần đây và mọi giá vé có hiệu lực quanh chuyến đi: không phải do máy
+        // ngoại tuyến chưa cập nhật thay đổi đối tượng hoặc giá vé
         long cheapest = Long.MAX_VALUE;
         for (Category c : categories.within(card, time.minus(RouteBook.LOOKBACK), time.plus(RouteBook.LOOKAHEAD))) {
             cheapest = Math.min(cheapest, prices(book, t, time, context, c, uncertain).floor());
@@ -485,7 +485,7 @@ public class TransactionService {
             int route = t.getRouteId();
             List<RideTime> rides = rideTimes(t, context, uncertain, time, recon, prior);
             List<PassState> candidates = passesInForce(card, pass, noPurchases, gapBefore, signedPasses);
-            // the pass must hold at the time of the ride and still at its reconciliation time
+            // vé tháng phải còn hiệu lực lúc đi và vẫn còn hiệu lực lúc đối soát
             boolean covered = rides.stream().anyMatch(r -> candidates.stream()
                     .anyMatch(p -> p.covers(route, r.ride().toLocalDate()) && p.covers(route, r.latest().toLocalDate())));
             passMissing = !covered;
@@ -507,22 +507,22 @@ public class TransactionService {
     }
 
     /**
-     * When a pass ride happened ({@code ride}) and the reconciliation time of that ride ({@code latest}). A tap-out
-     * is free by the day of its boarding.
+     * Thời điểm chuyến đi bằng vé tháng diễn ra ({@code ride}) và thời điểm đối soát của chuyến đó ({@code latest}). Lần quẹt xuống
+     * miễn phí theo ngày lên xe của nó.
      */
     private record RideTime(LocalDateTime ride, LocalDateTime latest) {
     }
 
-    /** A tap-out whose tap-in may be among the records still missing. */
+    /** Lần quẹt xuống mà lần quẹt lên có thể nằm trong số bản ghi còn thiếu. */
     private static boolean boardingUnknown(TransactionEntity t, boolean uncertain) {
         return t.getTxType() == TxType.TAP_OUT && uncertain && (t.getFlags() & CardConstants.FLAG_PASS_USED) != 0;
     }
 
     /**
-     * The times a pass ride may have happened. A tap-in rode at its own time; a tap-out at the time of the tap-in of
-     * its trip. While that tap-in may be missing (arriving late or in a gap), the trip may have begun any time in the
-     * {@link ReconTime#REGRESSION_LIMIT} before the tap-out: the latest moment of each day in that window is tried,
-     * reconciled after the records known before the tap-out ({@code prior}).
+     * Các thời điểm một chuyến đi bằng vé tháng có thể đã diễn ra. Lần quẹt lên đi vào đúng thời gian của nó; lần quẹt xuống đi vào thời gian quẹt lên của
+     * chuyến. Khi lần quẹt lên đó có thể còn thiếu (đến muộn hoặc nằm trong khoảng trống), chuyến có thể đã bắt đầu bất kỳ lúc nào trong
+     * {@link ReconTime#REGRESSION_LIMIT} trước lần quẹt xuống: thử thời điểm muộn nhất của mỗi ngày trong cửa sổ đó,
+     * đối soát sau các bản ghi đã biết trước lần quẹt xuống ({@code prior}).
      */
     private static List<RideTime> rideTimes(TransactionEntity t, TripService.TapContext context, boolean uncertain,
                                             LocalDateTime time, Map<Long, LocalDateTime> recon, LocalDateTime prior) {
@@ -546,9 +546,9 @@ public class TransactionService {
     }
 
     /**
-     * A pass ride not covered that is still not fraud: just before the purchase (a slow terminal clock), or covered
-     * at the time of the ride and dated back from its reconciliation time by no more than
-     * {@link ReconTime#REGRESSION_LIMIT} (another terminal of the card running fast).
+     * Chuyến đi bằng vé tháng không được bao phủ nhưng vẫn không phải gian lận: ngay trước lần mua (đồng hồ máy chậm), hoặc được bao phủ
+     * lúc đi và bị lùi ngày so với thời điểm đối soát không quá
+     * {@link ReconTime#REGRESSION_LIMIT} (một máy khác của thẻ chạy nhanh).
      */
     private static boolean excused(PassState p, int route, RideTime r) {
         return p.coversWithClockTolerance(route, r.ride()) && p.covers(route, r.latest().toLocalDate())
@@ -556,8 +556,8 @@ public class TransactionService {
     }
 
     /**
-     * The passes that may be in force for a ride: the reconciled one, and with earlier records missing also every
-     * pass the issuer signed, since its purchase may be among them.
+     * Các vé tháng có thể đang hiệu lực cho một chuyến đi: vé đã đối soát, và khi còn thiếu bản ghi trước đó thì cả mọi
+     * vé bên phát hành đã ký, vì lần mua của nó có thể nằm trong số đó.
      */
     private List<PassState> passesInForce(CardEntity card, Map.Entry<Long, PassState> pass, boolean noPurchases,
                                           boolean gapBefore, List<TopUpVoucherEntity> signedPasses) {
@@ -577,10 +577,10 @@ public class TransactionService {
     }
 
     /**
-     * The money that left the card across a gap must pay for what the gap has to contain. A tap-in without a
-     * penalty after a distance trip that was open before the gap means the gap holds at least one tap-out; if the
-     * money missing across the gap (allowing for signed top-ups whose records have not arrived) is less than the
-     * cheapest tap-out the card could have made, a hidden record closed the trip for free.
+     * Số tiền rời khỏi thẻ qua một khoảng trống phải trả cho những gì khoảng trống đó phải chứa. Lần quẹt lên không có
+     * tiền phạt sau một chuyến theo chặng còn mở trước khoảng trống nghĩa là khoảng trống chứa ít nhất một lần quẹt xuống; nếu
+     * số tiền thiếu qua khoảng trống (tính cả các lần nạp đã ký mà bản ghi chưa đến) nhỏ hơn lần quẹt xuống
+     * rẻ nhất thẻ có thể đã thực hiện, thì một bản ghi bị giấu đã đóng chuyến miễn phí.
      */
     private void checkMoneyAcrossGap(CardEntity card, TransactionEntity known, TransactionEntity t,
                                      TripService.TapContext context, Map.Entry<Long, PassState> pass,
@@ -594,11 +594,11 @@ public class TransactionService {
         LocalDate boarded = known.getTxTime().toLocalDate();
         LocalDateTime boardedRecon = recon.get(known.getTxCounter());
         LocalDate boardedLatest = boardedRecon.toLocalDate();
-        // another terminal running fast may make the boarding look later than the pass, as for a pass ride
+        // một máy khác chạy nhanh có thể khiến lần lên xe trông muộn hơn vé tháng, như với chuyến đi bằng vé tháng
         boolean skewed = !ReconTime.regressed(known.getTxTime(), boardedRecon);
         if (passesInForce(card, pass, noPurchases, true, signedPasses).stream()
                 .anyMatch(p -> p.covers(openRoute, boarded) && (p.covers(openRoute, boardedLatest) || skewed))) {
-            return; // the tap-out may have been free
+            return; // lần quẹt xuống có thể đã miễn phí
         }
         LocalDateTime time = recon.get(t.getTxCounter());
         LocalDateTime from = known.getTxTime().minusMinutes(10);
@@ -626,9 +626,9 @@ public class TransactionService {
     }
 
     /**
-     * What a ride could rightly have charged: {@code exact} holds every amount that matches some route configuration
-     * in force around the ride, and is empty if the ride cannot be priced; {@code floor} is the least it must have
-     * charged, or {@link Long#MAX_VALUE} if nothing is known.
+     * Số tiền chuyến đi có thể trừ chính đáng: {@code exact} chứa mọi số tiền khớp với một cấu hình tuyến nào đó
+     * có hiệu lực quanh chuyến đi, và rỗng nếu không tính giá được chuyến đi; {@code floor} là mức tối thiểu phải
+     * trừ, hoặc {@link Long#MAX_VALUE} nếu không biết gì.
      */
     private record Prices(Set<Long> exact, long floor) {
 
@@ -638,9 +638,9 @@ public class TransactionService {
     }
 
     /**
-     * Prices a ride for a card of {@code category} by every configuration of its route in force around it. Without
-     * certain context any boarding stop (tap-out) or any distance route as the forgotten trip (penalty) is possible.
-     * A tap-in on a route that cannot be priced still owes the penalty of the trip it leaves open.
+     * Tính giá chuyến đi cho thẻ thuộc {@code category} theo mọi cấu hình của tuyến có hiệu lực quanh nó. Khi không có
+     * ngữ cảnh chắc chắn thì trạm lên bất kỳ (quẹt xuống) hoặc tuyến theo chặng bất kỳ làm chuyến quên quẹt (phạt) đều có thể.
+     * Lần quẹt lên trên tuyến không tính giá được vẫn nợ tiền phạt của chuyến nó để mở.
      */
     private Prices prices(RouteBook book, TransactionEntity t, LocalDateTime time, TripService.TapContext context,
                           Category category, boolean uncertain) {
@@ -679,7 +679,7 @@ public class TransactionService {
         if (context != null && context.forgottenRoute() != null && !uncertain) {
             book.around(context.forgottenRoute(), time).forEach(r -> penalties.add(FareService.penalty(r, category)));
         } else if (!uncertain) {
-            penalties.add(0L); // no forgotten trip, so no penalty was owed
+            penalties.add(0L); // không có chuyến quên quẹt, nên không nợ tiền phạt
         } else {
             book.allAround(time).stream().filter(RouteConfig::distance)
                     .forEach(r -> penalties.add(FareService.penalty(r, category)));
@@ -699,9 +699,9 @@ public class TransactionService {
     }
 
     /**
-     * A tap-out whose boarding and alighting stops never were on one configuration together: any tap-out fare some
-     * configuration can charge is right, and the floor is the cheapest tap-out of any distance configuration (one
-     * stop, or the base fare where that is all a route charges).
+     * Lần quẹt xuống mà trạm lên và trạm xuống chưa bao giờ cùng nằm trên một cấu hình: bất kỳ giá quẹt xuống nào một
+     * cấu hình có thể tính đều đúng, và mức sàn là lần quẹt xuống rẻ nhất của mọi cấu hình theo chặng (một
+     * trạm, hoặc giá cơ bản nếu tuyến chỉ tính có vậy).
      */
     private static Prices anyTapOut(List<RouteConfig> versions, Category category) {
         Set<Long> exact = new HashSet<>();
@@ -727,13 +727,13 @@ public class TransactionService {
         return new Prices(exact, floor == Long.MAX_VALUE ? Prices.of(exact).floor() : floor);
     }
 
-    /** True if some counter strictly between {@code from} and {@code to} is missing. */
+    /** True nếu thiếu bộ đếm nào nằm hẳn giữa {@code from} và {@code to}. */
     private static boolean missingBetween(List<Long> sortedCounters, long from, long to) {
         long present = sortedCounters.stream().filter(c -> c > from && c < to).count();
         return present < to - from - 1;
     }
 
-    /** Counters start at 1 and are unique, so fewer stored counters below {@code counter} means a gap. */
+    /** Bộ đếm bắt đầu từ 1 và là duy nhất, nên số bộ đếm đã lưu dưới {@code counter} ít hơn nghĩa là có khoảng trống. */
     private static boolean missingBefore(List<Long> sortedCounters, long counter) {
         long below = sortedCounters.stream().filter(c -> c < counter).count();
         return below < counter - 1;
@@ -773,7 +773,7 @@ public class TransactionService {
         TxRecord record;
         try {
             record = TxRecord.fromRaw(raw, sig);
-        } catch (RuntimeException e) { // bad type code or impossible date
+        } catch (RuntimeException e) { // mã loại sai hoặc ngày không thể có
             throw new ApiException(HttpStatus.BAD_REQUEST, "Bản ghi giao dịch không hợp lệ");
         }
         if (record.time() == null || record.counter() < 1) {

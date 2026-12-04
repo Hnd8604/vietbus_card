@@ -16,7 +16,7 @@ class CardSlotManagerTest extends DesktopTest {
     void cardStateIsOnDiskWithoutEjecting() {
         BusCardClient card = issued("BC01", Category.NORMAL, 50_000);
         assertThrows(CardStatusException.class, () -> app.kiosk.verifyPin(card, "0000"));
-        // A second manager over the same directory is what a restart after a crash looks like.
+        // Trình quản lý thứ hai trên cùng thư mục chính là hình dạng của lần khởi động lại sau sự cố.
         CardSlotManager restarted = new CardSlotManager(dir);
         var info = restarted.insertSavedSimulatedCard("BC01");
         assertEquals(50_000, info.balance());
@@ -32,7 +32,7 @@ class CardSlotManagerTest extends DesktopTest {
         try (var files = java.nio.file.Files.walk(dir.resolve("BC01"))) {
             for (var f : files.filter(java.nio.file.Files::isRegularFile)
                     .filter(f -> f.getFileName().toString().matches("[0-9A-Fa-f]{10,}")).toList()) {
-                java.nio.file.Files.write(f, new byte[] {1, 2, 3, 4, 5, 6, 7, 8}); // e.g. an older applet layout
+                java.nio.file.Files.write(f, new byte[] {1, 2, 3, 4, 5, 6, 7, 8}); // ví dụ bố cục applet cũ hơn
             }
         }
         CardSlotManager.UnreadableCardImageException e = assertThrows(

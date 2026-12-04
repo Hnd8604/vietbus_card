@@ -5,7 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** Small persistent server-side values. */
+/** Các giá trị nhỏ được lưu bền phía server. */
 @Entity
 @Table(name = "system_settings")
 public class SystemSettingEntity {

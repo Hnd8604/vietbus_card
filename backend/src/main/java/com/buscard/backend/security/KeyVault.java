@@ -20,8 +20,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * AES-256-GCM sealing of secrets at rest. The master key comes from {@code BUSCARD_MASTER_KEY} (base64, 32 bytes);
- * otherwise it is generated once into an owner-only file.
+ * Niêm phong bí mật lưu trữ bằng AES-256-GCM. Khóa chủ lấy từ {@code BUSCARD_MASTER_KEY} (base64, 32 byte);
+ * nếu không có thì được sinh một lần vào một file chỉ chủ sở hữu đọc được.
  */
 @Component
 public class KeyVault {
@@ -46,7 +46,7 @@ public class KeyVault {
         return stored.startsWith(PREFIX);
     }
 
-    /** Encrypts, creating the master key file on first use. {@code name} is bound to the ciphertext. */
+    /** Mã hóa, tạo file khóa chủ ở lần dùng đầu tiên. {@code name} được gắn vào bản mã. */
     public synchronized String seal(String name, byte[] plain) {
         try {
             byte[] iv = new byte[IV_LEN];
@@ -93,7 +93,7 @@ public class KeyVault {
                 return decode(Files.readString(keyFile), keyFile.toString());
             }
             if (!createIfMissing) {
-                // Generating a new key here could never decrypt the existing data.
+                // Sinh khóa mới ở đây sẽ không bao giờ giải mã được dữ liệu đang có.
                 throw new IllegalStateException("Master key not found: set BUSCARD_MASTER_KEY or restore " + keyFile);
             }
             byte[] key = new byte[KEY_LEN];

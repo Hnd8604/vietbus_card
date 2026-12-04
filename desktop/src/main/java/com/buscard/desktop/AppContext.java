@@ -16,7 +16,7 @@ import com.buscard.desktop.service.TerminalService;
 import com.buscard.desktop.service.TransactionService;
 import java.nio.file.Path;
 
-/** Wires the services together. {@code dataDir} holds simulated cards, caches and the offline queue. */
+/** Nối các service với nhau. {@code dataDir} chứa thẻ mô phỏng, bộ đệm và hàng đợi ngoại tuyến. */
 public final class AppContext implements AutoCloseable {
 
     public final BackendClient backend;

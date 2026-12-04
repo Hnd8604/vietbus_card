@@ -4,7 +4,7 @@ import com.buscard.desktop.net.Api.BlacklistSnapshot;
 import com.buscard.desktop.net.BackendClient;
 import com.buscard.desktop.net.LocalCache;
 
-/** Blacklist copy used by taps; {@link #refresh()} runs periodically. */
+/** Bản sao danh sách đen dùng khi quẹt thẻ; {@link #refresh()} chạy định kỳ. */
 public class BlacklistService {
 
     private final BackendClient backend;

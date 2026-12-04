@@ -4,7 +4,7 @@ import com.buscard.backend.domain.Role;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-/** The operator behind the current request. {@code role} is null for internal (startup) work. */
+/** Người vận hành đứng sau yêu cầu hiện tại. {@code role} là null với công việc nội bộ (lúc khởi động). */
 public record CurrentUser(String username, Role role) {
 
     private static final CurrentUser SYSTEM = new CurrentUser("system", null);

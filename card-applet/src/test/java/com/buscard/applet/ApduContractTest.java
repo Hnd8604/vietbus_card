@@ -37,8 +37,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Lifecycle matrix and command framing, from the APDU table in README.md. Every command sent here is otherwise
- * correct (valid PIN session where one can exist, valid issuer signature), so only the state can explain a refusal.
+ * Ma trận vòng đời và khung lệnh, theo bảng APDU trong README.md. Mọi lệnh gửi ở đây đều đúng về
+ * mọi mặt khác (phiên PIN hợp lệ khi có thể, chữ ký bên phát hành hợp lệ), nên chỉ trạng thái mới giải thích được lần từ chối.
  */
 class ApduContractTest {
 
@@ -78,7 +78,7 @@ class ApduContractTest {
         return m;
     }
 
-    /** A well-formed command body for the INS, issuer-signed over a fresh challenge where the INS needs it. */
+    /** Thân lệnh đúng định dạng cho INS, có chữ ký bên phát hành trên chuỗi thử thách mới khi INS cần. */
     private static byte[] body(CardFixture f, int ins) {
         return switch (ins) {
             case CardConstants.INS_INTERNAL_AUTH -> new byte[16];
@@ -112,13 +112,13 @@ class ApduContractTest {
         };
     }
 
-    // ------------------------------------------------------------------ the matrix
+    // ------------------------------------------------------------------ ma trận
 
     private interface CardMaker {
         CardFixture make();
     }
 
-    /** With an open trip and, where possible, a live PIN session, so nothing but the state can cause the refusal. */
+    /** Có chuyến đang mở và, khi có thể, một phiên PIN còn hiệu lực, để không gì ngoài trạng thái gây ra lần từ chối. */
     private static CardFixture usedActiveCard() {
         CardFixture f = CardFixture.activeWithBalance(100_000);
         f.client.verifyPin(PIN);
@@ -170,7 +170,7 @@ class ApduContractTest {
         Map<Integer, Integer> sw = all(OK);
         put(sw, COND, CardConstants.INS_TOP_UP, CardConstants.INS_TAP_IN, CardConstants.INS_TAP_OUT,
                 CardConstants.INS_BUY_PASS, CardConstants.INS_SET_STATUS, CardConstants.INS_PERSONALIZE);
-        sw.remove(CardConstants.INS_GET_LAST_TX); // no transaction can exist yet; see lastTxOfAFreshCard...
+        sw.remove(CardConstants.INS_GET_LAST_TX); // chưa thể có giao dịch nào; xem lastTxOfAFreshCard...
         return matrix("PERSONALIZED", ApduContractTest::personalizedCardWithPin, sw);
     }
 
@@ -185,7 +185,7 @@ class ApduContractTest {
     Stream<DynamicTest> lockedByPin() {
         Map<Integer, Integer> sw = locked();
         put(sw, PIN_BLOCKED, CardConstants.INS_VERIFY_PIN);
-        put(sw, COND, CardConstants.INS_SET_STATUS); // only UNBLOCK_PIN lifts a PIN lock
+        put(sw, COND, CardConstants.INS_SET_STATUS); // chỉ UNBLOCK_PIN gỡ được khóa PIN
         return matrix("LOCKED(PIN)", ApduContractTest::pinLockedCard, sw);
     }
 
@@ -199,7 +199,7 @@ class ApduContractTest {
         Map<Integer, Integer> sw = all(BLOCKED);
         put(sw, OK, CardConstants.INS_GET_INFO, CardConstants.INS_GET_CHALLENGE);
         put(sw, COND, CardConstants.INS_SET_STATUS, CardConstants.INS_PERSONALIZE, CardConstants.INS_ACTIVATE);
-        sw.remove(CardConstants.INS_GET_LAST_TX); // README does not say whether a revoked card still reports it
+        sw.remove(CardConstants.INS_GET_LAST_TX); // README không nói thẻ đã thu hồi có còn báo điều này hay không
         return matrix("REVOKED", ApduContractTest::revokedCard, sw);
     }
 
@@ -245,11 +245,11 @@ class ApduContractTest {
         assertEquals(20, NAMES.size());
     }
 
-    // ------------------------------------------------------------------ lifecycle transitions
+    // ------------------------------------------------------------------ chuyển trạng thái vòng đời
 
     @Test
     void unblockOfACardLockedBeforeActivationMustNotActivateIt() {
-        // README: ACTIVE is only reached through ACTIVATE from PERSONALIZED.
+        // README: chỉ đến được ACTIVE qua ACTIVATE từ PERSONALIZED.
         CardFixture f = CardFixture.personalized();
         f.blockPin();
         f.client.unblockPin(ISSUER, "2468");
@@ -259,7 +259,7 @@ class ApduContractTest {
 
     @Test
     void adminLockAndUnlockMustNotLiftAPinLock() {
-        // Spec 2: 5 wrong PINs lock the card; only UNBLOCK_PIN (a new PIN) may lift that lock.
+        // Đặc tả 2: 5 lần sai PIN khóa thẻ; chỉ UNBLOCK_PIN (PIN mới) được gỡ khóa đó.
         CardFixture f = CardFixture.activeWithBalance(20_000);
         f.blockPin();
         f.client.setStatus(ISSUER, CardState.LOCKED);
@@ -351,11 +351,11 @@ class ApduContractTest {
         assertArrayEquals(before, f.snapshot());
     }
 
-    // ------------------------------------------------------------------ lengths
+    // ------------------------------------------------------------------ độ dài
 
     @TestFactory
     Stream<DynamicTest> fixedLengthCommandsRefuseEveryOtherLength() {
-        // BUY_PASS is issuer-signed: its framing is covered by the signed-command test below.
+        // BUY_PASS có chữ ký bên phát hành: khung lệnh của nó được test lệnh có chữ ký bên dưới bao phủ.
         return Stream.of(CardConstants.INS_TAP_IN, CardConstants.INS_TAP_OUT)
                 .map(ins -> DynamicTest.dynamicTest(NAMES.get(ins), () -> {
                     CardFixture f = usedActiveCard();
@@ -418,7 +418,7 @@ class ApduContractTest {
         assertEquals(52, usedActiveCard().raw(CardConstants.INS_GET_INFO, NONE).getData().length);
     }
 
-    // ------------------------------------------------------------------ PERSONALIZE input
+    // ------------------------------------------------------------------ đầu vào PERSONALIZE
 
     @Test
     void personalizeRefusesMalformedDataAndLeavesTheCardBlank() {
@@ -443,7 +443,7 @@ class ApduContractTest {
             assertEquals(CardState.INSTALLED, f.client.getInfo().state());
             assertEquals(hex(COND), hex(f.sw(CardConstants.INS_VERIFY_PIN, PIN.getBytes())));
         }
-        // A clean attempt afterwards fully works.
+        // Một lần thử sạch sau đó hoạt động đầy đủ.
         f.client.personalize(CardFixture.CARD_ID, CARD_EXPIRY, Category.NORMAL,
                 (RSAPublicKey) CardFixture.ISSUER_KEYS.getPublic(), PIN);
         f.client.activate(ISSUER);
@@ -484,18 +484,18 @@ class ApduContractTest {
 
     @Test
     void lastTxOfAFreshCardDoesNotSurfaceAsAParseFailure() {
-        // There is no transaction yet: the host should get a status or null, not "Unknown tx type 0".
+        // Chưa có giao dịch nào: host nên nhận một status hoặc null, không phải "Unknown tx type 0".
         CardFixture f = CardFixture.active();
         TxRecord last = null;
         try {
             last = f.client.getLastTx();
         } catch (CardStatusException expected) {
-            // an explicit "no data" status is fine
+            // status "không có dữ liệu" tường minh là được
         }
         assertNull(last);
     }
 
-    // ------------------------------------------------------------------ host mirror
+    // ------------------------------------------------------------------ bản sao phía host
 
     @Test
     void hostConstantsMatchTheApplet() {
@@ -520,7 +520,7 @@ class ApduContractTest {
 
     @Test
     void sensitiveCommandsNeedThePinAndTapsDoNot() {
-        CardFixture f = CardFixture.activeWithBalance(100_000); // ends with a reselect: no PIN session
+        CardFixture f = CardFixture.activeWithBalance(100_000); // kết thúc bằng chọn lại applet: không có phiên PIN
         for (int ins : new int[] {CardConstants.INS_CHANGE_PIN, CardConstants.INS_READ_PROFILE,
                 CardConstants.INS_UPDATE_PROFILE, CardConstants.INS_READ_PHOTO, CardConstants.INS_WRITE_PHOTO,
                 CardConstants.INS_TOP_UP, CardConstants.INS_BUY_PASS}) {

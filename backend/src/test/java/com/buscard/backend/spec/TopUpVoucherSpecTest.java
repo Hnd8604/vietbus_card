@@ -13,9 +13,9 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * docs/API.md "Issuer" and UNAUTHORIZED_TOP_UP: each signed TOP_UP leaves one voucher (card, amount, payload time);
- * a TOP_UP record must match an unused voucher of its card, otherwise it is flagged and the card goes on the
- * blacklist as FRAUD. Amounts 1.000-5.000.000 (400 outside), card must be ACTIVE and not blacklisted (409).
+ * docs/API.md "Issuer" và UNAUTHORIZED_TOP_UP: mỗi TOP_UP đã ký để lại một phiếu (thẻ, số tiền, thời gian trong payload);
+ * bản ghi TOP_UP phải khớp một phiếu chưa dùng của thẻ đó, nếu không sẽ bị gắn cờ và thẻ vào
+ * danh sách đen với lý do FRAUD. Số tiền 1.000-5.000.000 (ngoài khoảng là 400), thẻ phải ACTIVE và không trong danh sách đen (409).
  */
 class TopUpVoucherSpecTest extends SpecSupport {
 
@@ -79,7 +79,7 @@ class TopUpVoucherSpecTest extends SpecSupport {
         signTopUp(KIOSK, c.id, 20_000, t).expect(200);
         Rec first = c.next(TOP_UP, 20_000, 0, 0, t, 0);
         Rec second = c.next(TOP_UP, 20_000, 0, 0, t, 0);
-        // the replayed one arrives first: whichever comes second is the unauthorized one
+        // bản bị phát lại đến trước: bản nào đến thứ hai là bản trái phép
         postRec(KIOSK, second).expect(200);
         JsonNode late = postRec(KIOSK, first).expect(200).body();
         assertUnauthorized(c, late);
@@ -206,7 +206,7 @@ class TopUpVoucherSpecTest extends SpecSupport {
 
     @Test
     void topUpTotalCountsOnlyAuthorizedMoney() {
-        // a day nobody else uses, so the summary of that day is ours alone
+        // một ngày không ai khác dùng, nên bản tổng hợp của ngày đó chỉ là của ta
         LocalDateTime t = LocalDateTime.of(2024, 2, 29, 10, 15);
         SimCard good = activeCard();
         signTopUp(KIOSK, good.id, 30_000, t).expect(200);

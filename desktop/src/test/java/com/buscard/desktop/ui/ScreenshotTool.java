@@ -27,8 +27,8 @@ import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 
 /**
- * Paints every screen to PNG without showing a window (needs a DISPLAY for peers). Real panels, real simulated cards,
- * fake backend. Argument: output directory.
+ * Vẽ mọi màn hình ra PNG mà không hiện cửa sổ (cần DISPLAY cho peer). Panel thật, thẻ mô phỏng thật,
+ * backend giả. Tham số: thư mục đầu ra.
  */
 public final class ScreenshotTool {
 
@@ -243,7 +243,7 @@ public final class ScreenshotTool {
     private static void shot(String name) throws Exception {
         settle();
         onEdt(() -> {
-            frame.pack(); // twice: wrapping rows know their width only after the first layout
+            frame.pack(); // hai lần: các dòng tự xuống dòng chỉ biết độ rộng của chúng sau lần bố cục đầu tiên
             invalidateTree(frame.getContentPane());
             frame.validate();
             JComponent content = (JComponent) frame.getContentPane();

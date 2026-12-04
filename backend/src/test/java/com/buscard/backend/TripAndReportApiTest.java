@@ -20,7 +20,7 @@ class TripAndReportApiTest extends ApiTestSupport {
     private static final int PASS = CardConstants.FLAG_PASS_USED;
     private static final int PENALTY = CardConstants.FLAG_PENALTY;
 
-    /** Oldest first. */
+    /** Cũ nhất trước. */
     private List<JsonNode> trips(Card c) throws Exception {
         return StreamSupport.stream(get(ADMIN, "/api/trips?cardId=" + c.id()).expect(200).at("items").spliterator(), false)
                 .sorted((a, b) -> a.path("boardTime").asText().compareTo(b.path("boardTime").asText())).toList();
@@ -73,7 +73,7 @@ class TripAndReportApiTest extends ApiTestSupport {
         Card c = activeCard();
         topUp(c, 1, 100_000, 100_000).expect(200);
         tx(c, 2, TxType.TAP_IN, 0, 100_000, 86, 8601, at(3, 8), 0).expect(200);
-        // 20,000 penalty (max fare of route 86) + 7,000 flat fare of route 1
+        // tiền phạt 20.000 (giá tối đa tuyến 86) + giá đồng hạng 7.000 của tuyến 1
         tx(c, 3, TxType.TAP_IN, 27_000, 73_000, 1, 101, at(3, 10), PENALTY).expect(200);
         List<JsonNode> t = trips(c);
         assertTrip(t.get(0), "UNCLOSED", 0, 20_000, false);
@@ -105,23 +105,23 @@ class TripAndReportApiTest extends ApiTestSupport {
     void passRidesAreRecognised() throws Exception {
         Card c = activeCard();
         topUp(c, 1, 500_000, 500_000).expect(200);
-        // single-route pass on 86
+        // vé tháng một tuyến trên 86
         signPass(KIOSK, c, 1, 86, at(4, 7).toLocalDate().plusDays(30), 250_000, at(4, 7), null).expect(200);
         tx(c, 2, TxType.BUY_PASS, 250_000, 250_000, 86, 0, at(4, 7), 1).expect(200);
         tx(c, 3, TxType.TAP_IN, 0, 250_000, 86, 8601, at(4, 8), PASS).expect(200);
         assertTrip(trips(c).get(0), "OPEN", 0, 0, true);
-        // forgotten, but covered by the pass => no penalty; the new ride on route 1 is not covered and pays
+        // quên quẹt, nhưng được vé tháng bao phủ => không phạt; chuyến mới trên tuyến 1 không được bao phủ nên phải trả
         tx(c, 4, TxType.TAP_IN, 7_000, 243_000, 1, 101, at(4, 10), 0).expect(200);
         List<JsonNode> t = trips(c);
         assertTrip(t.get(0), "UNCLOSED", 0, 0, true);
         assertTrip(t.get(1), "COMPLETED", 7_000, 0, false);
-        // same route again, closed with the pass
+        // lại cùng tuyến, đóng bằng vé tháng
         tx(c, 5, TxType.TAP_IN, 0, 243_000, 86, 8601, at(4, 12), PASS).expect(200);
         tx(c, 6, TxType.TAP_OUT, 0, 243_000, 86, 8607, at(4, 13), PASS).expect(200);
         assertTrip(trips(c).get(2), "COMPLETED", 0, 0, true);
     }
 
-    /** Before S5 the card also set PASS_USED when the pass only covered the forgotten previous trip. */
+    /** Trước S5 thẻ cũng đặt PASS_USED khi vé tháng chỉ bao phủ chuyến quên quẹt trước đó. */
     @Test
     void recordFromAnOlderAppletDoesNotMakeAPaidRideAPassRide() throws Exception {
         Card c = activeCard();
@@ -137,7 +137,7 @@ class TripAndReportApiTest extends ApiTestSupport {
     @Test
     void passFlagOnARideIsTakenAsIs() throws Exception {
         Card c = activeCard(Category.ELDERLY);
-        // an interline pass bought for free is not recognised, yet the card says the ride used a pass: trust the card
+        // vé liên tuyến mua miễn phí không được công nhận, nhưng thẻ nói chuyến đi đã dùng vé tháng: tin theo thẻ
         tx(c, 1, TxType.TAP_IN, 0, 0, 1, 101, at(4, 8), PASS).expect(200);
         tx(c, 2, TxType.TAP_IN, 0, 0, 32, 3201, at(4, 9), 0).expect(200);
         assertTrip(trips(c).get(0), "COMPLETED", 0, 0, true);
@@ -187,7 +187,7 @@ class TripAndReportApiTest extends ApiTestSupport {
         assertEquals(1, get(ADMIN, q + "&routeId=32").num("total"));
         assertEquals(1, get(ADMIN, q + "&to=2026-03-07").num("total"));
         assertEquals(1, get(ADMIN, q + "&from=2026-03-08").num("total"));
-        get(KIOSK, q).expect(403); // Q2: only with the holder session of that card
+        get(KIOSK, q).expect(403); // Q2: chỉ khi có phiên chủ thẻ của thẻ đó
         asHolderOf(c, 3);
         assertEquals(2, get(KIOSK, q + "&from=2026-03-07&to=2026-03-08").num("total"));
         get(KIOSK, "/api/trips").expect(403);
@@ -195,7 +195,7 @@ class TripAndReportApiTest extends ApiTestSupport {
         assertTrue(get(ADMIN, "/api/trips?size=1").expect(200).num("total") >= 2);
     }
 
-    // ------------------------------------------------------------------ reports
+    // ------------------------------------------------------------------ báo cáo
 
     private int newRoute(String mode, long base, long perStation, long max) throws Exception {
         int id = newRouteId();
@@ -221,13 +221,13 @@ class TripAndReportApiTest extends ApiTestSupport {
         tx(a, 3, TxType.TAP_IN, 0, 994_000, distance, 1, d1.plusHours(1), 0).expect(200);
         tx(a, 4, TxType.TAP_OUT, 5_000, 989_000, distance, 2, d1.plusHours(2), 0).expect(200);
         tx(a, 5, TxType.TAP_IN, 0, 989_000, distance, 1, d1.plusHours(3), 0).expect(200);
-        tx(a, 6, TxType.TAP_IN, 21_000, 968_000, flat, 1, d2, PENALTY).expect(200); // 15,000 + 6,000
+        tx(a, 6, TxType.TAP_IN, 21_000, 968_000, flat, 1, d2, PENALTY).expect(200); // 15.000 + 6.000
         signPass(KIOSK, a, 1, flat, d2.toLocalDate().plusDays(30), 100_000, d2, null).expect(200);
         signPass(KIOSK, a, 2, 0, d2.toLocalDate().plusDays(30), 280_000, d2, null).expect(200);
         tx(a, 7, TxType.BUY_PASS, 100_000, 868_000, flat, 0, d2, 1).expect(200);
         tx(a, 8, TxType.BUY_PASS, 280_000, 588_000, 0, 0, d2, 2).expect(200);
         tx(a, 9, TxType.TAP_IN, 0, 588_000, flat, 1, d2, PASS).expect(200);
-        // outside the range
+        // ngoài khoảng
         tx(a, 10, TxType.TAP_IN, 0, 588_000, flat, 1, d2.plusMinutes(1), PASS).expect(200);
 
         JsonNode rides = get(ADMIN, "/api/reports/ridership?" + range).expect(200).body();
@@ -293,7 +293,7 @@ class TripAndReportApiTest extends ApiTestSupport {
         assertTrip(trips(c).get(1), "COMPLETED", 6_000, 0, false);
     }
 
-    // ------------------------------------------------------------------ audit log
+    // ------------------------------------------------------------------ nhật ký kiểm toán
 
     @Test
     void auditLogIsSearchable() throws Exception {

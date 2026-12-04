@@ -10,7 +10,7 @@ import java.time.Instant;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** A card that readers must refuse. */
+/** Thẻ mà máy đọc phải từ chối. */
 @Entity
 @Table(name = "blacklist")
 public class BlacklistEntity {

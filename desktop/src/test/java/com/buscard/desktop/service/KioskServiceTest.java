@@ -96,7 +96,7 @@ class KioskServiceTest extends DesktopTest {
         assertTrue(server.tickets.isEmpty());
     }
 
-    /** The answer to TOP_UP is lost: before or after the chip executed it. */
+    /** Câu trả lời cho TOP_UP bị mất: trước hoặc sau khi chip thực hiện nó. */
     private BusCardClient losingTopUpAnswer(BusCardClient card, boolean executed) {
         var real = com.buscard.desktop.support.CardFaults.transportOf(card);
         return new BusCardClient(cmd -> {
@@ -121,7 +121,7 @@ class KioskServiceTest extends DesktopTest {
         assertTrue(warned.getMessage().contains("ĐÃ ghi nhận"), warned.getMessage());
         assertEquals(50_000, info().balance(), "credited once");
         assertTrue(server.accepted.containsKey("BC01#1"), "the lost record was recovered from the chip");
-        // Warned once: the operator may now top up knowingly.
+        // Cảnh báo một lần: người vận hành giờ có thể nạp tiền khi đã biết rõ.
         assertEquals(100_000, app.kiosk.topUp(card, "50000", PIN, NOW.plusMinutes(2)).tx().balanceAfter());
     }
 
@@ -151,7 +151,7 @@ class KioskServiceTest extends DesktopTest {
         assertEquals(0, info().balance());
     }
 
-    // ------------------------------------------------------------------ monthly pass
+    // ------------------------------------------------------------------ vé tháng
 
     @Test
     void sameTypeAndRouteIsExtended() {
@@ -207,12 +207,12 @@ class KioskServiceTest extends DesktopTest {
         server.interlinePrice = 300_000;
         PassPlan plan = app.kiosk.planPass(card, PassType.INTERLINE, null, TODAY);
         assertEquals(150_000, plan.price());
-        server.interlinePrice = 320_000; // changed between quote and payment
+        server.interlinePrice = 320_000; // thay đổi giữa lúc báo giá và lúc thanh toán
         assertThrows(ServiceException.class, () -> app.kiosk.buyPass(card, plan, false, PIN, NOW));
         assertEquals(1_000_000, info().balance());
     }
 
-    // ------------------------------------------------------------------ profile & photo
+    // ------------------------------------------------------------------ hồ sơ & ảnh
 
     @Test
     void pendingPhotoNeverReachesAnotherCard() {
@@ -274,7 +274,7 @@ class KioskServiceTest extends DesktopTest {
         assertEquals("DISABLED", server.passengers.get(pid).get("category"));
     }
 
-    // ------------------------------------------------------------------ PIN & history
+    // ------------------------------------------------------------------ PIN & lịch sử
 
     @Test
     void fifthWrongPinLocksCardAndBackendLearnsIt() {

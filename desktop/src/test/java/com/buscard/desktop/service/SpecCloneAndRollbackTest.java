@@ -26,8 +26,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * Spec 7, 8: copied, rolled-back, forged and altered cards. A copy of a card image holds the genuine private key, so the
- * RSA challenge alone cannot tell it apart; the transaction counter signed in that challenge can.
+ * Đặc tả 7, 8: thẻ bị sao chép, quay lui, giả mạo và sửa đổi. Bản sao ảnh thẻ giữ khóa riêng thật, nên
+ * riêng chuỗi thử thách RSA không phân biệt được; bộ đếm giao dịch được ký trong chuỗi thử thách đó thì phân biệt được.
  */
 class SpecCloneAndRollbackTest extends SpecSupport {
 
@@ -82,7 +82,7 @@ class SpecCloneAndRollbackTest extends SpecSupport {
         for (int i = 0; i < 3; i++) {
             assertTrue(in(use("BC01"), 1, 0, AT.plusMinutes(i)).accepted());
         }
-        copySlot("SNAPSHOT", "BC01"); // the card is restored to its 100.000 state
+        copySlot("SNAPSHOT", "BC01"); // thẻ được khôi phục về trạng thái 100.000
         BusCardClient restored = use("BC01");
         assertEquals(100_000, restored.getInfo().balance());
         TapResult tap = in(restored, 1, 0, AT.plusMinutes(10));
@@ -91,8 +91,8 @@ class SpecCloneAndRollbackTest extends SpecSupport {
 
     @Test
     void copyPresentedOfflineAfterTheOriginalMovedOnIsRefusedAndNothingIsDropped() {
-        // Tightened by the coordinator: this terminal has itself seen counter 2 (still queued), so the copy at
-        // counter 1 can be told apart offline and spec 8 requires refusing it.
+        // Được agent điều phối siết lại: chính máy này đã thấy bộ đếm 2 (vẫn còn trong hàng đợi), nên bản sao ở
+        // bộ đếm 1 có thể bị phân biệt khi ngoại tuyến và đặc tả 8 yêu cầu từ chối nó.
         issued("BC01", Category.NORMAL, 100_000);
         copySlot("BC01", "COPY");
         server.setDown(true);
@@ -108,8 +108,8 @@ class SpecCloneAndRollbackTest extends SpecSupport {
     }
 
     /**
-     * A shim between reader and card: the genuine card answers GET_INFO, the key and the challenge, a fake chip answers
-     * TAP_IN with a record signed by its own key, so the genuine card is never charged.
+     * Một lớp chen giữa máy đọc và thẻ: thẻ thật trả lời GET_INFO, khóa và chuỗi thử thách, một chip giả trả lời
+     * TAP_IN bằng bản ghi ký bằng khóa của chính nó, nên thẻ thật không bao giờ bị trừ tiền.
      */
     @Test
     void tapRecordNotSignedByTheRegisteredCardIsNotAcceptedOnlineOrOffline() {
@@ -144,7 +144,7 @@ class SpecCloneAndRollbackTest extends SpecSupport {
         String json = Files.readString(queue);
         String raw = app.queue.pending().get(0).rawBase64();
         byte[] bytes = Base64.getDecoder().decode(raw);
-        bytes[24] = 0; // amount 7.000 -> 0 (low byte of the amount field)
+        bytes[24] = 0; // số tiền 7.000 -> 0 (byte thấp của trường số tiền)
         bytes[23] = 0;
         Files.writeString(queue, json.replace(raw, Base64.getEncoder().encodeToString(bytes)));
         server.setDown(false);

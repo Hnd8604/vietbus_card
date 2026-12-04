@@ -1,12 +1,12 @@
 package com.buscard.common;
 
-/** Host-side mirror of the applet constants. Must stay in sync with the applet's {@code AppletConstants}. */
+/** Bản sao phía host của các hằng số applet. Phải luôn đồng bộ với {@code AppletConstants} của applet. */
 public final class CardConstants {
 
     private CardConstants() {
     }
 
-    /** Applet AID: "BUSCARD" + version 01. */
+    /** AID của applet: "BUSCARD" + phiên bản 01. */
     public static final String AID_HEX = "F04255534341524401";
 
     public static final int CLA = 0x80;
@@ -32,7 +32,7 @@ public final class CardConstants {
     public static final int INS_PERSONALIZE = 0x60;
     public static final int INS_ACTIVATE = 0x61;
 
-    /** INTERNAL_AUTH P1: plain card authentication / attestation that the PIN was verified in this session. */
+    /** INTERNAL_AUTH P1: xác thực thẻ thông thường / chứng thực rằng PIN đã được xác minh trong phiên này. */
     public static final int AUTH_P1_PLAIN = 0x00;
     public static final int AUTH_P1_PIN = 0x01;
 
@@ -48,7 +48,7 @@ public final class CardConstants {
     public static final int SW_SECURITY_STATUS = 0x6982;
     public static final int SW_CONDITIONS = 0x6985;
     public static final int SW_INCORRECT_P1P2 = 0x6A86;
-    /** GET_LAST_TX on a card that has not made any transaction yet. */
+    /** GET_LAST_TX trên thẻ chưa thực hiện giao dịch nào. */
     public static final int SW_NO_RECORD = 0x6A88;
 
     public static final int RSA_LEN = 128;
@@ -98,7 +98,7 @@ public final class CardConstants {
         }
     }
 
-    /** Passenger category; the discount rate itself is configured in the backend. */
+    /** Đối tượng hành khách; bản thân tỷ lệ giảm giá được cấu hình ở backend. */
     public enum Category {
         NORMAL(0, "Thông thường"), STUDENT(1, "Học sinh - Sinh viên"),
         ELDERLY(2, "Người cao tuổi"), DISABLED(3, "Người khuyết tật");
@@ -141,9 +141,9 @@ public final class CardConstants {
     }
 
     public enum RouteMode {
-        /** Fare charged at tap-in. */
+        /** Trừ tiền vé khi quẹt lên. */
         FLAT(0),
-        /** Fare charged at tap-out by number of stations travelled. */
+        /** Trừ tiền vé khi quẹt xuống theo số trạm đã đi. */
         DISTANCE(1);
 
         public final int code;
@@ -173,9 +173,9 @@ public final class CardConstants {
     }
 
     /**
-     * Record flags for TAP_IN / TAP_OUT. PASS_USED: this ride (not a forgotten earlier trip) is covered by the
-     * monthly pass. PENALTY: the amount includes the penalty of a forgotten DISTANCE trip. A BUY_PASS record
-     * instead stores the purchased {@link PassType} code in the flags byte (see {@link TxRecord#purchasedPassType()}).
+     * Cờ bản ghi cho TAP_IN / TAP_OUT. PASS_USED: chuyến đi này (không phải chuyến quên quẹt trước đó) được vé tháng
+     * bao phủ. PENALTY: số tiền gồm tiền phạt của một chuyến DISTANCE quên quẹt. Bản ghi BUY_PASS
+     * thì lưu mã {@link PassType} đã mua vào byte cờ (xem {@link TxRecord#purchasedPassType()}).
      */
     public static final int FLAG_PASS_USED = 0x01;
     public static final int FLAG_PENALTY = 0x02;

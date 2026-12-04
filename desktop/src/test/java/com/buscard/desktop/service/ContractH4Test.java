@@ -24,10 +24,10 @@ import java.nio.file.StandardCopyOption;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
-/** Contract additions after the final verification (docs/API.md "Bổ sung sau kiểm định H4"). */
+/** Các bổ sung hợp đồng sau lần kiểm định cuối (docs/API.md "Bổ sung sau kiểm định H4"). */
 class ContractH4Test extends DesktopTest {
 
-    // ------------------------------------------------------------------ signed pass purchase
+    // ------------------------------------------------------------------ mua vé tháng có chữ ký
 
     @Test
     void passCannotBeBoughtOffline() {
@@ -50,7 +50,7 @@ class ContractH4Test extends DesktopTest {
         IssuerAuthority forged = IssuerAuthority.withKey(RsaKeys.generate1024().getPrivate());
         assertEquals(CardConstants.SW_ISSUER_AUTH_FAILED, assertThrows(CardStatusException.class,
                 () -> card.buyPass(forged, PassType.INTERLINE, 0, TODAY.plusDays(30), 1_000, NOW)).sw());
-        // The backend only signs its own price and expiry.
+        // Backend chỉ ký giá và hạn dùng của chính nó.
         assertEquals(409, assertThrows(BackendRejectedException.class, () -> card.buyPass(app.backend.issuer(),
                 PassType.INTERLINE, 0, TODAY.plusDays(30), 1_000, NOW)).status());
         assertEquals(409, assertThrows(BackendRejectedException.class, () -> card.buyPass(app.backend.issuer(),
@@ -63,7 +63,7 @@ class ContractH4Test extends DesktopTest {
         assertTrue(server.anomalies.isEmpty(), server.anomalies.toString());
     }
 
-    // ------------------------------------------------------------------ cardholder session
+    // ------------------------------------------------------------------ phiên chủ thẻ
 
     @Test
     void kioskReadsPersonalDataOnlyInAHolderSessionOfThatCard() {
@@ -82,7 +82,7 @@ class ContractH4Test extends DesktopTest {
         assertEquals(403, assertThrows(BackendRejectedException.class,
                 () -> app.backend.cards("", null, 0, 10)).status(), "nor cards");
 
-        app.profiles.unlock(a, PIN); // PIN -> challenge -> INTERNAL_AUTH P1=01 -> holder session
+        app.profiles.unlock(a, PIN); // PIN -> chuỗi thử thách -> INTERNAL_AUTH P1=01 -> phiên chủ thẻ
         assertTrue(app.backend.hasHolderSession("BC01"));
         assertEquals(pidA, app.backend.passenger(pidA).id());
         assertEquals(1, app.kiosk.history(a).transactions().size());
@@ -106,14 +106,14 @@ class ContractH4Test extends DesktopTest {
     void holderSessionNeedsThePinOnTheCard() {
         BusCardClient a = issued("BC01", Category.NORMAL, 10_000);
         login("kiosk");
-        a.select(); // new card session: PIN not verified
+        a.select(); // phiên thẻ mới: PIN chưa được xác minh
         assertEquals(CardConstants.SW_SECURITY_STATUS,
                 assertThrows(CardStatusException.class, () -> a.attestPin(new byte[16])).sw());
         assertThrows(ServiceException.class, () -> app.kiosk.withHolder(a, "BC01", () -> null));
         assertFalse(app.backend.hasHolderSession("BC01"));
     }
 
-    // ------------------------------------------------------------------ category changed by admin
+    // ------------------------------------------------------------------ đối tượng bị admin thay đổi
 
     @Test
     void terminalPricesByTheBackendCategoryAndTheKioskUpdatesTheChip() {
@@ -130,13 +130,13 @@ class ContractH4Test extends DesktopTest {
         assertEquals(Category.NORMAL, info().category());
 
         login("kiosk");
-        app.kiosk.planPass(card, PassType.INTERLINE, null, TODAY); // next kiosk contact
+        app.kiosk.planPass(card, PassType.INTERLINE, null, TODAY); // lần tiếp xúc máy bán vé kế tiếp
         assertEquals(Category.STUDENT, info().category(), "UPDATE_PARAMS written to the chip");
         assertFalse(server.cards.get("BC01").categoryPendingOnChip, "and reported with /sync");
         assertTrue(server.anomalies.isEmpty(), server.anomalies.toString());
     }
 
-    // ------------------------------------------------------------------ fraud report
+    // ------------------------------------------------------------------ báo cáo gian lận
 
     private void copySlot(String from, String to) throws Exception {
         app.slots.eject();
@@ -193,12 +193,12 @@ class ContractH4Test extends DesktopTest {
         long counter = card.getInfo().txCounter();
         byte[] challenge = app.backend.cardChallenge("BC01");
         byte[] signature = card.internalAuth(challenge);
-        // A card that is not behind the backend proves nothing.
+        // Thẻ không tụt sau backend thì không chứng minh được gì.
         assertEquals(422, assertThrows(BackendRejectedException.class,
                 () -> app.backend.fraudReport("BC01", challenge, signature, counter, "thử")).status());
         byte[] again = app.backend.cardChallenge("BC01");
         byte[] signed = card.internalAuth(again);
-        // Claiming another counter than the one signed fails too.
+        // Khai bộ đếm khác với bộ đếm đã ký cũng thất bại.
         assertEquals(422, assertThrows(BackendRejectedException.class,
                 () -> app.backend.fraudReport("BC01", again, signed, counter - 1, "thử")).status());
         assertFalse(server.blacklist.containsKey("BC01"));

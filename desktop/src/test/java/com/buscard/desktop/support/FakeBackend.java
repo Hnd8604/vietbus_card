@@ -32,7 +32,7 @@ import java.util.TreeMap;
 import java.util.concurrent.Executors;
 import java.util.function.Predicate;
 
-/** In-memory backend that answers according to docs/API.md, with switches to fail on purpose. */
+/** Backend trong bộ nhớ trả lời theo docs/API.md, có các công tắc để cố ý gây lỗi. */
 public final class FakeBackend implements AutoCloseable {
 
     public static final class HttpError extends RuntimeException {
@@ -47,19 +47,19 @@ public final class FakeBackend implements AutoCloseable {
     public record Ticket(String cardId, long amount, LocalDateTime time, boolean transfer) {
     }
 
-    /** A signed BUY_PASS not yet matched by a record. */
+    /** BUY_PASS đã ký nhưng chưa được bản ghi nào khớp. */
     public record PassTicket(String cardId, PassType type, int route, LocalDate expiry, long price, LocalDateTime time,
                              boolean transfer) {
     }
 
     public final List<PassTicket> passTickets = Collections.synchronizedList(new ArrayList<>());
-    /** Unused backend challenges per card. */
+    /** Chuỗi thử thách backend chưa dùng theo từng thẻ. */
     public final Map<String, List<String>> challenges = new HashMap<>();
-    /** Cardholder session token -> card id. */
+    /** Token phiên chủ thẻ -> id thẻ. */
     public final Map<String, String> holderSessions = new HashMap<>();
-    /** Fraud reports received, by card. */
+    /** Báo cáo gian lận đã nhận, theo thẻ. */
     public final List<String> fraudReports = Collections.synchronizedList(new ArrayList<>());
-    /** Card of the cardholder session sent with the request being handled (handling is serialized). */
+    /** Thẻ của phiên chủ thẻ gửi kèm yêu cầu đang xử lý (việc xử lý được tuần tự hóa). */
     private String holderCard;
 
     public static final class CardRow {
@@ -89,16 +89,16 @@ public final class FakeBackend implements AutoCloseable {
     public final Map<Long, byte[]> photos = new HashMap<>();
     public final Map<String, CardRow> cards = new TreeMap<>();
     public final Map<String, Map<String, Object>> blacklist = new TreeMap<>();
-    /** Accepted records by "cardId#counter", in arrival order. */
+    /** Bản ghi đã chấp nhận theo "cardId#counter", theo thứ tự đến. */
     public final Map<String, TxRecord> accepted = new LinkedHashMap<>();
-    /** Every transaction POST received, accepted or not. */
+    /** Mọi POST giao dịch đã nhận, được chấp nhận hay không. */
     public final List<TxRecord> received = Collections.synchronizedList(new ArrayList<>());
     public final List<Map<String, Object>> routes = new ArrayList<>();
     public final List<String> requests = Collections.synchronizedList(new ArrayList<>());
     public final List<JsonNode> signRequests = Collections.synchronizedList(new ArrayList<>());
     public final List<JsonNode> syncBodies = Collections.synchronizedList(new ArrayList<>());
     public final Map<String, String> tokens = new HashMap<>();
-    /** Signed TOP_UPs not used by a record yet. */
+    /** TOP_UP đã ký nhưng chưa được bản ghi nào dùng. */
     public final List<Ticket> tickets = Collections.synchronizedList(new ArrayList<>());
     public long interlinePrice = 280_000;
 
@@ -133,15 +133,15 @@ public final class FakeBackend implements AutoCloseable {
         return "http://127.0.0.1:" + server.getAddress().getPort();
     }
 
-    /** While down, connections are dropped without an answer. */
+    /** Khi đang sập, kết nối bị ngắt mà không trả lời. */
     public void setDown(boolean down) {
         this.down = down;
     }
 
-    /** The next request never reaches the backend: something in between answers 200 with this body. */
+    /** Yêu cầu kế tiếp không bao giờ đến backend: thứ gì đó ở giữa trả lời 200 với body này. */
     public volatile String intercept;
 
-    /** The next request "METHOD path" (path prefix) answers with {@code status}. */
+    /** Yêu cầu kế tiếp "METHOD path" (tiền tố đường dẫn) trả lời với {@code status}. */
     public void failNext(String methodAndPathPrefix, int status) {
         failures.put(methodAndPathPrefix, status);
     }
@@ -192,7 +192,7 @@ public final class FakeBackend implements AutoCloseable {
             String call = ex.getRequestMethod() + " " + path;
             byte[] in = ex.getRequestBody().readAllBytes();
             if (down) {
-                return; // closing without a response breaks the connection
+                return; // đóng mà không phản hồi sẽ làm đứt kết nối
             }
             requests.add(call);
             String foreign = intercept;
@@ -225,7 +225,7 @@ public final class FakeBackend implements AutoCloseable {
             boolean noData = ex.getRequestMethod().equals("DELETE") || path.equals("/api/auth/logout")
                     || ex.getRequestMethod().equals("PUT") && path.endsWith("/photo");
             if (status == 200 && noData) {
-                ex.sendResponseHeaders(204, -1); // docs/API.md: commands without data answer 204
+                ex.sendResponseHeaders(204, -1); // docs/API.md: lệnh không có dữ liệu trả 204
                 return;
             }
             byte[] out = json.writeValueAsBytes(body);
@@ -234,7 +234,7 @@ public final class FakeBackend implements AutoCloseable {
             ex.sendResponseHeaders(status, out.length);
             ex.getResponseBody().write(out);
         } catch (IOException ignored) {
-            // client went away
+            // client đã bỏ đi
         }
     }
 
@@ -302,7 +302,7 @@ public final class FakeBackend implements AutoCloseable {
         };
     }
 
-    /** Canned answers for reports, trips and audit. */
+    /** Câu trả lời soạn sẵn cho báo cáo, chuyến đi và kiểm toán. */
     public final Map<String, List<Map<String, Object>>> samples = new HashMap<>();
 
     private List<Map<String, Object>> sample(String name) {
@@ -376,7 +376,7 @@ public final class FakeBackend implements AutoCloseable {
         return Map.of("signatureBase64", Base64.getEncoder().encodeToString(sig));
     }
 
-    /** docs/API.md: price by the backend category, expiry by the reconciled pass, transfers exactly as offered. */
+    /** docs/API.md: giá theo đối tượng ở backend, hạn dùng theo vé tháng đã đối soát, khoản chuyển đúng như đã đề nghị. */
     private PassTicket authorizePass(CardRow card, byte[] payload, boolean transfer) {
         PassType type = PassType.of(payload[0]);
         int route = CardCodec.readU16(payload, 1);
@@ -415,7 +415,7 @@ public final class FakeBackend implements AutoCloseable {
         return new PassTicket(card.cardId, type, route, expiry, price, time, false);
     }
 
-    /** The request carries a cardholder session for {@code cardId}. */
+    /** Yêu cầu mang phiên chủ thẻ cho {@code cardId}. */
     private boolean holds(String cardId) {
         return cardId != null && cardId.equals(holderCard);
     }
@@ -467,7 +467,7 @@ public final class FakeBackend implements AutoCloseable {
             String before = (String) passengers.get(id).get("category");
             fill(passengers.get(id), in);
             if (!before.equals(passengers.get(id).get("category"))) {
-                // docs/API.md: the category follows to the passenger's cards; their chips get it at the next contact.
+                // docs/API.md: đối tượng được áp sang các thẻ của hành khách; chip của chúng nhận nó ở lần tiếp xúc kế tiếp.
                 for (CardRow c : cards.values()) {
                     if (c.passengerId != null && c.passengerId == id && !c.adminStatus.equals("REVOKED")
                             && !c.adminStatus.equals("REPLACED")) {
@@ -592,7 +592,7 @@ public final class FakeBackend implements AutoCloseable {
             byte[] challenge = Base64.getDecoder().decode(b64);
             byte[] sig = Base64.getDecoder().decode(in.path("signatureBase64").asText());
             java.security.PublicKey key = RsaKeys.fromBase64(c.key);
-            // Verified with exactly the counter the card reported (docs/API.md), never by searching.
+            // Được xác minh đúng với bộ đếm thẻ đã báo (docs/API.md), không bao giờ bằng cách dò tìm.
             long counter = in.path("txCounter").asLong(-1);
             boolean signed = counter >= 0
                     && com.buscard.common.BusCardClient.verifyAuth(key, sig, challenge, c.cardId, counter, holder);
@@ -675,7 +675,7 @@ public final class FakeBackend implements AutoCloseable {
                 }
                 CardRow n = register(in.path("newCardId").asText(), in, c.passengerId, c.category);
                 n.replaces = c.cardId;
-                // What the old card still owed from its own reissue moves on; its TRANSFER tickets die.
+                // Những gì thẻ cũ còn nợ từ lần cấp lại của chính nó được chuyển tiếp; các phiếu TRANSFER của nó bị hủy.
                 n.pendingTransfer = c.balance + c.pendingTransfer;
                 c.pendingTransfer = 0;
                 tickets.removeIf(k -> k.cardId().equals(c.cardId) && k.transfer());
@@ -697,7 +697,7 @@ public final class FakeBackend implements AutoCloseable {
 
     private static final List<String> SEVERITY = List.of("LOST", "MANUAL", "FRAUD", "REPLACED", "REVOKED");
 
-    /** One entry per card; a heavier source replaces a lighter one, never the other way round. */
+    /** Mỗi thẻ một mục; nguồn nặng hơn thay nguồn nhẹ hơn, không bao giờ ngược lại. */
     public void block(String cardId, String reason, String source) {
         Map<String, Object> old = blacklist.get(cardId);
         if (old != null && SEVERITY.indexOf(old.get("source")) >= SEVERITY.indexOf(source)) {
@@ -833,7 +833,7 @@ public final class FakeBackend implements AutoCloseable {
         return -1;
     }
 
-    /** FARE_MISMATCH (flag only) for charged rides without a penalty; PASS_NOT_FOUND for free pass rides. */
+    /** FARE_MISMATCH (chỉ gắn cờ) cho chuyến trả tiền không có tiền phạt; PASS_NOT_FOUND cho chuyến miễn phí bằng vé tháng. */
     private void checkFare(CardRow c, TxRecord tx) {
         Map<String, Object> route = routeRow(tx.route());
         if (route == null || tx.penaltyApplied()) {
@@ -880,7 +880,7 @@ public final class FakeBackend implements AutoCloseable {
                 == t.balanceAfter();
     }
 
-    /** BALANCE_MISMATCH against the adjacent records (fraud), COUNTER_GAP until the previous one arrives. */
+    /** BALANCE_MISMATCH so với các bản ghi liền kề (gian lận), COUNTER_GAP cho đến khi bản ghi trước đến. */
     private void checkNeighbours(TxRecord tx) {
         TxRecord previous = accepted.get(tx.cardId() + "#" + (tx.counter() - 1));
         if (tx.counter() > 1 && previous == null) {
@@ -909,7 +909,7 @@ public final class FakeBackend implements AutoCloseable {
         }
     }
 
-    /** Anomaly code by "cardId#counter". */
+    /** Mã bất thường theo "cardId#counter". */
     public final Map<String, String> anomalies = new HashMap<>();
 
     private Map<String, Object> txDto(TxRecord t) {

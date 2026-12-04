@@ -17,15 +17,15 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Helpers for the spec-derived tests: a fixed time of day (no dependence on the clock's minute), an extra DISTANCE
- * route whose maximum fare caps the distance price, and the money ledger check.
+ * Hàm hỗ trợ cho các test rút ra từ đặc tả: giờ cố định trong ngày (không phụ thuộc phút của đồng hồ), một tuyến DISTANCE
+ * thêm có giá tối đa chặn trần giá theo chặng, và kiểm tra sổ cái tiền.
  */
 public abstract class SpecSupport extends DesktopTest {
 
-    /** 10:00 today: trips never cross midnight whatever time the build runs. */
+    /** 10:00 hôm nay: chuyến đi không bao giờ vượt nửa đêm dù build chạy lúc nào. */
     protected static final LocalDateTime AT = TODAY.atTime(10, 0);
 
-    /** DISTANCE route 99: 4.000 + 3.000 per stop, capped at 15.000; 5 stations 9901..9905. */
+    /** Tuyến DISTANCE 99: 4.000 + 3.000 mỗi trạm, trần 15.000; 5 trạm 9901..9905. */
     protected void addCappedRoute() {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("routeId", 99);
@@ -53,7 +53,7 @@ public abstract class SpecSupport extends DesktopTest {
         return app.terminal.tapOut(c, route(route), station(route, station), t);
     }
 
-    /** Spec 7: a refusal changes nothing on the chip and still shows the balance. */
+    /** Đặc tả 7: lần từ chối không thay đổi gì trên chip và vẫn hiển thị số dư. */
     protected static void assertRefused(TapResult r, CardInfo before, CardInfo after) {
         assertFalse(r.accepted(), r.message());
         assertNotNull(r.balance(), "balance must be shown on refusal: " + r.message());
@@ -66,9 +66,9 @@ public abstract class SpecSupport extends DesktopTest {
     }
 
     /**
-     * Money conservation for one card: the backend holds every counter 1..chip counter, and replaying them
-     * (top-ups add, everything else subtracts) gives each signed balanceAfter and finally the chip balance.
-     * Returns the sum of TOP_UP amounts.
+     * Bảo toàn tiền cho một thẻ: backend giữ mọi bộ đếm 1..bộ đếm chip, và phát lại chúng
+     * (nạp thì cộng, mọi thứ khác thì trừ) cho ra từng balanceAfter đã ký và cuối cùng là số dư chip.
+     * Trả về tổng số tiền TOP_UP.
      */
     protected long assertLedger(String cardId, CardInfo chip) {
         Map<Long, TxRecord> byCounter = new java.util.TreeMap<>();

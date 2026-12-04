@@ -16,9 +16,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
 /**
- * docs/API.md reports, computed by hand over a known dataset in a context of its own: two routes of our own (flat
- * and distance), three categories, passes, penalties, a midnight crossing, late and shuffled arrival, a transfer
- * and an unauthorized top-up. Reports count card time, not arrival time.
+ * Báo cáo theo docs/API.md, tính tay trên một bộ dữ liệu đã biết trong context riêng: hai tuyến riêng (đồng hạng
+ * và theo chặng), ba đối tượng, vé tháng, tiền phạt, vượt qua nửa đêm, đến muộn và xáo trộn, một khoản chuyển
+ * và một lần nạp trái phép. Báo cáo tính theo thời gian trên thẻ, không theo thời gian đến.
  */
 @TestPropertySource(properties = "spec.context=reports")
 class ReportSpecTest extends SpecSupport {
@@ -83,7 +83,7 @@ class ReportSpecTest extends SpecSupport {
                 .num("penalty");
         long penaltyStudent = get(ADMIN, "/api/fares/quote?routeId=" + DIST + "&category=STUDENT").expect(200)
                 .num("penalty");
-        // the contract figures behind the hand computation below
+        // các con số trong hợp đồng làm căn cứ cho phép tính tay bên dưới
         assertEquals(200_000, passFlat);
         assertEquals(140_000, passInterStudent);
         assertEquals(9_000, penaltyNormal);
@@ -93,7 +93,7 @@ class ReportSpecTest extends SpecSupport {
         SimCard n = activeCard("NORMAL");
         signTopUp(KIOSK, n.id, 200_000, at(D1, 7, 0)).expect(200);
         signTopUp(KIOSK, n.id, 100_000, at(D2, 13, 0)).expect(200);
-        // Q2: the pass purchase is issuer-signed too
+        // Q2: lần mua vé tháng cũng có chữ ký bên phát hành
         signPass(KIOSK, n.id, PASS_SINGLE, FLAT, D2.plusDays(30), 200_000, at(D2, 13, 5), null).expect(200);
         List<Rec> nr = List.of(
                 n.next(TOP_UP, 200_000, 0, 0, at(D1, 7, 0), 0),                                  // 1
@@ -102,7 +102,7 @@ class ReportSpecTest extends SpecSupport {
                 n.next(TAP_OUT, 7_000, DIST, st(DIST, 4), at(D1, 9, 30), 0),                      // 4
                 n.next(TAP_IN, 0, DIST, st(DIST, 2), at(D1, 23, 50), 0),                          // 5
                 n.next(TAP_OUT, 8_000, DIST, st(DIST, 6), at(D2, 0, 10), 0),                      // 6
-                n.next(TAP_IN, 0, DIST, st(DIST, 1), at(D2, 10, 0), 0),                           // 7 forgotten
+                n.next(TAP_IN, 0, DIST, st(DIST, 1), at(D2, 10, 0), 0),                           // 7 quên quẹt
                 n.next(TAP_IN, 9_000 + 10_000, FLAT, st(FLAT, 2), at(D2, 12, 0), FLAG_PENALTY),   // 8
                 n.next(TOP_UP, 100_000, 0, 0, at(D2, 13, 0), 0),                                  // 9
                 n.next(BUY_PASS, 200_000, FLAT, 0, at(D2, 13, 5), PASS_SINGLE),                   // 10
@@ -115,7 +115,7 @@ class ReportSpecTest extends SpecSupport {
                 postRec(i % 2 == 0 ? TERMINAL : KIOSK, r).expect(200);
             }
         }
-        // a resend and a forgery change nothing
+        // gửi lại và giả mạo không thay đổi gì
         postRec(TERMINAL, nr.get(7)).expect(200);
         SimCard forger = new SimCard(n.id);
         forger.counter = 11;
@@ -130,8 +130,8 @@ class ReportSpecTest extends SpecSupport {
         List<Rec> sr = List.of(
                 s.next(TOP_UP, 50_000, 0, 0, at(D1, 7, 30), 0),                                   // 1
                 s.next(TAP_IN, 5_000, FLAT, st(FLAT, 1), at(D1, 8, 15), 0),                       // 2
-                s.next(TAP_IN, 0, DIST, st(DIST, 3), at(D1, 18, 0), 0),                           // 3 forgotten
-                s.next(TAP_IN, 4_500, DIST, st(DIST, 1), at(D2, 8, 0), FLAG_PENALTY),             // 4 stays open
+                s.next(TAP_IN, 0, DIST, st(DIST, 3), at(D1, 18, 0), 0),                           // 3 quên quẹt
+                s.next(TAP_IN, 4_500, DIST, st(DIST, 1), at(D2, 8, 0), FLAG_PENALTY),             // 4 vẫn mở
                 s.next(TOP_UP, 150_000, 0, 0, at(D2, 9, 0), 0),                                   // 5
                 s.next(BUY_PASS, 140_000, 0, 0, at(D2, 9, 5), PASS_INTERLINE));                   // 6
         for (int i : new int[] {4, 1, 2, 6, 3, 5}) {
@@ -143,7 +143,7 @@ class ReportSpecTest extends SpecSupport {
             }
         }
 
-        // ---- E: ELDERLY rides free; taps either side of the range and at both midnights
+        // ---- E: ELDERLY đi miễn phí; quẹt ở hai bên khoảng thời gian và ở cả hai lần nửa đêm
         SimCard e = activeCard("ELDERLY");
         List<Rec> er = List.of(
                 e.next(TAP_IN, 0, FLAT, st(FLAT, 1), at(D0, 23, 59), 0),
@@ -152,7 +152,7 @@ class ReportSpecTest extends SpecSupport {
                 e.next(TAP_IN, 0, FLAT, st(FLAT, 1), at(D3, 0, 0), 0));
         postAll(e, er, new int[] {4, 3, 2, 1});
 
-        // ---- T: paid top-up, then reissued; the transfer to T2 is not money paid in
+        // ---- T: nạp có trả tiền, rồi cấp lại thẻ; khoản chuyển sang T2 không phải tiền nộp vào
         SimCard t = activeCard("NORMAL");
         signTopUp(KIOSK, t.id, 20_000, at(D1, 11, 0)).expect(200);
         postRec(KIOSK, t.next(TOP_UP, 20_000, 0, 0, at(D1, 11, 0), 0)).expect(200);
@@ -165,7 +165,7 @@ class ReportSpecTest extends SpecSupport {
         JsonNode transfer = postRec(KIOSK, t2.next(TOP_UP, 20_000, 0, 0, at(D2, 12, 0), 0)).expect(200).body();
         assertEquals(null, anomaly(transfer));
 
-        // ---- U: top-up nobody authorized
+        // ---- U: lần nạp không ai cho phép
         SimCard u = activeCard("NORMAL");
         postRec(KIOSK, u.next(TOP_UP, 30_000, 0, 0, at(D1, 12, 0), 0)).expect(200);
 
@@ -177,13 +177,13 @@ class ReportSpecTest extends SpecSupport {
         return m;
     }
 
-    // ------------------------------------------------------------------ helpers
+    // ------------------------------------------------------------------ hàm hỗ trợ
 
     private static String key(JsonNode row) {
         return row.path("date").asText() + "/" + row.path("routeId").asInt();
     }
 
-    /** Rows keyed date/route with the named numeric fields, dropping rows where all are zero. */
+    /** Các dòng theo khóa ngày/tuyến với các trường số được nêu, bỏ các dòng mà mọi trường đều bằng 0. */
     private Map<String, List<Long>> rows(String path, String... fields) {
         Map<String, List<Long>> out = new TreeMap<>();
         for (JsonNode row : get(ADMIN, path).expect(200).body()) {
@@ -237,7 +237,7 @@ class ReportSpecTest extends SpecSupport {
         assertEquals(anomalies, s.path("anomalies").asLong(), "anomalies " + s);
     }
 
-    // ------------------------------------------------------------------ ridership
+    // ------------------------------------------------------------------ lượt khách
 
     @Test
     void ridershipCountsBoardingsByBoardingDayAndRoute() {
@@ -271,13 +271,13 @@ class ReportSpecTest extends SpecSupport {
         }
     }
 
-    // ------------------------------------------------------------------ revenue
+    // ------------------------------------------------------------------ doanh thu
 
     @Test
     void revenueSeparatesFaresPenaltiesAndPassesAndPenaltyGoesToTheForgottenRoute() {
         Map<String, List<Long>> rows = rows("/api/reports/revenue?from=" + D1 + "&to=" + D2,
                 "fareRevenue", "penaltyRevenue", "passRevenue");
-        // every amount where the card was charged; D2 00:10 tap-out may be booked on D1 (boarding) or D2 (charge)
+        // mọi số tiền khi thẻ bị trừ; lần quẹt xuống 00:10 ngày D2 có thể ghi vào D1 (lên xe) hoặc D2 (trừ tiền)
         long fareD1Dist = rows.getOrDefault(k(D1, DIST), List.of(0L, 0L, 0L)).get(0);
         long fareD2Dist = rows.getOrDefault(k(D2, DIST), List.of(0L, 0L, 0L)).get(0);
         assertEquals(7_000 + 8_000, fareD1Dist + fareD2Dist, rows.toString());
@@ -291,7 +291,7 @@ class ReportSpecTest extends SpecSupport {
         assertEquals(5, rows.size(), rows.toString());
     }
 
-    // ------------------------------------------------------------------ summary
+    // ------------------------------------------------------------------ tổng hợp
 
     @Test
     void summaryOverTheRange() {
@@ -353,7 +353,7 @@ class ReportSpecTest extends SpecSupport {
         get(ADMIN, "/api/reports/revenue?routeId=abc").expect(400);
     }
 
-    // ------------------------------------------------------------------ trips
+    // ------------------------------------------------------------------ chuyến đi
 
     private List<JsonNode> trips(String cardId) {
         List<JsonNode> out = new ArrayList<>();
@@ -410,7 +410,7 @@ class ReportSpecTest extends SpecSupport {
         JsonNode paged = get(ADMIN, "/api/trips?cardId=" + n + "&page=1&size=4").expect(200).body();
         assertEquals(6, paged.path("total").asLong());
         assertEquals(2, paged.path("items").size());
-        get(KIOSK, "/api/trips?cardId=" + data.get("e")).expect(403); // Q2: needs the holder session
+        get(KIOSK, "/api/trips?cardId=" + data.get("e")).expect(403); // Q2: cần phiên chủ thẻ
         SimCard elderly = new SimCard((String) data.get("e"), (java.security.KeyPair) data.get("eKeys"));
         elderly.counter = 4;
         asHolderOf(elderly);

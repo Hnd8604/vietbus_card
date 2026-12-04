@@ -1,8 +1,8 @@
 package com.buscard.desktop.net;
 
 /**
- * The backend (or something in front of it) answered, but failed on this request (5xx, 408, an unexpected redirect).
- * Other requests may still succeed.
+ * Backend (hoặc thứ gì đứng trước nó) đã trả lời, nhưng thất bại với yêu cầu này (5xx, 408, chuyển hướng bất ngờ).
+ * Các yêu cầu khác vẫn có thể thành công.
  */
 public class ServerErrorException extends BackendUnavailableException {
 

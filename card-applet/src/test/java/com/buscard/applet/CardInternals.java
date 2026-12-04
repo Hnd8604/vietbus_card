@@ -12,7 +12,7 @@ import javacard.security.RSAPrivateCrtKey;
 import javax.crypto.Cipher;
 import javax.crypto.spec.SecretKeySpec;
 
-/** White-box view of a card's memory, the way someone with a chip dump would see it. */
+/** Góc nhìn hộp trắng vào bộ nhớ thẻ, như người có bản dump chip sẽ thấy. */
 final class CardInternals {
 
     final CardFixture f;
@@ -20,7 +20,7 @@ final class CardInternals {
 
     private CardInternals(CardFixture f) throws Exception {
         this.f = f;
-        // SimulatorRuntime keeps the installed applet; reach it through the protected getApplet(AID).
+        // SimulatorRuntime giữ applet đã cài; truy cập nó qua getApplet(AID) protected.
         Object runtime = runtimeOf(f.sim);
         java.lang.reflect.Method m = com.licel.jcardsim.base.SimulatorRuntime.class
                 .getDeclaredMethod("getApplet", javacard.framework.AID.class);
@@ -61,7 +61,7 @@ final class CardInternals {
         return out;
     }
 
-    /** The CRT components p, q, dp, dq, qInv and the derived private exponent d. */
+    /** Các thành phần CRT p, q, dp, dq, qInv và số mũ riêng d suy ra từ chúng. */
     List<byte[]> privateKeyParts() throws Exception {
         Field field = BusCardApplet.class.getDeclaredField("cardKeyPair");
         field.setAccessible(true);

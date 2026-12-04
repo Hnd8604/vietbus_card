@@ -27,7 +27,7 @@
 ## Quy tắc
 - Việc cần làm ở `docs/TASKS.md`, hợp đồng REST ở `docs/API.md`. Đổi API thì sửa `docs/API.md` cùng lúc.
 - Chỉ đánh `[x]` khi có test tự động hoặc bằng chứng chạy thật. Không xóa, nới lỏng hay bỏ qua test để cho pass.
-- Giao diện và thông báo tiếng Việt; mã nguồn và Javadoc tiếng Anh.
+- Giao diện, thông báo, comment và Javadoc tiếng Việt; tên định danh trong mã nguồn tiếng Anh.
 - Số dư và txCounter ở Backend chỉ đổi theo bản ghi có chữ ký thẻ, không theo số liệu client tự khai.
 - Commit cục bộ trên nhánh `feature/complete-system`, do agent điều phối thực hiện. Không push, không đụng `main`.
 - Không commit bí mật, `lib/api_classic.jar`, `cards/`, `data/`.

@@ -30,8 +30,8 @@ import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 /**
- * Headless checks of the screens: tabs per role (API roles and D9), buttons enabled only for a card they can act on,
- * and no backend call on the event dispatch thread (BackendClient blocks; the UI must stay responsive).
+ * Kiểm tra không giao diện các màn hình: tab theo vai trò (vai trò API và D9), nút chỉ bật khi có thẻ chúng tác động được,
+ * và không có lời gọi backend nào trên luồng EDT (BackendClient chặn; UI phải luôn phản hồi).
  */
 class SpecPanelsTest extends SpecSupport {
 
@@ -66,7 +66,7 @@ class SpecPanelsTest extends SpecSupport {
         return out.get();
     }
 
-    /** Card events reach the panels through invokeLater; let them arrive. */
+    /** Sự kiện thẻ đến các panel qua invokeLater; chờ chúng đến. */
     private static void settle() {
         edt(() -> { });
         edt(() -> { });
@@ -107,7 +107,7 @@ class SpecPanelsTest extends SpecSupport {
         return onEdt(() -> button(root, text).isEnabled());
     }
 
-    // ------------------------------------------------------------------ tabs per role
+    // ------------------------------------------------------------------ tab theo vai trò
 
     @Test
     void eachRoleSeesOnlyItsScreens() {
@@ -132,7 +132,7 @@ class SpecPanelsTest extends SpecSupport {
         assertNotNull(t.terminal());
     }
 
-    // ------------------------------------------------------------------ buttons follow the card
+    // ------------------------------------------------------------------ nút đi theo thẻ
 
     @Test
     void terminalButtonsNeedACardAndTapOutOnlyOnDistanceRoutes() {
@@ -196,7 +196,7 @@ class SpecPanelsTest extends SpecSupport {
             assertFalse(enabled(k, b), "blank card: " + b);
         }
         BusCardClient card = issued("BC01", Category.NORMAL, 50_000);
-        app.slots.refreshCardInfo(); // what every panel action does after the service call
+        app.slots.refreshCardInfo(); // những gì mọi thao tác panel làm sau lời gọi service
         settle();
         for (String b : money) {
             assertTrue(enabled(k, b), "active card: " + b);
@@ -206,7 +206,7 @@ class SpecPanelsTest extends SpecSupport {
             try {
                 app.kiosk.verifyPin(card, "0000");
             } catch (RuntimeException expected) {
-                // counted
+                // được tính
             }
         }
         app.slots.refreshCardInfo();
@@ -227,7 +227,7 @@ class SpecPanelsTest extends SpecSupport {
         assertFalse(enabled(admin, "Thu hồi thẻ vĩnh viễn"));
         assertFalse(enabled(admin, "Đặt lại PIN, ghi lại hồ sơ"));
         issued("BC01", Category.NORMAL, 0);
-        app.slots.refreshCardInfo(); // what every panel action does after the service call
+        app.slots.refreshCardInfo(); // những gì mọi thao tác panel làm sau lời gọi service
         settle();
         assertFalse(enabled(admin, "Phát hành và kích hoạt"), "an issued card cannot be issued again");
         assertFalse(enabled(admin, "Cấp lại, chuyển số dư và vé tháng"));
@@ -242,7 +242,7 @@ class SpecPanelsTest extends SpecSupport {
         }
     }
 
-    // ------------------------------------------------------------------ never block the EDT on the backend
+    // ------------------------------------------------------------------ không bao giờ chặn EDT vì backend
 
     @Test
     void screensStayResponsiveWhileTheBackendHangs() throws Exception {

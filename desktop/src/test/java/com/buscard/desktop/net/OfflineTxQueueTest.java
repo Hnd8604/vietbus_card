@@ -76,7 +76,7 @@ class OfflineTxQueueTest {
         Path file = dir.resolve("pending_tx_queue.json");
         Object before = Files.getAttribute(file, "unix:ino");
         q.enqueue(tx("A", 2, "a2"));
-        // Replaced by a move of a complete file, never rewritten in place.
+        // Được thay bằng việc chuyển một file hoàn chỉnh, không bao giờ ghi đè tại chỗ.
         assertTrue(!before.equals(Files.getAttribute(file, "unix:ino")));
         try (Stream<Path> files = Files.list(dir)) {
             assertTrue(files.noneMatch(f -> f.toString().endsWith(".tmp")));

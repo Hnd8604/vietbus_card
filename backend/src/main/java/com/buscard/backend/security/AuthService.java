@@ -18,7 +18,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Issues and validates opaque bearer tokens. */
+/** Phát hành và kiểm tra bearer token dạng mờ. */
 @Service
 public class AuthService {
 
@@ -35,7 +35,7 @@ public class AuthService {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
-    /** Compared against for unknown usernames so response time does not reveal which accounts exist. */
+    /** Dùng để so sánh khi tên đăng nhập không tồn tại, để thời gian phản hồi không làm lộ tài khoản nào có thật. */
     private final String dummyHash;
 
     public AuthService(UserRepository users, AuthTokenRepository tokens, PasswordEncoder passwordEncoder,

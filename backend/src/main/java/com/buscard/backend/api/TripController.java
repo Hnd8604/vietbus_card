@@ -64,7 +64,7 @@ public class TripController {
                 t -> toDto(t, byId.get(t.getRouteId()), codes.at(t.getRouteId(), t.getBoardTime())));
     }
 
-    /** The code is the one in force at boarding, also for a deleted or re-created route. */
+    /** Mã tuyến là mã có hiệu lực lúc lên xe, kể cả với tuyến đã xóa hoặc được tạo lại. */
     private static TripDto toDto(TripEntity t, BusRouteEntity route, String code) {
         return new TripDto(t.getId(), t.getCardId(), t.getRouteId(), code,
                 t.getBoardStation(), stationName(route, t.getBoardStation()), t.getBoardTime(),

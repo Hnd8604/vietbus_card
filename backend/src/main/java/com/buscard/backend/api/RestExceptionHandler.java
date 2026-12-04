@@ -17,7 +17,7 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-/** Every error body is {@code {"error": "..."}}. */
+/** Mọi body lỗi đều có dạng {@code {"error": "..."}}. */
 @RestControllerAdvice
 public class RestExceptionHandler extends ResponseEntityExceptionHandler {
 
@@ -33,7 +33,7 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
         return error(HttpStatus.BAD_REQUEST, ex.getName() + ": giá trị không hợp lệ");
     }
 
-    /** Two requests raced for the same unique value. */
+    /** Hai yêu cầu tranh nhau cùng một giá trị duy nhất. */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Object> handleConflict(DataIntegrityViolationException ex) {
         log.warn("Data conflict: {}", ex.getMostSpecificCause().getMessage());
@@ -60,7 +60,7 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
         return error(status, msg);
     }
 
-    /** Malformed JSON, missing parameters, wrong method, unknown path... */
+    /** JSON sai định dạng, thiếu tham số, sai phương thức, đường dẫn không tồn tại... */
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body, HttpHeaders headers,
             HttpStatusCode status, WebRequest request) {

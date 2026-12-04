@@ -10,18 +10,18 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * A snapshot of every route configuration in force at some time, used to judge records by the fares and stops a
- * terminal may rightly have used: it can run on a cached table for a while after an admin change, and its clock
- * only has minute precision.
+ * Ảnh chụp mọi cấu hình tuyến từng có hiệu lực, dùng để xét bản ghi theo giá vé và trạm mà
+ * máy có thể đã dùng chính đáng: máy có thể chạy bằng bảng lưu đệm một thời gian sau khi admin thay đổi, và đồng hồ
+ * của nó chỉ chính xác đến phút.
  */
 final class RouteBook {
 
-    /** How far back a configuration still counts for a record, as for passenger categories. */
+    /** Một cấu hình còn được tính cho bản ghi lùi xa đến đâu, giống như với đối tượng hành khách. */
     static final Duration LOOKBACK = Duration.ofDays(30);
-    /** How far ahead: a terminal clock running behind, or a record dated just before a change. */
+    /** Tiến xa đến đâu: đồng hồ máy chạy chậm, hoặc bản ghi ghi ngày ngay trước một thay đổi. */
     static final Duration LOOKAHEAD = Duration.ofHours(24);
 
-    /** {@code config} in force from {@code from} (null: always) until {@code until} (null: still). */
+    /** {@code config} có hiệu lực từ {@code from} (null: luôn luôn) đến {@code until} (null: vẫn còn). */
     record Span(RouteConfig config, Instant from, Instant until) {
 
         boolean overlaps(Instant start, Instant end) {
@@ -37,7 +37,7 @@ final class RouteBook {
         this.zone = zone;
     }
 
-    /** Every configuration of the route in force at some moment between {@code from} and {@code to}. */
+    /** Mọi cấu hình của tuyến có hiệu lực tại một thời điểm nào đó giữa {@code from} và {@code to}. */
     List<RouteConfig> within(int routeId, LocalDateTime from, LocalDateTime to) {
         Instant start = from.atZone(zone).toInstant();
         Instant end = to.atZone(zone).toInstant();
@@ -50,26 +50,26 @@ final class RouteBook {
         return result;
     }
 
-    /** The configurations a record made at {@code time} may have been priced with. */
+    /** Các cấu hình mà bản ghi tạo lúc {@code time} có thể đã dùng để tính giá. */
     List<RouteConfig> around(int routeId, LocalDateTime time) {
         return within(routeId, time.minus(LOOKBACK), time.plus(LOOKAHEAD));
     }
 
-    /** {@link #around} for every route. */
+    /** {@link #around} cho mọi tuyến. */
     List<RouteConfig> allAround(LocalDateTime time) {
         List<RouteConfig> result = new ArrayList<>();
         spans.keySet().forEach(id -> result.addAll(around(id, time)));
         return result;
     }
 
-    /** True if some configuration of the route around {@code time} has the stop. */
+    /** True nếu có cấu hình nào của tuyến quanh {@code time} chứa trạm này. */
     boolean knownStop(int routeId, int stationId, LocalDateTime time) {
         return around(routeId, time).stream().anyMatch(c -> c.hasStation(stationId));
     }
 
     /**
-     * Of the configurations {@link #around} {@code time} that match {@code wanted}, the last one in force at or before
-     * {@code time}, else the first one after it. Null if none matches.
+     * Trong các cấu hình {@link #around} {@code time} khớp với {@code wanted}, lấy cấu hình cuối cùng có hiệu lực tại hoặc trước
+     * {@code time}, nếu không thì cấu hình đầu tiên sau đó. Null nếu không có cái nào khớp.
      */
     RouteConfig latest(int routeId, LocalDateTime time, Predicate<RouteConfig> wanted) {
         Instant t = time.atZone(zone).toInstant();
@@ -91,8 +91,8 @@ final class RouteBook {
     }
 
     /**
-     * The configuration in force at {@code time}; the first one before the route existed, the last one after it was
-     * deleted. Null for a route that never existed.
+     * Cấu hình có hiệu lực lúc {@code time}; cấu hình đầu tiên nếu trước khi tuyến tồn tại, cấu hình cuối cùng nếu sau khi tuyến
+     * bị xóa. Null với tuyến chưa từng tồn tại.
      */
     RouteConfig at(int routeId, LocalDateTime time) {
         List<Span> list = spans.get(routeId);

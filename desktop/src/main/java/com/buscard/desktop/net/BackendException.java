@@ -1,6 +1,6 @@
 package com.buscard.desktop.net;
 
-/** Any failure of a backend call. Messages are Vietnamese and safe to show to the operator. */
+/** Mọi lỗi của một lời gọi backend. Thông báo bằng tiếng Việt và an toàn để hiển thị cho người vận hành. */
 public class BackendException extends RuntimeException {
 
     public BackendException(String message, Throwable cause) {

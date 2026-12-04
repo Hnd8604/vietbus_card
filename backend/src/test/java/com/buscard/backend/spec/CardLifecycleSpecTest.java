@@ -18,15 +18,15 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * docs/API.md "Thẻ" and "Danh sách đen": computed status, admin actions from every status, REVOKED/REPLACED final
- * (409), report-lost/revoke blacklist automatically, cancel-lost removes only the loss entry, one entry per card
- * with precedence LOST < MANUAL < FRAUD < REPLACED < REVOKED.
+ * docs/API.md "Thẻ" và "Danh sách đen": trạng thái được tính, thao tác admin từ mọi trạng thái, REVOKED/REPLACED là cuối cùng
+ * (409), báo mất/thu hồi tự động vào danh sách đen, hủy báo mất chỉ xóa mục báo mất, mỗi thẻ một mục
+ * với thứ tự ưu tiên LOST < MANUAL < FRAUD < REPLACED < REVOKED.
  */
 class CardLifecycleSpecTest extends SpecSupport {
 
     private static final List<String> ACTIONS = List.of("lock", "unlock", "report-lost", "cancel-lost", "revoke");
 
-    /** Each setup yields a fresh card in the named situation. */
+    /** Mỗi bước chuẩn bị tạo một thẻ mới ở tình huống được nêu. */
     private Map<String, Supplier<SimCard>> setups() {
         Map<String, Supplier<SimCard>> m = new LinkedHashMap<>();
         m.put("NOT_ACTIVATED", () -> newCard("NORMAL"));
@@ -95,7 +95,7 @@ class CardLifecycleSpecTest extends SpecSupport {
         }
     }
 
-    /** What every action must leave behind, whatever code the contract gives it. */
+    /** Những gì mọi thao tác phải để lại, bất kể hợp đồng trả mã nào. */
     @Test
     void finalCardsRefuseEveryActionWith409AndStayAsTheyWere() {
         for (String situation : List.of("REVOKED", "REPLACED")) {
@@ -122,7 +122,7 @@ class CardLifecycleSpecTest extends SpecSupport {
         JsonNode locked = act(c.id, "lock").expect(200).body();
         assertEquals("LOCKED", locked.path("status").asText());
         assertEquals("LOCKED", locked.path("adminStatus").asText());
-        // the chip saying ACTIVE does not lift an admin lock
+        // chip báo ACTIVE không gỡ được lệnh khóa của admin
         sync(KIOSK, c.id, "ACTIVE", "NONE").expect(200);
         assertEquals("LOCKED", card(c.id).path("status").asText());
         JsonNode unlocked = act(c.id, "unlock").expect(200).body();
@@ -205,7 +205,7 @@ class CardLifecycleSpecTest extends SpecSupport {
 
     @Test
     void cardRevokedOnTheChipIsNotRevivedByAdminActions() {
-        // status REVOKED can also come from the chip; the contract says a REVOKED card cannot change any more
+        // trạng thái REVOKED cũng có thể đến từ chip; hợp đồng nói thẻ REVOKED không thể thay đổi nữa
         for (String action : List.of("lock", "report-lost")) {
             SimCard c = activeCard();
             sync(ADMIN, c.id, "REVOKED", "ADMIN").expect(200);
@@ -216,7 +216,7 @@ class CardLifecycleSpecTest extends SpecSupport {
         }
     }
 
-    // ------------------------------------------------------------------ blacklist precedence
+    // ------------------------------------------------------------------ thứ tự ưu tiên danh sách đen
 
     @Test
     void lossReportNeverWeakensAStrongerBanAndCancellingItKeepsThatBan() {
@@ -230,7 +230,7 @@ class CardLifecycleSpecTest extends SpecSupport {
         assertTrue(j.path("blacklisted").asBoolean());
 
         SimCard f = activeCard();
-        postRec(TERMINAL, f.next(TOP_UP, 5_000, 0, 0, now().minusMinutes(5), 0)).expect(200); // no voucher
+        postRec(TERMINAL, f.next(TOP_UP, 5_000, 0, 0, now().minusMinutes(5), 0)).expect(200); // không có phiếu
         assertEquals("FRAUD", blacklistSource(f.id));
         act(f.id, "report-lost").expect(200);
         assertEquals("FRAUD", blacklistSource(f.id));
@@ -246,7 +246,7 @@ class CardLifecycleSpecTest extends SpecSupport {
         JsonNode e = post(ADMIN, "/api/blacklist", Map.of("cardId", c.id, "reason", "nghi gian lận")).expect(200).body();
         assertEquals("MANUAL", e.path("source").asText());
         assertEquals(ADMIN, e.path("createdBy").asText());
-        delete(ADMIN, "/api/blacklist/" + c.id).expect(409); // still reported lost
+        delete(ADMIN, "/api/blacklist/" + c.id).expect(409); // vẫn đang báo mất
         act(c.id, "cancel-lost").expect(200);
         assertEquals("MANUAL", blacklistSource(c.id));
         delete(ADMIN, "/api/blacklist/" + c.id).expect(204);
@@ -294,7 +294,7 @@ class CardLifecycleSpecTest extends SpecSupport {
         results.stream().filter(r -> r.status() != 200).forEach(r -> r.expect(409));
     }
 
-    // ------------------------------------------------------------------ expiry boundary
+    // ------------------------------------------------------------------ biên hạn dùng
 
     @Test
     void cardIsActiveThroughItsExpiryDayAndExpiredAtMidnight() {
@@ -309,7 +309,7 @@ class CardLifecycleSpecTest extends SpecSupport {
         assertEquals("EXPIRED", card(c.id).path("status").asText());
         assertTrue(listed(c.id, "EXPIRED"));
         assertFalse(listed(c.id, "ACTIVE"));
-        // an admin lock still wins over expiry
+        // lệnh khóa của admin vẫn thắng hạn dùng
         act(c.id, "lock").expect(200);
         assertEquals("LOCKED", card(c.id).path("status").asText());
     }
@@ -323,7 +323,7 @@ class CardLifecycleSpecTest extends SpecSupport {
         return false;
     }
 
-    // ------------------------------------------------------------------ registration & passenger link
+    // ------------------------------------------------------------------ đăng ký & gắn hành khách
 
     @Test
     void registrationRules() throws Exception {
@@ -375,7 +375,7 @@ class CardLifecycleSpecTest extends SpecSupport {
         SimCard c = new SimCard(newCardId());
         post(ADMIN, "/api/cards", cardBody(c, "NORMAL", p, today().plusYears(1))).expect(200);
         for (String q : List.of(c.id, c.id.toLowerCase(), "tìm kiếm", "0911222333")) {
-            get(KIOSK, "/api/cards?q=" + enc(q)).expect(403); // Q2: the card list is for admins only
+            get(KIOSK, "/api/cards?q=" + enc(q)).expect(403); // Q2: danh sách thẻ chỉ dành cho admin
             JsonNode items = get(ADMIN, "/api/cards?q=" + enc(q)).expect(200).at("items");
             List<String> ids = new ArrayList<>();
             items.forEach(i -> ids.add(i.path("cardId").asText()));

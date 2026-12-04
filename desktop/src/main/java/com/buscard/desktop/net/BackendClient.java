@@ -47,18 +47,18 @@ import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 /**
- * Typed client of the REST contract in {@code docs/API.md}. Every call blocks: never use it on the EDT.
+ * Client có kiểu cho hợp đồng REST trong {@code docs/API.md}. Mọi lời gọi đều chặn: không bao giờ dùng trên EDT.
  *
- * <p>Failures are {@link AuthRequiredException} (log in again), {@link BackendRejectedException} (refused) or
- * {@link BackendUnavailableException} (try again later).
+ * <p>Lỗi là {@link AuthRequiredException} (đăng nhập lại), {@link BackendRejectedException} (bị từ chối) hoặc
+ * {@link BackendUnavailableException} (thử lại sau).
  */
 public class BackendClient {
 
-    /** Signature purpose of the top-up that moves the old balance onto a reissued card. */
+    /** Mục đích ký của lần nạp chuyển số dư cũ sang thẻ cấp lại. */
     public static final String PURPOSE_TRANSFER = "TRANSFER";
 
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
-    /** Upper bound of one call, body included. */
+    /** Giới hạn trên của một lời gọi, tính cả body. */
     private static final Duration DEADLINE = Duration.ofSeconds(6);
 
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
@@ -68,7 +68,7 @@ public class BackendClient {
     private volatile String baseUrl;
     private volatile Login session;
     private volatile Runnable onAuthRequired = () -> { };
-    /** Cardholder session (PIN proven by the card) a KIOSK needs to read that card's personal data. */
+    /** Phiên chủ thẻ (PIN đã được thẻ chứng minh) mà KIOSK cần để đọc dữ liệu cá nhân của thẻ đó. */
     private volatile HolderSession holder;
 
     private record HolderSession(String cardId, String token) {
@@ -102,12 +102,12 @@ public class BackendClient {
         this.baseUrl = normalized;
     }
 
-    /** Called (on the calling thread) when the backend answers 401 to an authenticated request. */
+    /** Được gọi (trên luồng gọi) khi backend trả 401 cho một yêu cầu đã xác thực. */
     public void setOnAuthRequired(Runnable callback) {
         this.onAuthRequired = callback;
     }
 
-    // ------------------------------------------------------------------ auth
+    // ------------------------------------------------------------------ xác thực
 
     public Login getSession() {
         return session;
@@ -139,7 +139,7 @@ public class BackendClient {
         try {
             send("POST", "/api/auth/logout", Map.of(), true);
         } catch (BackendException ignored) {
-            // The local token is dropped below whatever the backend answered.
+            // Token cục bộ bị bỏ dù backend trả lời thế nào.
         } finally {
             session = null;
             holder = null;
@@ -157,15 +157,15 @@ public class BackendClient {
         }
     }
 
-    // ------------------------------------------------------------------ cardholder session & fraud reports
+    // ------------------------------------------------------------------ phiên chủ thẻ & báo cáo gian lận
 
-    /** One-use 16-byte challenge from the backend, valid 2 minutes. */
+    /** Chuỗi thử thách 16 byte dùng một lần từ backend, hiệu lực 2 phút. */
     public byte[] cardChallenge(String cardId) {
         JsonNode n = parse(send("GET", "/api/cards/" + enc(cardId) + "/challenge", null, true), type(JsonNode.class));
         return Base64.getDecoder().decode(n.path("challengeBase64").asText());
     }
 
-    /** Opens a cardholder session from an INTERNAL_AUTH P1=01 signature; {@code txCounter} as GET_INFO reported it. */
+    /** Mở phiên chủ thẻ từ chữ ký INTERNAL_AUTH P1=01; {@code txCounter} đúng như GET_INFO báo. */
     public void openHolderSession(String cardId, byte[] challenge, byte[] signature, long txCounter) {
         JsonNode n = parse(send("POST", "/api/cards/" + enc(cardId) + "/holder-session", Map.of("challengeBase64",
                 b64(challenge), "signatureBase64", b64(signature), "txCounter", txCounter), true),
@@ -178,26 +178,26 @@ public class BackendClient {
         return h != null && h.cardId().equals(cardId);
     }
 
-    /** Called when the card leaves the slot, another card arrives, or the operator changes. */
+    /** Được gọi khi thẻ rời khe, thẻ khác được cắm, hoặc người vận hành thay đổi. */
     public void clearHolderSession() {
         holder = null;
     }
 
-    /** Proves with an INTERNAL_AUTH P1=00 signature that the card's counter is behind the backend. */
+    /** Chứng minh bằng chữ ký INTERNAL_AUTH P1=00 rằng bộ đếm của thẻ đang tụt sau backend. */
     public Card fraudReport(String cardId, byte[] challenge, byte[] signature, long txCounter, String reason) {
         return parse(send("POST", "/api/cards/" + enc(cardId) + "/fraud-report", Map.of("challengeBase64",
                 b64(challenge), "signatureBase64", b64(signature), "txCounter", txCounter, "reason", reason), true),
                 type(Card.class));
     }
 
-    // ------------------------------------------------------------------ issuer
+    // ------------------------------------------------------------------ bên phát hành
 
     public RSAPublicKey issuerPublicKey() {
         JsonNode n = parse(send("GET", "/api/issuer/public-key", null, true), type(JsonNode.class));
         return (RSAPublicKey) RsaKeys.fromBase64(n.path("publicKeyBase64").asText());
     }
 
-    /** Backend-signed issuer commands; {@code purpose} may be null. */
+    /** Lệnh bên phát hành do backend ký; {@code purpose} có thể là null. */
     public IssuerAuthority issuer(String purpose) {
         return (challenge, cardId, ins, payload) -> {
             Map<String, Object> body = new LinkedHashMap<>();
@@ -217,7 +217,7 @@ public class BackendClient {
         return issuer(null);
     }
 
-    // ------------------------------------------------------------------ passengers
+    // ------------------------------------------------------------------ hành khách
 
     public Passenger createPassenger(String fullName, LocalDate dob, String phone, Category category) {
         return parse(send("POST", "/api/passengers", passengerBody(fullName, dob, phone, category), true),
@@ -245,7 +245,7 @@ public class BackendClient {
         send("PUT", "/api/passengers/" + passengerId + "/photo", Map.of("photoBase64", b64(jpeg)), true);
     }
 
-    /** The stored photo, or null when the passenger has none. */
+    /** Ảnh đã lưu, hoặc null khi hành khách không có ảnh. */
     public byte[] photo(long passengerId) {
         try {
             JsonNode n = parse(send("GET", "/api/passengers/" + passengerId + "/photo", null, true),
@@ -260,7 +260,7 @@ public class BackendClient {
         }
     }
 
-    // ------------------------------------------------------------------ cards
+    // ------------------------------------------------------------------ thẻ
 
     public Card registerCard(String cardId, String publicKeyBase64, Category category, LocalDate expiry,
                              long passengerId) {
@@ -273,7 +273,7 @@ public class BackendClient {
         return page("/api/cards", Card.class, params("q", q, "status", status, "page", page, "size", size));
     }
 
-    /** The registered card, or null if the backend does not know it. */
+    /** Thẻ đã đăng ký, hoặc null nếu backend không biết thẻ này. */
     public Card card(String cardId) {
         try {
             return parse(send("GET", "/api/cards/" + enc(cardId), null, true), type(Card.class));
@@ -285,7 +285,7 @@ public class BackendClient {
         }
     }
 
-    /** {@code action}: lock, unlock, report-lost, cancel-lost or revoke. */
+    /** {@code action}: lock, unlock, report-lost, cancel-lost hoặc revoke. */
     public Card cardAction(String cardId, String action, String reason) {
         return parse(send("POST", "/api/cards/" + enc(cardId) + "/" + action, Map.of("reason", reason), true),
                 type(Card.class));
@@ -297,13 +297,13 @@ public class BackendClient {
                 type(Card.class));
     }
 
-    /** Only for a card without passenger; categories must match. */
+    /** Chỉ cho thẻ chưa có hành khách; đối tượng phải khớp. */
     public Card linkPassenger(String cardId, long passengerId) {
         return parse(send("PUT", "/api/cards/" + enc(cardId) + "/passenger", Map.of("passengerId", passengerId), true),
                 type(Card.class));
     }
 
-    /** Reports chip state. Balance, counter and pass are never sent: they only follow signed transactions. */
+    /** Báo trạng thái chip. Số dư, bộ đếm và vé tháng không bao giờ được gửi: chúng chỉ đi theo giao dịch có chữ ký. */
     public Card syncCard(CardInfo info) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("state", info.state().name());
@@ -313,7 +313,7 @@ public class BackendClient {
         return parse(send("PUT", "/api/cards/" + enc(info.cardId()) + "/sync", body, true), type(Card.class));
     }
 
-    // ------------------------------------------------------------------ blacklist
+    // ------------------------------------------------------------------ danh sách đen
 
     public List<BlacklistEntry> blacklist() {
         return list("/api/blacklist", BlacklistEntry.class, "");
@@ -328,9 +328,9 @@ public class BackendClient {
         send("DELETE", "/api/blacklist/" + enc(cardId), null, true);
     }
 
-    // ------------------------------------------------------------------ transactions
+    // ------------------------------------------------------------------ giao dịch
 
-    /** Returns only if the backend confirmed it stored exactly this record. */
+    /** Chỉ trả về nếu backend xác nhận đã lưu đúng bản ghi này. */
     public void postTransaction(String cardId, long counter, String rawBase64, String signatureBase64,
                                 PassType passType, Integer passRoute, LocalDate passExpiry) {
         Map<String, Object> body = new LinkedHashMap<>();
@@ -361,7 +361,7 @@ public class BackendClient {
         return list("/api/transactions/card/" + enc(cardId), Tx.class, "");
     }
 
-    // ------------------------------------------------------------------ trips, reports, audit
+    // ------------------------------------------------------------------ chuyến đi, báo cáo, kiểm toán
 
     public Page<Trip> trips(String cardId, Integer routeId, LocalDate from, LocalDate to, int page, int size) {
         return page("/api/trips", Trip.class, params("cardId", cardId, "routeId", routeId, "from", from, "to", to,
@@ -386,7 +386,7 @@ public class BackendClient {
                 params("q", q, "action", action, "from", from, "to", to, "page", page, "size", size));
     }
 
-    // ------------------------------------------------------------------ routes & prices
+    // ------------------------------------------------------------------ tuyến & giá
 
     public List<Route> routes() {
         return list("/api/routes", Route.class, "");
@@ -410,7 +410,7 @@ public class BackendClient {
                 type(PassQuote.class));
     }
 
-    // ------------------------------------------------------------------ plumbing
+    // ------------------------------------------------------------------ hạ tầng
 
     private JavaType type(Class<?> c) {
         return json.constructType(c);
@@ -456,7 +456,7 @@ public class BackendClient {
                 req.header("Content-Type", "application/json")
                         .method(method, HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
             }
-            // The request timeout does not cover a body that stalls after the headers: bound the whole exchange.
+            // Timeout của yêu cầu không bao phủ body bị treo sau phần header: giới hạn toàn bộ lần trao đổi.
             CompletableFuture<HttpResponse<String>> pending =
                     http.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString());
             try {
@@ -489,7 +489,7 @@ public class BackendClient {
         if (status == 429) {
             throw new RateLimitedException("Backend đang từ chối tạm thời: " + error);
         }
-        // A redirect or the like does not come from our backend: nothing was decided about the request.
+        // Chuyển hướng hoặc tương tự không đến từ backend của ta: chưa có gì được quyết định về yêu cầu.
         if (status < 400 || status >= 500 || status == 408) {
             throw new ServerErrorException("Backend tạm thời lỗi (HTTP " + status + "): " + error);
         }
@@ -497,7 +497,7 @@ public class BackendClient {
                 ? "Tài khoản không có quyền thực hiện thao tác này" : error + " (HTTP " + status + ")");
     }
 
-    /** The calls on one card's personal data that a KIOSK may only make within a cardholder session. */
+    /** Các lời gọi trên dữ liệu cá nhân của một thẻ mà KIOSK chỉ được thực hiện trong phiên chủ thẻ. */
     private static boolean needsHolder(String path, String cardId) {
         return path.startsWith("/api/passengers/") || path.startsWith("/api/transactions/card/")
                 || path.startsWith("/api/trips?") || path.equals("/api/cards/" + enc(cardId));

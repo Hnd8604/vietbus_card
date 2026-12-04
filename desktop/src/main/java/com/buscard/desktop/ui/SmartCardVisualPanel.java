@@ -19,7 +19,7 @@ import java.awt.geom.RoundRectangle2D;
 import java.time.LocalDate;
 import javax.swing.JPanel;
 
-/** Live custom-drawn visual preview of the inserted VietBus Java Card. */
+/** Bản xem trước trực quan tự vẽ, cập nhật trực tiếp, của thẻ Java Card VietBus đang cắm. */
 public class SmartCardVisualPanel extends JPanel {
 
     private CardInfo info;
@@ -60,7 +60,7 @@ public class SmartCardVisualPanel extends JPanel {
         int y = (getHeight() - h) / 2;
 
         if (info == null) {
-            // Empty slot dashed frame
+            // Khung nét đứt khi khe trống
             g2.setColor(new Color(0xF8FAFC));
             g2.fill(new RoundRectangle2D.Double(x, y, w, h, 20, 20));
             float[] dash = {6f, 6f};
@@ -77,17 +77,17 @@ public class SmartCardVisualPanel extends JPanel {
             return;
         }
 
-        // Card drop shadow
+        // Bóng đổ của thẻ
         g2.setColor(new Color(15, 23, 42, 30));
         g2.fill(new RoundRectangle2D.Double(x + 2, y + 4, w, h, 22, 22));
 
-        // Card gradient based on CardState
+        // Dải màu thẻ theo CardState
         Color c1;
         Color c2;
         switch (info.state()) {
             case ACTIVE -> {
-                c1 = new Color(0x0F4C81); // Deep ocean blue
-                c2 = new Color(0x0D9488); // Vibrant transit teal
+                c1 = new Color(0x0F4C81); // Xanh biển sâu
+                c2 = new Color(0x0D9488); // Xanh mòng két giao thông rực rỡ
             }
             case INSTALLED, PERSONALIZED -> {
                 c1 = new Color(0x475569); // Slate-600
@@ -111,14 +111,14 @@ public class SmartCardVisualPanel extends JPanel {
         g2.setPaint(new GradientPaint(x, y, c1, x + w, y + h, c2));
         g2.fill(cardShape);
 
-        // Subtle decorative circles
+        // Các vòng tròn trang trí nhẹ
         g2.setClip(cardShape);
         g2.setColor(new Color(255, 255, 255, 18));
         g2.fillOval(x + w - 120, y - 40, 170, 170);
         g2.fillOval(x + w - 70, y + h - 80, 140, 140);
         g2.setClip(null);
 
-        // Header branding
+        // Thương hiệu ở phần đầu
         g2.setColor(Color.WHITE);
         g2.setFont(UiTheme.font(Font.BOLD, 15));
         g2.drawString("VIETBUS PASS", x + 20, y + 30);
@@ -127,7 +127,7 @@ public class SmartCardVisualPanel extends JPanel {
         g2.setColor(new Color(255, 255, 255, 200));
         g2.drawString("JAVA CARD 3.0.5  •  AES-128  •  RSA-1024", x + 20, y + 45);
 
-        // State pill top-right
+        // Nhãn trạng thái góc trên bên phải
         String stateText = Labels.state(info, LocalDate.now()).toUpperCase();
         g2.setFont(UiTheme.font(Font.BOLD, 11));
         int pillW = g2.getFontMetrics().stringWidth(stateText) + 18;
@@ -136,7 +136,7 @@ public class SmartCardVisualPanel extends JPanel {
         g2.setColor(Color.WHITE);
         g2.drawString(stateText, x + w - pillW - 9, y + 31);
 
-        // Metallic EMV Chip
+        // Chip EMV ánh kim
         int chipX = x + 22;
         int chipY = y + 62;
         g2.setPaint(new GradientPaint(chipX, chipY, new Color(0xFDE047), chipX + 42, chipY + 32, new Color(0xCA8A04)));
@@ -149,7 +149,7 @@ public class SmartCardVisualPanel extends JPanel {
         g2.drawLine(chipX, chipY + 15, chipX + 14, chipY + 15);
         g2.drawLine(chipX + 28, chipY + 15, chipX + 42, chipY + 15);
 
-        // Contactless NFC symbol next to chip
+        // Biểu tượng NFC không tiếp xúc cạnh chip
         g2.setColor(new Color(255, 255, 255, 210));
         g2.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         int nfcX = chipX + 52;
@@ -158,7 +158,7 @@ public class SmartCardVisualPanel extends JPanel {
             g2.draw(new Arc2D.Double(nfcX - r, nfcY - r, r * 2, r * 2, -40, 80, Arc2D.OPEN));
         }
 
-        // Balance on right side
+        // Số dư ở bên phải
         if (info.state() != CardState.INSTALLED) {
             g2.setFont(UiTheme.font(Font.PLAIN, 10));
             g2.setColor(new Color(255, 255, 255, 190));
@@ -173,7 +173,7 @@ public class SmartCardVisualPanel extends JPanel {
             g2.drawString(balStr, x + w - bsW - 20, y + 90);
         }
 
-        // Card ID
+        // Mã thẻ
         g2.setFont(info.state() == CardState.INSTALLED ? UiTheme.font(Font.BOLD, 15) : UiTheme.mono(Font.BOLD, 16));
         g2.setColor(Color.WHITE);
         String idDisplay = (info.cardId() != null && !info.cardId().isEmpty())
@@ -181,7 +181,7 @@ public class SmartCardVisualPanel extends JPanel {
                 : "THẺ TRẮNG (" + (slotLabel != null ? slotLabel : "BLANK") + ")";
         g2.drawString(idDisplay, x + 20, y + 128);
 
-        // Owner & Category bottom area
+        // Vùng chủ thẻ & đối tượng ở dưới
         g2.setFont(UiTheme.font(Font.BOLD, 12));
         String ownerText = unlockedProfile != null
                 ? unlockedProfile.fullName().toUpperCase()
@@ -196,7 +196,7 @@ public class SmartCardVisualPanel extends JPanel {
                 : info.category().label + "  •  Hạn: " + info.cardExpiry();
         g2.drawString(metaLeft, x + 20, y + h - 16);
 
-        // Monthly pass tag bottom-right
+        // Nhãn vé tháng góc dưới bên phải
         if (info.hasValidPass(LocalDate.now())) {
             String passStr = info.passType() == PassType.INTERLINE
                     ? "VÉ LIÊN TUYẾN"

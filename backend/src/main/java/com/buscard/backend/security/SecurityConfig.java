@@ -18,7 +18,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
-/** Stateless bearer-token security. Anything not listed is reserved for ADMIN. */
+/** Bảo mật bearer token không trạng thái. Mọi thứ không được liệt kê đều dành cho ADMIN. */
 @Configuration
 public class SecurityConfig {
 
@@ -29,7 +29,7 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, AuthService authService, AuditService audit,
                                             ObjectMapper json) throws Exception {
         http
-                // No cookies are used, so there is nothing for a cross-site request to ride on.
+                // Không dùng cookie, nên yêu cầu liên trang không có gì để lợi dụng.
                 .csrf(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
@@ -51,7 +51,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/logout").authenticated()
 
-                        // KIOSK reaches one passenger at a time, with a holder session checked by the controllers
+                        // KIOSK chỉ truy cập từng hành khách một, với phiên chủ thẻ do các controller kiểm tra
                         .requestMatchers(HttpMethod.GET, "/api/passengers/*", "/api/passengers/*/photo")
                         .hasAnyRole(ADMIN, KIOSK)
                         .requestMatchers(HttpMethod.PUT, "/api/passengers/*", "/api/passengers/*/photo")
@@ -65,7 +65,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/blacklist").authenticated()
 
                         .requestMatchers(HttpMethod.GET, "/api/issuer/public-key").hasAnyRole(ADMIN, KIOSK)
-                        // per-command rules are enforced by IssuerService
+                        // quy tắc theo từng lệnh do IssuerService áp dụng
                         .requestMatchers(HttpMethod.POST, "/api/issuer/sign").authenticated()
 
                         .requestMatchers(HttpMethod.POST, "/api/transactions").authenticated()

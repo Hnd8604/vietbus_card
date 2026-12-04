@@ -3,8 +3,8 @@ package com.buscard.desktop.service;
 import java.util.Set;
 
 /**
- * Removes secrets from the APDU log lines produced by {@code BusCardClient}: PINs in commands, and decrypted
- * personal data in commands and responses. Everything after CLA INS P1 P2 is hidden, including the length.
+ * Gỡ bí mật khỏi các dòng log APDU do {@code BusCardClient} sinh ra: PIN trong lệnh, và dữ liệu cá nhân
+ * đã giải mã trong lệnh và phản hồi. Mọi thứ sau CLA INS P1 P2 đều bị ẩn, kể cả độ dài.
  */
 public final class ApduLogMasker {
 

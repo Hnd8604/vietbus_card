@@ -13,8 +13,8 @@ import java.util.Map;
 import org.springframework.stereotype.Service;
 
 /**
- * Keeps every configuration a route has had, so a record is judged by the fares and stops in force around the time
- * it was made rather than by today's table. The caller provides the transaction.
+ * Giữ mọi cấu hình tuyến đã từng có, để bản ghi được xét theo giá vé và trạm có hiệu lực quanh thời điểm
+ * nó được tạo chứ không theo bảng hôm nay. Bên gọi cung cấp giao dịch.
  */
 @Service
 public class RouteHistoryService {
@@ -29,14 +29,14 @@ public class RouteHistoryService {
         this.clock = clock;
     }
 
-    /** After a route was created or changed: its configuration is in force from now. */
+    /** Sau khi tuyến được tạo hoặc thay đổi: cấu hình của nó có hiệu lực từ bây giờ. */
     void recordCurrent(BusRouteEntity route) {
         versions.save(new RouteVersionEntity(route, clock.instant()));
     }
 
     /**
-     * Before a route is changed or deleted: a route from before the history existed gets its configuration as the
-     * first version.
+     * Trước khi tuyến bị thay đổi hoặc xóa: tuyến có từ trước khi có lịch sử được lưu cấu hình hiện tại làm
+     * phiên bản đầu tiên.
      */
     void ensureHistory(BusRouteEntity route) {
         if (!versions.existsByRouteId(route.getRouteId())) {
@@ -44,15 +44,15 @@ public class RouteHistoryService {
         }
     }
 
-    /** The route was deleted: its last configuration stops being in force now. The history stays. */
+    /** Tuyến đã bị xóa: cấu hình cuối cùng hết hiệu lực từ bây giờ. Lịch sử vẫn được giữ. */
     void recordDeleted(int routeId) {
         versions.findFirstByRouteIdOrderByIdDesc(routeId).ifPresent(v -> v.setDeletedAt(clock.instant()));
     }
 
     /**
-     * Every route's configurations over time. The first version of a route counts as in force from the start, as
-     * does the current configuration of a route without history: a record dated before the route was set up comes
-     * from a terminal clock running behind, not from a route that did not exist.
+     * Mọi cấu hình của mọi tuyến theo thời gian. Phiên bản đầu tiên của tuyến được coi là có hiệu lực từ đầu, giống
+     * cấu hình hiện tại của tuyến chưa có lịch sử: bản ghi ghi ngày trước khi tuyến được lập là do
+     * đồng hồ máy chạy chậm, không phải do tuyến chưa tồn tại.
      */
     RouteBook book() {
         Map<Integer, List<RouteBook.Span>> spans = new HashMap<>();
@@ -74,8 +74,8 @@ public class RouteHistoryService {
     }
 
     /**
-     * Every route's code over time, by the same versions as {@link #book()}. A version stored before codes were kept
-     * counts with the route's current code.
+     * Mã của mọi tuyến theo thời gian, theo cùng các phiên bản như {@link #book()}. Phiên bản lưu trước khi bắt đầu lưu mã
+     * được tính với mã hiện tại của tuyến.
      */
     public RouteCodes codes() {
         Map<Integer, String> current = new HashMap<>();

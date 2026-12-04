@@ -55,7 +55,7 @@ class AdminServiceTest extends DesktopTest {
         assertFalse(info().state() == CardState.INSTALLED, "the chip was already personalized");
         assertNotNull(app.admin.draftFor(info()));
 
-        // Later: the card is put back in and the issuance continues.
+        // Sau đó: thẻ được cắm lại và việc phát hành tiếp tục.
         app.slots.eject();
         app.slots.insertSavedSimulatedCard("slot_1");
         BusCardClient again = app.slots.getClient();
@@ -83,7 +83,7 @@ class AdminServiceTest extends DesktopTest {
         assertEquals(CardState.INSTALLED, info().state());
     }
 
-    // ------------------------------------------------------------------ linking a passenger
+    // ------------------------------------------------------------------ gắn hành khách
 
     @Test
     void passengerIsLinkedToACardThatHasNone() {
@@ -97,7 +97,7 @@ class AdminServiceTest extends DesktopTest {
 
         assertEquals(student, app.admin.linkPassenger("BC01", student).passengerId());
         assertThrows(ServiceException.class, () -> app.admin.linkPassenger("BC01", student), "already linked");
-        // Functions that need the record work now.
+        // Các chức năng cần bản ghi giờ đã hoạt động.
         app.admin.resetPin(card, NEW_PIN);
         card.verifyPin(NEW_PIN);
         assertEquals("Đúng đối tượng", card.readProfile().fullName());
@@ -106,7 +106,7 @@ class AdminServiceTest extends DesktopTest {
                 () -> app.backend.linkPassenger("BC01", student)).status());
     }
 
-    // ------------------------------------------------------------------ life cycle
+    // ------------------------------------------------------------------ vòng đời
 
     @Test
     void lostCardIsReportedWithoutTheCard() {
@@ -173,7 +173,7 @@ class AdminServiceTest extends DesktopTest {
         assertThrows(ServiceException.class, () -> app.admin.resume(clone, PIN, NOW));
     }
 
-    // ------------------------------------------------------------------ PIN reset
+    // ------------------------------------------------------------------ đặt lại PIN
 
     @Test
     void resetPinRewritesProfileAndPhotoFromTheBackend() {
@@ -200,12 +200,12 @@ class AdminServiceTest extends DesktopTest {
         assertNotNull(card.readProfile());
     }
 
-    // ------------------------------------------------------------------ reissue
+    // ------------------------------------------------------------------ cấp lại
 
     private BusCardClient oldCardWithPass() {
         BusCardClient old = issued("BC01", Category.NORMAL, 500_000, PHOTO);
         app.kiosk.buyPass(old, app.kiosk.planPass(old, PassType.SINGLE_ROUTE, 32, TODAY), false, PIN, NOW);
-        return old; // 340.000 left, pass on route 32
+        return old; // còn 340.000, vé tháng tuyến 32
     }
 
     private void assertTransferred(BusCardClient card) {
@@ -239,7 +239,7 @@ class AdminServiceTest extends DesktopTest {
         assertTransferred(fresh);
         assertTrue(server.signRequests.stream().anyMatch(n -> "TRANSFER".equals(n.path("purpose").asText())
                 && n.path("cardId").asText().equals("BC02")));
-        // Running it again changes nothing.
+        // Chạy lại không thay đổi gì.
         app.admin.resume(fresh, NEW_PIN, NOW);
         assertTransferred(fresh);
     }
@@ -263,7 +263,7 @@ class AdminServiceTest extends DesktopTest {
     void transferIsNotRepeatedWhileItsRecordIsMissing() {
         oldCardWithPass();
         BusCardClient fresh = blank("slot_2");
-        server.failNext("POST /api/transactions", 403); // transfer executed on the chip, record refused
+        server.failNext("POST /api/transactions", 403); // khoản chuyển đã chạy trên chip, bản ghi bị từ chối
         assertThrows(ServiceException.class,
                 () -> app.admin.reissue(fresh, "BC01", "BC02", EXPIRY, "Thẻ hỏng", NEW_PIN, NOW));
         assertEquals(340_000, info().balance());

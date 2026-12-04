@@ -33,7 +33,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Spec 2 (PIN) and spec 3 (encrypted passenger data). */
+/** Đặc tả 2 (PIN) và đặc tả 3 (dữ liệu hành khách được mã hóa). */
 class PinAndProfileTest {
 
     private static final int SECURITY = CardConstants.SW_SECURITY_STATUS;
@@ -55,7 +55,7 @@ class PinAndProfileTest {
         assertEquals(expectedLeft, tries());
     }
 
-    // ------------------------------------------------------------------ retry counter
+    // ------------------------------------------------------------------ bộ đếm số lần thử
 
     @Test
     void theFifthWrongPinLocksTheCardAndTheFourthDoesNot() {
@@ -172,7 +172,7 @@ class PinAndProfileTest {
         assertTrue(tries() <= 5 && tries() >= 4, "tries " + tries());
     }
 
-    // ------------------------------------------------------------------ session
+    // ------------------------------------------------------------------ phiên
 
     @Test
     void reselectAndResetEndThePinSession() {
@@ -200,7 +200,7 @@ class PinAndProfileTest {
         assertEquals(1, tries(), "a tap must not refund PIN tries");
     }
 
-    // ------------------------------------------------------------------ change PIN
+    // ------------------------------------------------------------------ đổi PIN
 
     @ParameterizedTest
     @ValueSource(strings = {"4321", "87654321", "123456"})
@@ -248,7 +248,7 @@ class PinAndProfileTest {
         assertEquals(CardFixture.profile(), f.client.readProfile());
     }
 
-    // ------------------------------------------------------------------ unblock
+    // ------------------------------------------------------------------ mở khóa
 
     @Test
     void unblockRestoresTriesAndWipesProfileAndPhoto() {
@@ -307,7 +307,7 @@ class PinAndProfileTest {
         assertArrayEquals(before, f.snapshot());
     }
 
-    // ------------------------------------------------------------------ profile
+    // ------------------------------------------------------------------ hồ sơ
 
     @ParameterizedTest
     @ValueSource(ints = {1, 15, 16, 17, 191, 192})
@@ -372,7 +372,7 @@ class PinAndProfileTest {
         }
     }
 
-    // ------------------------------------------------------------------ photo
+    // ------------------------------------------------------------------ ảnh
 
     @ParameterizedTest
     @ValueSource(ints = {0, 1, 13, 14, 15, 222, 223, 446, 8_192, 8_285, 8_286})
@@ -431,7 +431,7 @@ class PinAndProfileTest {
         return f.raw(0x80, CardConstants.INS_WRITE_PHOTO, 0, index, new byte[224]).getSW();
     }
 
-    /** Card removed after {@code chunks} chunks of a photo write. */
+    /** Thẻ bị rút sau {@code chunks} khối khi đang ghi ảnh. */
     private void interruptedPhotoWrite(byte[] image, int chunks) {
         int[] sent = {0};
         BusCardClient unplugged = new BusCardClient(cmd -> {
@@ -455,7 +455,7 @@ class PinAndProfileTest {
         try {
             back = f.client.readPhoto(f.client.getInfo().photoLength());
         } catch (RuntimeException detected) {
-            return; // reporting the damage is fine
+            return; // báo lỗi hư hỏng là được
         }
         assertNull(back, "a truncated photo came back as a full-size image padded with zeros");
     }
@@ -485,7 +485,7 @@ class PinAndProfileTest {
         assertEquals("6A83", hex(f.raw(0x80, CardConstants.INS_READ_PHOTO, 0, 1, NONE).getSW()));
     }
 
-    // ------------------------------------------------------------------ encryption at rest
+    // ------------------------------------------------------------------ mã hóa khi lưu trữ
 
     @Test
     void nothingPersistentHoldsPlaintextOrThePin() throws Exception {
@@ -537,7 +537,7 @@ class PinAndProfileTest {
         card.f.client.verifyPin(PIN);
         card.f.client.changePin("8888");
         assertFalse(Arrays.equals(salt1, card.field("pinSalt")), "salt must be renewed");
-        // README: KEK = SHA-256(PIN || salt)[0..16]; changing the PIN only re-wraps the same DEK.
+        // README: KEK = SHA-256(PIN || salt)[0..16]; đổi PIN chỉ bọc lại cùng DEK.
         assertArrayEquals(dek, CardInternals.unwrap("8888", card.field("pinSalt"), card.field("wrappedDek")));
         card.f.client.unblockPin(ISSUER, "8888");
         assertFalse(Arrays.equals(dek,

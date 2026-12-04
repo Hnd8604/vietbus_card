@@ -15,7 +15,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import org.hibernate.annotations.ColumnDefault;
 
-/** Verified card-signed transaction persisted for audit and reconciliation. */
+/** Giao dịch đã xác minh có chữ ký thẻ, lưu lại để kiểm toán và đối soát. */
 @Entity
 @Table(name = "transactions", uniqueConstraints = {
         @UniqueConstraint(name = "uk_tx_card_counter", columnNames = {"card_id", "tx_counter"})
@@ -66,53 +66,53 @@ public class TransactionEntity {
     @Column(name = "recorded_at", nullable = false)
     private Instant recordedAt;
 
-    /** Null or comma-separated anomaly codes. */
+    /** Null hoặc danh sách mã bất thường cách nhau bằng dấu phẩy. */
     @Column(length = 160)
     private String anomaly;
 
-    /** TOP_UP that moved the balance of a replaced card; not new money. */
+    /** TOP_UP chuyển số dư của thẻ bị thay thế; không phải tiền mới. */
     @ColumnDefault("false")
     @Column(name = "is_transfer", nullable = false)
     private boolean transfer;
 
-    /** Fare part of {@code amount}; null until trips have been built for this card. */
+    /** Phần tiền vé trong {@code amount}; null cho đến khi đã dựng chuyến đi cho thẻ này. */
     @Column(name = "fare_part")
     private Long farePart;
 
     @Column(name = "penalty_part")
     private Long penaltyPart;
 
-    /** Route of the forgotten trip the penalty belongs to. */
+    /** Tuyến của chuyến quên quẹt xuống mà khoản phạt thuộc về. */
     @Column(name = "penalty_route_id")
     private Integer penaltyRouteId;
 
     @Column(name = "penalty_trip_id")
     private Long penaltyTripId;
 
-    /** BUY_PASS: the expiry the terminal claimed (not signed). */
+    /** BUY_PASS: hạn dùng mà máy khai (không được ký). */
     @Column(name = "pass_claim")
     private LocalDate passClaim;
 
-    /** BUY_PASS: price at least the backend price when it was recorded; null for records stored before this. */
+    /** BUY_PASS: giá ít nhất bằng giá backend tại thời điểm ghi nhận; null với bản ghi lưu trước khi có trường này. */
     @Column(name = "pass_paid")
     private Boolean passPaid;
 
-    /** BUY_PASS: free re-issue of a replaced card's pass. */
+    /** BUY_PASS: cấp lại miễn phí vé tháng của thẻ bị thay thế. */
     @ColumnDefault("false")
     @Column(name = "pass_transfer", nullable = false)
     private boolean passTransfer;
 
-    /** BUY_PASS: matched a pass voucher, so {@code passClaim} is the expiry the issuer signed. */
+    /** BUY_PASS: đã khớp với phiếu vé tháng, nên {@code passClaim} là hạn dùng do bên phát hành ký. */
     @ColumnDefault("false")
     @Column(name = "pass_signed", nullable = false)
     private boolean passSigned;
 
-    /** TAP_IN/TAP_OUT: the amount was compared with the backend fare (done once, with no earlier record missing). */
+    /** TAP_IN/TAP_OUT: số tiền đã được so với giá vé backend (làm một lần, khi không thiếu bản ghi nào trước đó). */
     @ColumnDefault("false")
     @Column(name = "fare_checked", nullable = false)
     private boolean fareChecked;
 
-    /** What the last fare judgement was based on; it is judged again when this changes. Null: not judged yet. */
+    /** Căn cứ của lần đánh giá giá vé gần nhất; sẽ đánh giá lại khi căn cứ này đổi. Null: chưa đánh giá. */
     @Column(name = "fare_context", length = 120)
     private String fareContext;
 

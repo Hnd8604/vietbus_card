@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 
-/** Unsigned 32-bit arithmetic checked against {@code long}, at carry/borrow edges and on random values. */
+/** Phép tính 32 bit không dấu được đối chiếu với {@code long}, ở các biên nhớ/mượn và với giá trị ngẫu nhiên. */
 class Util32Test {
 
     private static final long MOD = 1L << 32;
@@ -26,7 +26,7 @@ class Util32Test {
         return v;
     }
 
-    /** The value at offset 2 inside a guard area, to catch writes outside the four bytes. */
+    /** Giá trị ở offset 2 trong một vùng bảo vệ, để bắt các lần ghi ra ngoài bốn byte. */
     private static byte[] at2(long v) {
         return CardCodec.concat(new byte[] {0x55, 0x66}, CardCodec.amount(v), new byte[] {0x77});
     }

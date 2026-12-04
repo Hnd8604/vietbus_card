@@ -4,7 +4,7 @@ import com.buscard.desktop.net.Api.Route;
 import java.util.List;
 import javax.swing.JComboBox;
 
-/** "All routes" or one route. */
+/** "Tất cả tuyến" hoặc một tuyến. */
 final class RouteFilter extends JComboBox<Object> {
 
     RouteFilter() {

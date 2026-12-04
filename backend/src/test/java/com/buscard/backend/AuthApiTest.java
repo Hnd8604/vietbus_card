@@ -61,7 +61,7 @@ class AuthApiTest extends ApiTestSupport {
 
     @Test
     void fiveFailuresLockTheUsernameEvenForTheRightPassword() throws Exception {
-        // an unknown username locks exactly like a real one, so the shared accounts stay usable for other tests
+        // tên đăng nhập không tồn tại bị khóa y như tên thật, nên các tài khoản dùng chung vẫn dùng được cho các test khác
         for (int i = 0; i < 5; i++) {
             login("locked-user", "bad" + i).expect(401);
         }
@@ -98,12 +98,12 @@ class AuthApiTest extends ApiTestSupport {
         callWithToken(expired, HttpMethod.GET, "/api/routes", null).expect(401);
     }
 
-    /** Columns: method, path, then A/K/T for the roles that are allowed through. */
+    /** Các cột: phương thức, đường dẫn, rồi A/K/T cho các vai trò được phép đi qua. */
     @ParameterizedTest
     @CsvSource({
             "GET,/api/routes,AKT", "GET,/api/fares/quote,AKT", "GET,/api/passes/pricing,AKT",
             "POST,/api/routes,A", "PUT,/api/routes/1,A", "DELETE,/api/routes/64999,A",
-            // Q2: kiosks lost the lists, and reach one passenger only with a holder session (none here)
+            // Q2: máy bán vé mất quyền xem danh sách, và chỉ truy cập một hành khách khi có phiên chủ thẻ (ở đây không có)
             "POST,/api/passengers,A", "GET,/api/passengers,A", "GET,/api/passengers/64999,A",
             "PUT,/api/passengers/64999,A", "PUT,/api/passengers/64999/photo,A", "GET,/api/passengers/64999/photo,A",
             "POST,/api/cards,A", "GET,/api/cards,A", "GET,/api/cards/NOPE,AKT", "PUT,/api/cards/NOPE/sync,AK",

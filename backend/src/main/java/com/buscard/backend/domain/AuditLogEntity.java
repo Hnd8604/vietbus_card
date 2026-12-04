@@ -9,7 +9,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
 
-/** Append-only record of administrative operations and security events. */
+/** Bản ghi chỉ ghi thêm cho các thao tác quản trị và sự kiện bảo mật. */
 @Entity
 @Table(name = "audit_logs", indexes = @Index(name = "ix_audit_time", columnList = "event_time"))
 public class AuditLogEntity {

@@ -22,8 +22,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * docs/API.md: every API except "Công khai" needs a bearer token; missing/invalid token is 401, wrong role 403.
- * Every endpoint is tried as anonymous, with a garbage, an expired and a logged-out token, and as each role.
+ * docs/API.md: mọi API trừ "Công khai" cần bearer token; thiếu/sai token là 401, sai vai trò là 403.
+ * Mỗi endpoint được thử với tư cách ẩn danh, với token rác, token hết hạn, token đã đăng xuất, và với từng vai trò.
  */
 class RoleMatrixSpecTest extends SpecSupport {
 
@@ -68,7 +68,7 @@ class RoleMatrixSpecTest extends SpecSupport {
         Map<String, Object> reason = Map.of("reason", "kiểm thử quyền");
         List<Endpoint> e = new ArrayList<>();
         e.add(new Endpoint("POST", "/api/passengers", () -> passengerBody("Người Mới " + seq(), "NORMAL"), ADMIN_ONLY));
-        // Q2: kiosks lost the lists and need a holder session (none here) for one passenger or card history
+        // Q2: máy bán vé mất quyền xem danh sách và cần phiên chủ thẻ (ở đây không có) để xem một hành khách hoặc lịch sử thẻ
         e.add(new Endpoint("GET", "/api/passengers?q=&page=0&size=5", null, ADMIN_ONLY));
         e.add(new Endpoint("GET", "/api/passengers/" + p, null, ADMIN_ONLY));
         e.add(new Endpoint("PUT", "/api/passengers/" + p, () -> passengerBody(passengerName, "STUDENT"), ADMIN_ONLY));
@@ -100,7 +100,7 @@ class RoleMatrixSpecTest extends SpecSupport {
         e.add(new Endpoint("POST", "/api/blacklist", () -> Map.of("cardId", MISSING, "reason", "x"), ADMIN_ONLY));
         e.add(new Endpoint("DELETE", "/api/blacklist/" + MISSING, null, ADMIN_ONLY));
         e.add(new Endpoint("GET", "/api/issuer/public-key", null, ADMIN_KIOSK));
-        // per-command rules: TERMINAL may never sign TOP_UP
+        // quy tắc theo từng lệnh: TERMINAL không bao giờ được ký TOP_UP
         e.add(new Endpoint("POST", "/api/issuer/sign", () -> Map.of("cardId", MISSING, "ins", INS_TOP_UP,
                 "challengeBase64", b64(challenge()), "payloadBase64", b64(topUpPayload(10_000, now()))), ADMIN_KIOSK));
         e.add(new Endpoint("POST", "/api/transactions", () -> Map.of("rawBase64", b64(new byte[40]),
@@ -145,7 +145,7 @@ class RoleMatrixSpecTest extends SpecSupport {
     @Test
     void publicEndpointsNeedNoToken() {
         assertEquals("UP", callAs(null, "GET", "/api/health", null).expect(200).text("status"));
-        // a broken token must not make a public endpoint fail
+        // token hỏng không được làm endpoint công khai thất bại
         callAs("garbage", "GET", "/api/health", null).expect(200);
         login(ADMIN, "wrong-password").expect(401);
     }
@@ -225,10 +225,10 @@ class RoleMatrixSpecTest extends SpecSupport {
         assertTrue(r.at("passengerId").isNull() || r.at("passengerId").isMissingNode(), r.raw());
         assertTrue(r.at("passengerName").isNull() || r.at("passengerName").isMissingNode(), r.raw());
         assertFalse(r.raw().contains(passengerName), r.raw());
-        // the category is needed for the discount and stays visible
+        // cần đối tượng để giảm giá nên vẫn hiển thị
         assertEquals("STUDENT", r.text("category"));
 
-        // the same card as ADMIN does carry the owner
+        // cùng thẻ đó với tư cách ADMIN thì có chủ thẻ
         Res admin = get(ADMIN, "/api/cards/" + card.id).expect(200);
         assertEquals(passengerId, admin.num("passengerId"));
         assertEquals(passengerName, admin.text("passengerName"));
@@ -274,10 +274,10 @@ class RoleMatrixSpecTest extends SpecSupport {
                 && a.toString().contains(c.id)), "terminal denial journaled: " + denied);
     }
 
-    /** Q2: with the holder session of the fixture card, the kiosk passes where the matrix denies it. */
+    /** Q2: với phiên chủ thẻ của thẻ mẫu, máy bán vé đi qua được ở chỗ ma trận từ chối. */
     @Test
     void kioskWithTheHolderSessionReachesThatPassengerAndCardOnly() {
-        // a card of its own: other tests post made-up counters for the shared fixture card
+        // một thẻ riêng: các test khác gửi bộ đếm bịa ra cho thẻ mẫu dùng chung
         SimCard own = activeCard("STUDENT");
         asHolderOf(own);
         get(KIOSK, "/api/passengers/" + own.passengerId).expect(200);
@@ -306,7 +306,7 @@ class RoleMatrixSpecTest extends SpecSupport {
 
     @Test
     void kioskSeesTripsOfOneCardOnly() {
-        // Q2: only with the holder session of that card (a card of its own, whose counter is real)
+        // Q2: chỉ khi có phiên chủ thẻ của thẻ đó (một thẻ riêng, có bộ đếm thật)
         SimCard own = activeCard();
         get(KIOSK, "/api/trips?cardId=" + own.id).expect(403);
         asHolderOf(own);
@@ -316,7 +316,7 @@ class RoleMatrixSpecTest extends SpecSupport {
         get(KIOSK, "/api/trips?cardId=%20%20").expect(403);
     }
 
-    // ------------------------------------------------------------------ issuer per-command rules
+    // ------------------------------------------------------------------ quy tắc bên phát hành theo từng lệnh
 
     private static byte[] status(int chipState) {
         return new byte[] {(byte) chipState};

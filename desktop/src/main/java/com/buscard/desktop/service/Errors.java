@@ -4,7 +4,7 @@ import com.buscard.common.CardStatusException;
 import com.buscard.desktop.net.BackendException;
 import com.buscard.desktop.net.LocalStorageException;
 
-/** Turns any failure into a message for the operator. */
+/** Biến mọi lỗi thành thông báo cho người vận hành. */
 public final class Errors {
 
     private Errors() {

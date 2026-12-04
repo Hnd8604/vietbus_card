@@ -11,10 +11,10 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
-/** Periodically delivers the offline queue and refreshes blacklist and routes. */
+/** Định kỳ gửi hàng đợi ngoại tuyến và làm mới danh sách đen và tuyến. */
 public class BackgroundSync implements AutoCloseable {
 
-    /** {@code problem} is null when everything went well. */
+    /** {@code problem} là null khi mọi thứ suôn sẻ. */
     public record State(boolean online, boolean loggedIn, int pending, int rejected, int accepted, String problem) {
     }
 
@@ -64,7 +64,7 @@ public class BackgroundSync implements AutoCloseable {
         } catch (BackendException | LocalStorageException e) {
             problem = e.getMessage();
         } catch (RuntimeException e) {
-            problem = Errors.describe(e); // keep the timer alive
+            problem = Errors.describe(e); // giữ cho timer tiếp tục chạy
         }
         State state = new State(online, backend.isLoggedIn(), 0, 0, accepted, problem);
         try {

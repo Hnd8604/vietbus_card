@@ -12,7 +12,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 
-/** Reproductions of the third verification round (Q5), each written before its fix. */
+/** Tái hiện các lỗi của vòng kiểm định thứ ba (Q5), mỗi test viết trước khi sửa. */
 class ThirdRoundApiTest extends ApiTestSupport {
 
     private static final int PASS = CardConstants.FLAG_PASS_USED;
@@ -38,34 +38,34 @@ class ThirdRoundApiTest extends ApiTestSupport {
     // ------------------------------------------------------------------ P1
 
     /**
-     * P1: a hidden flat tap-in (fare 0) clears the open distance trip on the holder's own reader, so the next tap-in
-     * carries no penalty; the money missing across the gap cannot have paid any tap-out.
+     * P1: một lần quẹt lên đồng hạng bị giấu (giá 0) xóa chuyến theo chặng đang mở trên máy đọc riêng của chủ thẻ, nên lần quẹt lên kế tiếp
+     * không có tiền phạt; số tiền thiếu qua khoảng trống không thể đã trả cho lần quẹt xuống nào.
      */
     @Test
     void hiddenRecordCannotCloseAnOpenDistanceTripForFree() throws Exception {
         Card c = activeCard();
         topUp(c, 1, 100_000, 100_000).expect(200);                                         // #1
         LocalDateTime t = RECENT.plusMinutes(1);
-        tx(c, 2, TxType.TAP_IN, 0, 100_000, 86, 8601, t, 0).expect(200);                   // #2 online, r86
-        // #3 own reader: tapIn(1, 1, now, 0, 0, FLAT), hidden
-        tx(c, 4, TxType.TAP_IN, 8_000, 92_000, 32, 3201, t.plusMinutes(2), 0).expect(200); // #4 own reader, r32
-        tx(c, 5, TxType.TAP_IN, 7_000, 85_000, 1, 101, t.plusMinutes(3), 0).expect(200);   // #5 online, r1
+        tx(c, 2, TxType.TAP_IN, 0, 100_000, 86, 8601, t, 0).expect(200);                   // #2 trực tuyến, r86
+        // #3 máy đọc riêng: tapIn(1, 1, now, 0, 0, FLAT), bị giấu
+        tx(c, 4, TxType.TAP_IN, 8_000, 92_000, 32, 3201, t.plusMinutes(2), 0).expect(200); // #4 máy đọc riêng, r32
+        tx(c, 5, TxType.TAP_IN, 7_000, 85_000, 1, 101, t.plusMinutes(3), 0).expect(200);   // #5 trực tuyến, r1
         assertTrue(has(anomaly(c, 4), "FARE_MISMATCH"), "#4 " + anomaly(c, 4));
         assertEquals("FRAUD", banSource(c));
     }
 
-    /** Honest: a real tap-out in the gap. */
+    /** Trung thực: một lần quẹt xuống thật trong khoảng trống. */
     @Test
     void realTapOutInTheGapIsNotFraud() throws Exception {
         Card c = activeCard();
         topUp(c, 1, 100_000, 100_000).expect(200);
         LocalDateTime t = RECENT.plusMinutes(1);
         tx(c, 2, TxType.TAP_IN, 0, 100_000, 86, 8601, t, 0).expect(200);
-        // #3 tap-out 8601 -> 8603 for 10,000, not yet delivered
+        // #3 quẹt xuống 8601 -> 8603 giá 10.000, chưa gửi lên
         assertEquals("COUNTER_GAP", tx(c, 4, TxType.TAP_IN, 8_000, 82_000, 32, 3201, t.plusMinutes(2), 0)
                 .expect(200).text("anomaly"));
         assertNull(blacklistEntry(c.id()));
-        // the cheapest tap-out (5,000) also fits
+        // lần quẹt xuống rẻ nhất (5.000) cũng khớp
         Card d = activeCard();
         topUp(d, 1, 100_000, 100_000).expect(200);
         tx(d, 2, TxType.TAP_IN, 0, 100_000, 86, 8601, t, 0).expect(200);
@@ -74,29 +74,29 @@ class ThirdRoundApiTest extends ApiTestSupport {
         assertNull(blacklistEntry(d.id()));
     }
 
-    /** Honest: a tap-out and a top-up in the gap; the top-up voucher was signed but its record is missing. */
+    /** Trung thực: một lần quẹt xuống và một lần nạp trong khoảng trống; phiếu nạp đã được ký nhưng bản ghi còn thiếu. */
     @Test
     void topUpInTheGapIsAccountedFor() throws Exception {
         Card c = activeCard();
         topUp(c, 1, 10_000, 10_000).expect(200);
         LocalDateTime t = RECENT.plusMinutes(1);
         tx(c, 2, TxType.TAP_IN, 0, 10_000, 86, 8601, t, 0).expect(200);
-        // #3 top-up 50,000 (signed), #4 tap-out 10,000: both missing; balance before #5 is 50,000
+        // #3 nạp 50.000 (đã ký), #4 quẹt xuống 10.000: cả hai còn thiếu; số dư trước #5 là 50.000
         authorizeTopUp(c, 50_000, t.plusMinutes(1));
         assertEquals("COUNTER_GAP", tx(c, 5, TxType.TAP_IN, 8_000, 42_000, 32, 3201, t.plusMinutes(3), 0)
                 .expect(200).text("anomaly"));
         assertNull(blacklistEntry(c.id()));
-        // without the voucher the same numbers mean a free ride
+        // không có phiếu thì cùng các con số đó nghĩa là đi miễn phí
         Card d = activeCard();
         topUp(d, 1, 10_000, 10_000).expect(200);
         tx(d, 2, TxType.TAP_IN, 0, 10_000, 86, 8601, t, 0).expect(200);
-        // balance went up across the gap with no top-up anyone signed
+        // số dư tăng qua khoảng trống mà không có lần nạp nào được ký
         assertTrue(has(tx(d, 5, TxType.TAP_IN, 8_000, 42_000, 32, 3201, t.plusMinutes(3), 0).expect(200)
                 .text("anomaly"), "FARE_MISMATCH"));
         assertEquals("FRAUD", banSource(d));
     }
 
-    /** Honest: the gap is later filled with the real tap-out; nothing is flagged or banned. */
+    /** Trung thực: khoảng trống sau đó được lấp bằng lần quẹt xuống thật; không có gì bị gắn cờ hay bị cấm. */
     @Test
     void gapFilledLaterLeavesAnHonestCardAlone() throws Exception {
         Card c = activeCard();
@@ -110,7 +110,7 @@ class ThirdRoundApiTest extends ApiTestSupport {
         assertNull(blacklistEntry(c.id()));
     }
 
-    /** A distance trip on a pass needs no paid tap-out. */
+    /** Chuyến theo chặng bằng vé tháng không cần lần quẹt xuống trả tiền. */
     @Test
     void passCoveringTheOpenTripNeedsNoMoneyInTheGap() throws Exception {
         Card c = activeCard();
@@ -118,13 +118,13 @@ class ThirdRoundApiTest extends ApiTestSupport {
         buyPass(c, 2, 1, 86, 250_000, 250_000, PASS_TIME.toLocalDate().plusDays(30)).expect(200);
         LocalDateTime t = PASS_TIME.plusMinutes(1);
         tx(c, 3, TxType.TAP_IN, 0, 250_000, 86, 8601, t, PASS).expect(200);
-        // #4 tap-out on the pass (0) missing
+        // #4 quẹt xuống bằng vé tháng (0) còn thiếu
         assertEquals("COUNTER_GAP", tx(c, 5, TxType.TAP_IN, 8_000, 242_000, 32, 3201, t.plusMinutes(2), 0)
                 .expect(200).text("anomaly"));
         assertNull(blacklistEntry(c.id()));
     }
 
-    /** An elderly card rides free, so no amount across the gap is too small. */
+    /** Thẻ người cao tuổi đi miễn phí, nên không số tiền nào qua khoảng trống là quá nhỏ. */
     @Test
     void freeCategoryNeverFailsTheGapRule() throws Exception {
         Card c = activeCard(Category.ELDERLY);
@@ -137,7 +137,7 @@ class ThirdRoundApiTest extends ApiTestSupport {
 
     // ------------------------------------------------------------------ P2
 
-    /** P2: a pass bought just after midnight, ridden on a terminal whose clock says 23:58 the day before. */
+    /** P2: vé tháng mua ngay sau nửa đêm, dùng trên máy có đồng hồ chỉ 23:58 hôm trước. */
     @Test
     void slowClockJustBeforeThePurchaseIsFlaggedNotFraud() throws Exception {
         Card c = activeCard();
@@ -149,7 +149,7 @@ class ThirdRoundApiTest extends ApiTestSupport {
         assertEquals("PASS_NOT_FOUND", tx(c, 3, TxType.TAP_IN, 0, 360_000, 1, 101, slow, PASS).expect(200)
                 .text("anomaly"));
         assertNull(blacklistEntry(c.id()));
-        // more than 15 minutes before the purchase is still fraud
+        // sớm hơn lần mua quá 15 phút vẫn là gian lận
         Card d = activeCard();
         topUp(d, 1, 500_000, 500_000).expect(200);
         signPass(KIOSK, d, 1, 1, bought.toLocalDate().plusDays(30), 140_000, bought, null).expect(200);

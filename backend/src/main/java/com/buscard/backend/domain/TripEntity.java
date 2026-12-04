@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** A ride derived from a card's signed tap records. The id is that of the boarding transaction. */
+/** Một chuyến đi suy ra từ các bản ghi quẹt có chữ ký của thẻ. Id là id của giao dịch lên xe. */
 @Entity
 @Table(name = "trips", indexes = {
         @Index(name = "ix_trip_card", columnList = "card_id"),
@@ -64,7 +64,7 @@ public class TripEntity {
         this.cardId = cardId;
     }
 
-    /** Resets this trip to its state right after boarding. */
+    /** Đưa chuyến đi về trạng thái ngay sau khi lên xe. */
     public void board(int route, int station, LocalDateTime time, long boardFare, boolean pass, TripStatus newStatus) {
         this.routeId = route;
         this.boardStation = station;

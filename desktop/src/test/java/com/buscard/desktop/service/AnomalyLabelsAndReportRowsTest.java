@@ -22,16 +22,16 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
-/** Q8: every backend anomaly code is shown in Vietnamese; reports tolerate several rows per date and route. */
+/** Q8: mọi mã bất thường của backend được hiển thị bằng tiếng Việt; báo cáo chấp nhận nhiều dòng cho cùng ngày và tuyến. */
 class AnomalyLabelsAndReportRowsTest extends DesktopTest {
 
-    /** Repository root, whether tests run from the module or from the root. */
+    /** Thư mục gốc repo, dù test chạy từ module hay từ gốc. */
     private static Path repo() {
         Path here = Path.of("").toAbsolutePath();
         return Files.isDirectory(here.resolve("docs")) ? here : here.getParent();
     }
 
-    /** Constants of the backend's {@code Anomaly} enum, read from its source. */
+    /** Các hằng số của enum {@code Anomaly} ở backend, đọc từ mã nguồn của nó. */
     private static List<String> backendAnomalyCodes() throws IOException {
         String src = Files.readString(repo().resolve(
                 "backend/src/main/java/com/buscard/backend/service/Anomaly.java"));

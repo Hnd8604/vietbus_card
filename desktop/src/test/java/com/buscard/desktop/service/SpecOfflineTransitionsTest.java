@@ -38,8 +38,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /**
- * Spec 4, 7, 8 and D7: a terminal keeps working when the backend dies or answers late, never loses a card-signed
- * transaction and delivers every card's transactions in counter order exactly once.
+ * Đặc tả 4, 7, 8 và D7: máy quẹt vẫn hoạt động khi backend chết hoặc trả lời chậm, không bao giờ mất giao dịch
+ * có chữ ký thẻ và gửi giao dịch của mọi thẻ theo thứ tự bộ đếm đúng một lần.
  */
 class SpecOfflineTransitionsTest extends SpecSupport {
 
@@ -68,7 +68,7 @@ class SpecOfflineTransitionsTest extends SpecSupport {
         assertEquals(sorted, order, cardId + " delivered out of counter order");
     }
 
-    // ------------------------------------------------------------------ the backend dies around a send
+    // ------------------------------------------------------------------ backend chết quanh lúc gửi
 
     @ParameterizedTest
     @EnumSource(value = Fault.class, names = {"DROP_BEFORE", "DROP_AFTER"})
@@ -122,7 +122,7 @@ class SpecOfflineTransitionsTest extends SpecSupport {
         assertLedger("BC01", info());
     }
 
-    // ------------------------------------------------------------------ restart and several cards
+    // ------------------------------------------------------------------ khởi động lại và nhiều thẻ
 
     @Test
     void restartWithANonEmptyQueueDeliversEverythingInOrder() {
@@ -137,7 +137,7 @@ class SpecOfflineTransitionsTest extends SpecSupport {
         flat(app.slots.getClient(), 2);
         assertEquals(3, app.queue.size());
 
-        app.close(); // the machine is switched off
+        app.close(); // máy bị tắt
         AppContext restarted = new AppContext(proxy.url(), dir);
         try {
             assertEquals(3, restarted.queue.size());
@@ -193,7 +193,7 @@ class SpecOfflineTransitionsTest extends SpecSupport {
         app.slots.insertSavedSimulatedCard("BC02");
         flat(app.slots.getClient(), 1);
         proxy.setDown(false);
-        // The backend keeps failing (500) on BC01's record; BC02's record is fine.
+        // Backend liên tục lỗi (500) với bản ghi của BC01; bản ghi của BC02 thì bình thường.
         for (int i = 0; i < 3; i++) {
             server.failNext("POST /api/transactions", 500);
             app.transactions.syncAll();
@@ -202,23 +202,23 @@ class SpecOfflineTransitionsTest extends SpecSupport {
                 "a record the backend cannot take for one card must not hold back every other card");
     }
 
-    // ------------------------------------------------------------------ a record lost before it was queued
+    // ------------------------------------------------------------------ bản ghi bị mất trước khi vào hàng đợi
 
     @Test
     void recordLostByACrashIsRecoveredEvenIfTheNextTapIsOffline() {
         BusCardClient card = issued("BC01", Category.NORMAL, 100_000);
         proxy.setDown(true);
-        // The chip executed this tap, then the app died before the record reached the queue.
+        // Chip đã thực hiện lần quẹt này, rồi ứng dụng chết trước khi bản ghi vào hàng đợi.
         card.tapIn(1, 101, AT, 7_000, 0, RouteMode.FLAT);
         TapResult next = flat(card, 5);
         assertTrue(next.accepted());
         proxy.setDown(false);
         app.sync.runOnce();
-        flat(card, 10); // and the bus is online again
+        flat(card, 10); // và xe buýt trực tuyến trở lại
         assertLedger("BC01", info());
     }
 
-    // ------------------------------------------------------------------ slow or hanging backend
+    // ------------------------------------------------------------------ backend chậm hoặc treo
 
     @Test
     void slowBackendStillGivesAnOnlineAnswer() {
@@ -243,7 +243,7 @@ class SpecOfflineTransitionsTest extends SpecSupport {
         assertLedger("BC01", info());
     }
 
-    // ------------------------------------------------------------------ concurrency
+    // ------------------------------------------------------------------ đồng thời
 
     @Test
     void tappingWhileTheTimerSyncsOverAFlappingLinkLosesAndDuplicatesNothing() throws Exception {
@@ -306,7 +306,7 @@ class SpecOfflineTransitionsTest extends SpecSupport {
         assertEquals(50, new OfflineTxQueue(dir).size());
     }
 
-    // ------------------------------------------------------------------ local storage trouble
+    // ------------------------------------------------------------------ sự cố lưu trữ cục bộ
 
     @Test
     void unwritableDataDirectoryDoesNotStopDeliveryOfOtherCards() throws Exception {

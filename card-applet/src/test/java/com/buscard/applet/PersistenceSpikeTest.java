@@ -28,8 +28,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Phase-1 spike: can a card's EEPROM state (balance, keys, PIN, encrypted profile) survive a "restart" using
- * jcardsim's Kryo-based {@link PersistentSimulatorRuntime}? The desktop app relies on this.
+ * Thử nghiệm giai đoạn 1: trạng thái EEPROM của thẻ (số dư, khóa, PIN, hồ sơ mã hóa) có giữ được qua một lần "khởi động lại" dùng
+ * {@link PersistentSimulatorRuntime} dựa trên Kryo của jcardsim không? Ứng dụng desktop dựa vào điều này.
  */
 class PersistenceSpikeTest {
 
@@ -43,7 +43,7 @@ class PersistenceSpikeTest {
         PassengerProfile profile = new PassengerProfile("Lê Minh", LocalDate.of(2000, 3, 4), "0900000000",
                 Category.NORMAL);
 
-        // --- first "run": issue, top up, tap
+        // --- "lần chạy" đầu: phát hành, nạp tiền, quẹt
         CardSimulator first = new CardSimulator(runtimeFor(dir));
         first.installApplet(AID_BUSCARD, BusCardApplet.class);
         BusCardClient card = new BusCardClient(first::transmitCommand);
@@ -55,10 +55,10 @@ class PersistenceSpikeTest {
         card.updateProfile(profile);
         card.topUp(issuer, 40_000, NOW);
         card.tapIn(86, 2, NOW, 5_000, 0, RouteMode.DISTANCE);
-        first.reset(); // "remove card": PersistentSimulatorRuntime writes the applet image
+        first.reset(); // "rút thẻ": PersistentSimulatorRuntime ghi ảnh applet
 
-        // --- second "run": fresh runtime, load the saved image instead of installing
-        // (the Simulator constructor resets its runtime, so load the image after constructing it)
+        // --- "lần chạy" thứ hai: runtime mới, tải ảnh đã lưu thay vì cài đặt
+        // (hàm khởi tạo Simulator đặt lại runtime của nó, nên tải ảnh sau khi khởi tạo)
         CardSimulator second = new CardSimulator(runtimeFor(dir));
         second.loadApplet(AID_BUSCARD, BusCardApplet.class);
         BusCardClient again = new BusCardClient(second::transmitCommand);
@@ -71,7 +71,7 @@ class PersistenceSpikeTest {
         assertEquals(2, info.txCounter());
         assertTrue(again.authenticate(cardKey, info), "card private key must survive");
 
-        // Session state must NOT survive: PIN is required again.
+        // Trạng thái phiên KHÔNG được giữ lại: lại cần PIN.
         assertThrows(CardStatusException.class, again::readProfile);
         again.verifyPin("1234");
         assertEquals(profile, again.readProfile());

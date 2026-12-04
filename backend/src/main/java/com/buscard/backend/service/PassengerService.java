@@ -17,7 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Passenger registry. */
+/** Sổ đăng ký hành khách. */
 @Service
 public class PassengerService {
 
@@ -48,7 +48,7 @@ public class PassengerService {
                         new PassengerEntity(fullName.trim(), dateOfBirth, phone.trim(), category, clock.instant())));
     }
 
-    /** A null {@code category} leaves it unchanged; only ADMIN may change it. */
+    /** {@code category} null thì giữ nguyên; chỉ ADMIN được đổi. */
     public PassengerEntity update(long id, String fullName, LocalDate dateOfBirth, String phone, Category category) {
         return audit.audited("PASSENGER_UPDATE", String.valueOf(id), p -> "đối tượng " + p.getCategory(), () -> {
             PassengerEntity p = get(id);
@@ -107,7 +107,7 @@ public class PassengerService {
                 () -> new ApiException(HttpStatus.NOT_FOUND, "Hành khách chưa có ảnh"));
     }
 
-    /** The profile must fit the card's 192-byte encrypted record. */
+    /** Hồ sơ phải vừa bản ghi mã hóa 192 byte trên thẻ. */
     private static void checkFitsOnCard(String name, LocalDate dob, String phone, Category category) {
         try {
             new PassengerProfile(name.trim(), dob, phone.trim(), category).encode();

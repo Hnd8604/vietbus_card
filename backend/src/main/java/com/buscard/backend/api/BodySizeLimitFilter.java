@@ -13,9 +13,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Refuses declared request bodies over 1 MB before anything parses them. The largest legitimate body, an 8 KB photo
- * in base64, is far below this. Tomcat still drains the refused body (see server.tomcat.max-swallow-size) so the
- * client reliably receives the answer.
+ * Từ chối body khai báo trên 1 MB trước khi bất cứ thứ gì phân tích nó. Body hợp lệ lớn nhất, ảnh 8 KB
+ * dạng base64, nhỏ hơn rất nhiều. Tomcat vẫn đọc bỏ phần body bị từ chối (xem server.tomcat.max-swallow-size) để
+ * client chắc chắn nhận được phản hồi.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)

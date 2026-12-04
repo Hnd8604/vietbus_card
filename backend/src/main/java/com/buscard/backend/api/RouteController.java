@@ -45,7 +45,7 @@ public class RouteController {
         this.routeService = routeService;
     }
 
-    /** Ids are 2 bytes and amounts are bounded by the wallet limit on the card. */
+    /** Id dài 2 byte và số tiền bị giới hạn bởi hạn mức ví trên thẻ. */
     public record RouteRequest(
             @Min(0) @Max(0xFFFF) int routeId,
             @NotBlank @Size(max = 16) String code,

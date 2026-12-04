@@ -13,9 +13,9 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * docs/API.md reissue: the old card becomes REPLACED and blacklisted; the new card owes the old card's reconciled
- * balance as {@code pendingTransfer}, paid on chip by an issuer-signed TOP_UP with purpose TRANSFER, exactly once.
- * A valid pass is handed over as {@code transferPass} and claimed once by a free BUY_PASS that matches it exactly.
+ * docs/API.md cấp lại thẻ: thẻ cũ thành REPLACED và vào danh sách đen; thẻ mới được nợ số dư đã đối soát của thẻ cũ
+ * dưới dạng {@code pendingTransfer}, trả trên chip bằng một TOP_UP có chữ ký bên phát hành với mục đích TRANSFER, đúng một lần.
+ * Vé tháng còn hạn được chuyển dưới dạng {@code transferPass} và nhận một lần bằng một BUY_PASS miễn phí khớp chính xác với nó.
  */
 class ReissueTransferSpecTest extends SpecSupport {
 
@@ -32,7 +32,7 @@ class ReissueTransferSpecTest extends SpecSupport {
         return post(ADMIN, "/api/cards/" + old.id + "/reissue", reissueBody(fresh));
     }
 
-    /** Active card with a reconciled balance of {@code amount}. */
+    /** Thẻ đang hoạt động có số dư đã đối soát là {@code amount}. */
     private SimCard cardWithBalance(String category, long amount, LocalDateTime t) {
         SimCard c = activeCard(category);
         topUp(c, amount, t).expect(200);
@@ -68,7 +68,7 @@ class ReissueTransferSpecTest extends SpecSupport {
         assertEquals(0, oldAfter.path("pendingTransfer").asLong());
         assertEquals("REPLACED", blacklistSource(old.id));
         assertTrue(oldAfter.path("blacklisted").asBoolean());
-        // the replaced card can never be reissued or changed again
+        // thẻ đã bị thay thế không bao giờ cấp lại hay thay đổi được nữa
         reissue(old, new SimCard(newCardId())).expect(409);
     }
 
@@ -92,7 +92,7 @@ class ReissueTransferSpecTest extends SpecSupport {
         assertEquals(0, j.path("pendingTransfer").asLong());
         assertEquals(64_000, j.path("balance").asLong());
         assertNull(blacklistEntry(fresh.id));
-        // nothing left to transfer
+        // không còn gì để chuyển
         signTransfer(ADMIN, fresh, 64_000, tt.plusMinutes(1)).expect(409);
     }
 
@@ -115,7 +115,7 @@ class ReissueTransferSpecTest extends SpecSupport {
         SimCard fresh = new SimCard(newCardId());
         reissue(old, fresh).expect(200);
         activate(fresh.id);
-        // ordinary paid top-up of the same amount first
+        // nạp tiền bình thường cùng số tiền trước
         topUp(fresh, 45_000, t.plusDays(1)).expect(200);
         assertEquals(45_000, card(fresh.id).path("pendingTransfer").asLong(), "decided by voucher, not amount");
         signTransfer(ADMIN, fresh, 45_000, t.plusDays(1).plusMinutes(5)).expect(200);
@@ -135,7 +135,7 @@ class ReissueTransferSpecTest extends SpecSupport {
         activate(fresh.id);
         LocalDateTime a = now().minusMinutes(50);
         LocalDateTime b = now().minusMinutes(49);
-        // interrupted once, signed again: both signatures ended up executed on the chip
+        // bị gián đoạn một lần, ký lại: cả hai chữ ký đều đã được chạy trên chip
         signTransfer(ADMIN, fresh, 30_000, a).expect(200);
         signTransfer(ADMIN, fresh, 30_000, b).expect(200);
         Rec first = fresh.next(TOP_UP, 30_000, 0, 0, a, 0);
@@ -174,14 +174,14 @@ class ReissueTransferSpecTest extends SpecSupport {
         activate(b.id);
         LocalDateTime tb = now().minusHours(2);
         signTransfer(ADMIN, b, 70_000, tb).expect(200);
-        Rec bTransfer = b.next(TOP_UP, 70_000, 0, 0, tb, 0); // ran on chip, not posted yet
+        Rec bTransfer = b.next(TOP_UP, 70_000, 0, 0, tb, 0); // đã chạy trên chip, chưa gửi lên
 
         SimCard c = new SimCard(newCardId());
         JsonNode cj = reissue(b, c).expect(200).body();
         assertEquals(70_000, cj.path("pendingTransfer").asLong(), "the debt moves on, it is not doubled");
         assertEquals(0, card(b.id).path("pendingTransfer").asLong());
 
-        // b's transfer record shows up late: its voucher was voided by the second reissue
+        // bản ghi chuyển của b đến muộn: phiếu của nó đã bị hủy bởi lần cấp lại thứ hai
         JsonNode late = postRec(KIOSK, bTransfer).expect(200).body();
         assertTrue(hasAnomaly(late, "UNAUTHORIZED_TOP_UP"), late.toString());
         assertEquals(70_000, card(c.id).path("pendingTransfer").asLong(), "c is still owed exactly once");
@@ -266,7 +266,7 @@ class ReissueTransferSpecTest extends SpecSupport {
         assertEquals("ACTIVE", card(anon.id).path("status").asText());
 
         SimCard cheat = activeCard();
-        postRec(TERMINAL, cheat.next(TOP_UP, 10_000, 0, 0, now().minusHours(1), 0)).expect(200); // unauthorized
+        postRec(TERMINAL, cheat.next(TOP_UP, 10_000, 0, 0, now().minusHours(1), 0)).expect(200); // trái phép
         assertEquals("FRAUD", blacklistSource(cheat.id));
         SimCard replacement = new SimCard(newCardId());
         reissue(cheat, replacement).expect(409);
@@ -283,7 +283,7 @@ class ReissueTransferSpecTest extends SpecSupport {
         reissue(revoked, new SimCard(newCardId())).expect(409);
     }
 
-    // ------------------------------------------------------------------ pass hand-over
+    // ------------------------------------------------------------------ chuyển vé tháng
 
     private long passPrice(String type, Integer route, String category) {
         return get(KIOSK, "/api/passes/pricing?type=" + type + (route == null ? "" : "&routeId=" + route)
@@ -316,7 +316,7 @@ class ReissueTransferSpecTest extends SpecSupport {
         assertEquals(tp, card(fresh.id).path("transferPass"), "kept on the new card until used");
 
         LocalDateTime t = now().minusMinutes(30);
-        // wrong route, wrong expiry, wrong type: Q2, the issuer refuses to sign; the hand-over stays available
+        // sai tuyến, sai hạn, sai loại: Q2, bên phát hành từ chối ký; việc chuyển vé vẫn còn dùng được
         signPass(ADMIN, fresh.id, PASS_SINGLE, 32, expiry, 0, t, "TRANSFER").expect(409);
         signPass(ADMIN, fresh.id, PASS_SINGLE, FLAT_ROUTE, expiry.plusDays(10), 0, t.plusMinutes(1), "TRANSFER")
                 .expect(409);
@@ -324,7 +324,7 @@ class ReissueTransferSpecTest extends SpecSupport {
         signPass(KIOSK, fresh.id, PASS_SINGLE, FLAT_ROUTE, expiry, 0, t.plusMinutes(2), "TRANSFER").expect(403);
         assertTrue(card(fresh.id).path("transferPass").isObject());
 
-        SimCard fresh2 = fresh; // continue on the same chip with the next counters
+        SimCard fresh2 = fresh; // tiếp tục trên cùng chip với các bộ đếm kế tiếp
         signPass(ADMIN, fresh.id, PASS_SINGLE, FLAT_ROUTE, expiry, 0, t.plusMinutes(2), "TRANSFER").expect(200);
         JsonNode exact = postPass(KIOSK, fresh2.next(BUY_PASS, 0, FLAT_ROUTE, 0, t.plusMinutes(2), PASS_SINGLE),
                 "SINGLE_ROUTE", FLAT_ROUTE, expiry).expect(200).body();

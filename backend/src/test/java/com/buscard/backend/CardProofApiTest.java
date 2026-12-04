@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Backend challenges, holder sessions (the PIN at the kiosk) and fraud reports from terminals. */
+/** Chuỗi thử thách của backend, phiên chủ thẻ (PIN tại máy bán vé) và báo cáo gian lận từ máy. */
 class CardProofApiTest extends ApiTestSupport {
 
     @Autowired
@@ -35,7 +35,7 @@ class CardProofApiTest extends ApiTestSupport {
     @Autowired
     private TransactionTemplate tx;
 
-    // ------------------------------------------------------------------ challenges
+    // ------------------------------------------------------------------ chuỗi thử thách
 
     @Test
     void challengeIsSixteenFreshBytesForTwoMinutesForEveryRole() throws Exception {
@@ -52,7 +52,7 @@ class CardProofApiTest extends ApiTestSupport {
         get(null, "/api/cards/" + c.id() + "/challenge").expect(401);
     }
 
-    // ------------------------------------------------------------------ holder sessions
+    // ------------------------------------------------------------------ phiên chủ thẻ
 
     @Test
     void kioskSeesAndEditsAPassengerOnlyWithTheHolderSessionOfTheirCard() throws Exception {
@@ -72,20 +72,20 @@ class CardProofApiTest extends ApiTestSupport {
         assertEquals("Nguyễn Văn A", get(KIOSK, passenger).expect(200).text("fullName"));
         assertEquals("Tên Mới", put(KIOSK, passenger, passengerBody("Tên Mới", Category.STUDENT)).expect(200)
                 .text("fullName"));
-        get(KIOSK, passenger + "/photo").expect(404); // allowed, just no photo yet
+        get(KIOSK, passenger + "/photo").expect(404); // được phép, chỉ là chưa có ảnh
         assertEquals(1, get(KIOSK, "/api/transactions/card/" + c.id()).expect(200).body().size());
         get(KIOSK, "/api/trips?cardId=" + c.id()).expect(200);
         assertEquals("Tên Mới", get(KIOSK, "/api/cards/" + c.id()).expect(200).text("passengerName"));
 
-        // the session covers that card and its passenger only
+        // phiên chỉ bao phủ thẻ đó và hành khách của nó
         Card other = activeCard();
         get(KIOSK, "/api/passengers/" + other.passengerId()).expect(403);
         get(KIOSK, "/api/transactions/card/" + other.id()).expect(403);
         assertTrue(get(KIOSK, "/api/cards/" + other.id()).at("passengerName").isNull());
-        // lists stay closed to kiosks whatever the session
+        // danh sách vẫn đóng với máy bán vé dù có phiên hay không
         get(KIOSK, "/api/passengers").expect(403);
         get(KIOSK, "/api/cards").expect(403);
-        // a terminal holding the token gains nothing
+        // máy giữ token cũng không được gì
         get(TERMINAL, passenger).expect(403);
         assertTrue(get(TERMINAL, "/api/cards/" + c.id()).at("passengerName").isNull());
         holderSession = null;
@@ -99,31 +99,31 @@ class CardProofApiTest extends ApiTestSupport {
         topUp(c, 1, 50_000, 50_000).expect(200);
 
         byte[] ch = challengeFor(KIOSK, c);
-        proveHolder(KIOSK, c, ch, internalAuth(c, ch, 1, false), 1).expect(422); // P1=00: no PIN was entered
+        proveHolder(KIOSK, c, ch, internalAuth(c, ch, 1, false), 1).expect(422); // P1=00: chưa nhập PIN
         ch = challengeFor(KIOSK, c);
         Card impostor = new Card(c.id(), RsaKeys.generate1024(), 0);
         proveHolder(KIOSK, c, ch, internalAuth(impostor, ch, 1, true), 1).expect(422);
-        // a rolled-back card (counter below what was reconciled), even with a valid PIN signature
+        // thẻ bị quay lui (bộ đếm dưới mức đã đối soát), kể cả khi có chữ ký PIN hợp lệ
         ch = challengeFor(KIOSK, c);
         proveHolder(KIOSK, c, ch, internalAuth(c, ch, 0, true), 0).expect(409);
-        // the counter is verified exactly as reported, never searched for
+        // bộ đếm được kiểm tra đúng như thẻ báo, không bao giờ dò tìm
         ch = challengeFor(KIOSK, c);
         proveHolder(KIOSK, c, ch, internalAuth(c, ch, 2, true), 1).expect(422);
-        // a challenge the backend never gave out, or one for another card
+        // chuỗi thử thách backend chưa từng phát, hoặc của thẻ khác
         byte[] made = new byte[16];
         proveHolder(KIOSK, c, made, internalAuth(c, made, 1, true), 1).expect(422);
         Card other = activeCard();
         byte[] foreign = challengeFor(KIOSK, other);
         proveHolder(KIOSK, c, foreign, internalAuth(c, foreign, 1, true), 1).expect(422);
 
-        // each challenge works once, even after a failed attempt
+        // mỗi chuỗi thử thách dùng được một lần, kể cả sau lần thử thất bại
         ch = challengeFor(KIOSK, c);
         proveHolder(KIOSK, c, ch, new byte[128], 1).expect(422);
         proveHolder(KIOSK, c, ch, internalAuth(c, ch, 1, true), 1).expect(422);
         ch = challengeFor(KIOSK, c);
         proveHolder(KIOSK, c, ch, internalAuth(c, ch, 1, true), 1).expect(200);
         proveHolder(KIOSK, c, ch, internalAuth(c, ch, 1, true), 1).expect(422);
-        // the card may be ahead of the backend after offline rides
+        // thẻ có thể đi trước backend sau các chuyến đi ngoại tuyến
         ch = challengeFor(KIOSK, c);
         proveHolder(KIOSK, c, ch, internalAuth(c, ch, 7, true), 7).expect(200);
 
@@ -174,7 +174,7 @@ class CardProofApiTest extends ApiTestSupport {
         assertEquals("Nguyễn Văn A", get(ADMIN, "/api/cards/" + c.id()).text("passengerName"));
     }
 
-    // ------------------------------------------------------------------ fraud reports
+    // ------------------------------------------------------------------ báo cáo gian lận
 
     private Reply report(String user, Card card, byte[] challenge, byte[] signature, long txCounter)
             throws Exception {
@@ -208,21 +208,21 @@ class CardProofApiTest extends ApiTestSupport {
         long before = get(ADMIN, "/api/audit-logs?action=FRAUD_REPORT&q=" + c.id()).num("total");
 
         byte[] ch = challengeFor(TERMINAL, c);
-        report(TERMINAL, c, ch, internalAuth(c, ch, 2, false), 2).expect(422);   // up to date
+        report(TERMINAL, c, ch, internalAuth(c, ch, 2, false), 2).expect(422);   // đã cập nhật
         ch = challengeFor(TERMINAL, c);
-        report(TERMINAL, c, ch, internalAuth(c, ch, 5, false), 5).expect(422);   // ahead, offline rides
+        report(TERMINAL, c, ch, internalAuth(c, ch, 5, false), 5).expect(422);   // đi trước, chuyến đi ngoại tuyến
         ch = challengeFor(TERMINAL, c);
         Card impostor = new Card(c.id(), RsaKeys.generate1024(), 0);
         report(TERMINAL, c, ch, internalAuth(impostor, ch, 1, false), 1).expect(422);
         ch = challengeFor(TERMINAL, c);
-        report(TERMINAL, c, ch, internalAuth(c, ch, 1, true), 1).expect(422);   // P1=01 is not what a terminal gets
+        report(TERMINAL, c, ch, internalAuth(c, ch, 1, true), 1).expect(422);   // P1=01 không phải thứ máy nhận được
         ch = challengeFor(TERMINAL, c);
-        report(TERMINAL, c, ch, internalAuth(c, ch, 2, false), 1).expect(422);  // claims a lower counter than signed
+        report(TERMINAL, c, ch, internalAuth(c, ch, 2, false), 1).expect(422);  // khai bộ đếm thấp hơn bộ đếm đã ký
         byte[] made = new byte[16];
         report(TERMINAL, c, made, internalAuth(c, made, 1, false), 1).expect(422);
         ch = challengeFor(TERMINAL, c);
         report(TERMINAL, c, ch, internalAuth(c, ch, 2, false), 2).expect(422);
-        report(TERMINAL, c, ch, internalAuth(c, ch, 1, false), 1).expect(422);   // challenge already used
+        report(TERMINAL, c, ch, internalAuth(c, ch, 1, false), 1).expect(422);   // chuỗi thử thách đã dùng
 
         assertNull(blacklistEntry(c.id()));
         assertFalse(card(c.id()).at("blacklisted").asBoolean());
@@ -233,24 +233,24 @@ class CardProofApiTest extends ApiTestSupport {
                 "signatureBase64", "AAAA")).expect(400);
     }
 
-    // ------------------------------------------------------------------ kiosk catching the chip up
+    // ------------------------------------------------------------------ máy bán vé cập nhật chip
 
     @Test
     void kioskWritesOnlyAPendingCategoryChangeToTheChip() throws Exception {
         Card c = activeCard(Category.STUDENT);
         byte[] student = CardCodec.concat(new byte[] {(byte) Category.STUDENT.code}, CardCodec.date(EXPIRY));
         byte[] normal = CardCodec.concat(new byte[] {(byte) Category.NORMAL.code}, CardCodec.date(EXPIRY));
-        sign(KIOSK, c.id(), CardConstants.INS_UPDATE_PARAMS, student, null).expect(403); // nothing pending
+        sign(KIOSK, c.id(), CardConstants.INS_UPDATE_PARAMS, student, null).expect(403); // không có gì đang chờ
         put(ADMIN, "/api/passengers/" + c.passengerId(), passengerBody("Nguyễn Văn A", Category.NORMAL)).expect(200);
         assertTrue(card(c.id()).at("categoryPendingOnChip").asBoolean());
 
-        sign(KIOSK, c.id(), CardConstants.INS_UPDATE_PARAMS, student, null).expect(403); // not the backend category
+        sign(KIOSK, c.id(), CardConstants.INS_UPDATE_PARAMS, student, null).expect(403); // không phải đối tượng ở backend
         sign(KIOSK, c.id(), CardConstants.INS_UPDATE_PARAMS, CardCodec.concat(new byte[] {0},
-                CardCodec.date(EXPIRY.plusYears(5))), null).expect(403);                  // expiry changed
+                CardCodec.date(EXPIRY.plusYears(5))), null).expect(403);                  // hạn thẻ đã đổi
         sign(KIOSK, c.id(), CardConstants.INS_UPDATE_PARAMS, new byte[5], null).expect(403);
         sign(TERMINAL, c.id(), CardConstants.INS_UPDATE_PARAMS, normal, null).expect(403);
         sign(KIOSK, c.id(), CardConstants.INS_UPDATE_PARAMS, normal, null).expect(200);
-        sign(ADMIN, c.id(), CardConstants.INS_UPDATE_PARAMS, student, null).expect(200);  // admins are not limited
+        sign(ADMIN, c.id(), CardConstants.INS_UPDATE_PARAMS, student, null).expect(200);  // admin không bị giới hạn
 
         put(KIOSK, "/api/cards/" + c.id() + "/sync", Map.of("state", "ACTIVE", "lockReason", "NONE",
                 "category", "NORMAL")).expect(200);
@@ -258,7 +258,7 @@ class CardProofApiTest extends ApiTestSupport {
         sign(KIOSK, c.id(), CardConstants.INS_UPDATE_PARAMS, normal, null).expect(403);
     }
 
-    // ------------------------------------------------------------------ other
+    // ------------------------------------------------------------------ khác
 
     @Test
     void embeddedDatabaseOpensNoTcpPort() throws Exception {

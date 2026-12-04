@@ -13,8 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
     import org.junit.jupiter.api.Test;
 
 /**
- * docs/API.md: logout, DELETE and PUT .../photo answer 204 without a body (FakeBackend answers 200 {}; the proxy
- * rewrites those answers as the real backend sends them).
+ * docs/API.md: logout, DELETE và PUT .../photo trả 204 không có body (FakeBackend trả 200 {}; proxy
+ * viết lại các câu trả lời đó đúng như backend thật gửi).
  */
 class SpecNoContentTest {
 

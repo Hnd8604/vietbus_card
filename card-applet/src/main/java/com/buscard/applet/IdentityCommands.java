@@ -7,7 +7,7 @@ import javacard.framework.Util;
 import javacard.security.RSAPublicKey;
 import javacard.security.Signature;
 
-/** Public card information and card authentication: GET_INFO, GET_PUBLIC_KEY, INTERNAL_AUTH. */
+/** Thông tin công khai của thẻ và xác thực thẻ: GET_INFO, GET_PUBLIC_KEY, INTERNAL_AUTH. */
 final class IdentityCommands implements AppletConstants {
 
     private IdentityCommands() {
@@ -16,7 +16,7 @@ final class IdentityCommands implements AppletConstants {
     /**
      * state(1) lockReason(1) cardId(16) cardExpiry(4) category(1) balance(4) passType(1) passRoute(2)
      * passExpiry(4) onBoard(1) tripRoute(2) tripStation(2) tripTime(6) txCounter(4) pinTries(1) photoLen(2)
-     * = 52 bytes.
+     * = 52 byte.
      */
     static void getInfo(BusCardApplet a, APDU apdu) {
         byte[] buf = apdu.getBuffer();
@@ -47,9 +47,9 @@ final class IdentityCommands implements AppletConstants {
     }
 
     /**
-     * Data: reader challenge (8..32 bytes). P1 = 00: RSA-SHA256 signature over challenge || cardId || txCounter.
-     * P1 = 01 (PIN attestation): only when the PIN was verified in this session, signature over
-     * challenge || cardId || txCounter || 01. Other P1 values: 6A86.
+     * Dữ liệu: chuỗi thử thách của máy đọc (8..32 byte). P1 = 00: chữ ký RSA-SHA256 trên challenge || cardId || txCounter.
+     * P1 = 01 (chứng thực PIN): chỉ khi PIN đã được xác minh trong phiên này, chữ ký trên
+     * challenge || cardId || txCounter || 01. Giá trị P1 khác: 6A86.
      */
     static void internalAuth(BusCardApplet a, APDU apdu) {
         a.requireState(ST_PERSONALIZED, true);
@@ -66,7 +66,7 @@ final class IdentityCommands implements AppletConstants {
             ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
         }
         byte[] scratch = a.scratch;
-        // Move the challenge out of the way: the signature is written at offset 0.
+        // Dời chuỗi thử thách sang chỗ khác: chữ ký được ghi ở offset 0.
         Util.arrayCopyNonAtomic(buf, ISO7816.OFFSET_CDATA, scratch, S_DATA, len);
         Util.arrayCopyNonAtomic(a.txCounter, (short) 0, scratch, S_AMOUNT, (short) 4);
         scratch[(short) (S_AMOUNT + 4)] = AUTH_PIN;
@@ -77,7 +77,7 @@ final class IdentityCommands implements AppletConstants {
         apdu.setOutgoingAndSend((short) 0, sigLen);
     }
 
-    /** Writes modLen(2) modulus expLen(2) exponent at offset 0 and returns the length. */
+    /** Ghi modLen(2) modulus expLen(2) exponent ở offset 0 và trả về độ dài. */
     static short writeCardPublicKey(BusCardApplet a, byte[] buf) {
         RSAPublicKey pub = (RSAPublicKey) a.cardKeyPair.getPublic();
         short modLen = pub.getModulus(buf, (short) 2);

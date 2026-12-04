@@ -27,10 +27,10 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * Spec 5, 6, 7 end to end on real simulated cards. Expected fares follow the backend fare contract
- * (GET /api/fares/quote, FareService): NORMAL 100 %, STUDENT 50 %, ELDERLY and DISABLED 0 % of single rides; FLAT charges
- * the base fare at tap-in; DISTANCE needs the base fare to board and charges min(max, base + stops x perStation) at
- * tap-out; an unclosed DISTANCE trip costs the discounted maximum fare of its route.
+ * Đặc tả 5, 6, 7 đầu cuối trên thẻ mô phỏng thật. Giá vé kỳ vọng theo hợp đồng giá vé của backend
+ * (GET /api/fares/quote, FareService): NORMAL 100 %, STUDENT 50 %, ELDERLY và DISABLED 0 % giá vé lượt; FLAT trừ
+ * giá cơ bản khi quẹt lên; DISTANCE cần giá cơ bản để lên xe và trừ min(max, base + stops x perStation) khi
+ * quẹt xuống; chuyến DISTANCE chưa đóng tốn giá tối đa đã giảm của tuyến đó.
  */
 class SpecTapRulesTest extends SpecSupport {
 
@@ -57,10 +57,10 @@ class SpecTapRulesTest extends SpecSupport {
         return issued("C" + (++seq), c, balance);
     }
 
-    // ------------------------------------------------------------------ exact balance and one dong short
+    // ------------------------------------------------------------------ số dư vừa đủ và thiếu một đồng
 
     static Stream<Arguments> boardingCases() {
-        // route, base fare
+        // tuyến, giá cơ bản
         return Stream.of(Category.NORMAL, Category.STUDENT).flatMap(c -> Stream.of(
                 Arguments.of(c, 1, 7_000L), Arguments.of(c, 32, 8_000L), Arguments.of(c, 86, 5_000L),
                 Arguments.of(c, 99, 4_000L)));
@@ -105,14 +105,14 @@ class SpecTapRulesTest extends SpecSupport {
         assertEquals(3, server.accepted.keySet().stream().filter(k -> k.startsWith("C1#")).count());
     }
 
-    // ------------------------------------------------------------------ distance fares at tap-out
+    // ------------------------------------------------------------------ giá theo chặng khi quẹt xuống
 
     static Stream<Arguments> distanceCases() {
         return Stream.of(Category.values()).flatMap(c -> Stream.of(
                 Arguments.of(c, 86, 0, 0, 5_000L), Arguments.of(c, 86, 0, 3, 12_500L),
                 Arguments.of(c, 86, 6, 0, 20_000L), Arguments.of(c, 86, 2, 3, 7_500L),
                 Arguments.of(c, 99, 0, 1, 7_000L), Arguments.of(c, 99, 0, 3, 13_000L),
-                Arguments.of(c, 99, 0, 4, 15_000L) /* 16.000 capped */));
+                Arguments.of(c, 99, 0, 4, 15_000L) /* 16.000 bị chặn trần */));
     }
 
     @ParameterizedTest(name = "{0} route {1}: {2} -> {3}")
@@ -156,10 +156,10 @@ class SpecTapRulesTest extends SpecSupport {
         assertLedger("C2", info());
     }
 
-    // ------------------------------------------------------------------ penalties
+    // ------------------------------------------------------------------ tiền phạt
 
     static Stream<Arguments> penaltyCases() {
-        // forgotten route, next route, raw penalty (max fare of the forgotten route), raw money needed now
+        // tuyến quên quẹt, tuyến kế tiếp, tiền phạt gốc (giá tối đa của tuyến quên quẹt), số tiền gốc cần lúc này
         return Stream.of(Category.NORMAL, Category.STUDENT).flatMap(c -> Stream.of(
                 Arguments.of(c, 86, 1, 20_000L, 7_000L, true), Arguments.of(c, 86, 99, 20_000L, 4_000L, false),
                 Arguments.of(c, 99, 86, 15_000L, 5_000L, false), Arguments.of(c, 99, 32, 15_000L, 8_000L, true)));
@@ -175,7 +175,7 @@ class SpecTapRulesTest extends SpecSupport {
 
         BusCardClient exact = card(c, needed);
         assertTrue(in(exact, forgot, 0, AT).accepted(), "boarding a DISTANCE route charges nothing");
-        // The passenger never taps out; the balance is exactly what the next boarding needs.
+        // Hành khách không bao giờ quẹt xuống; số dư vừa đúng mức lần lên xe kế tiếp cần.
         TapResult ok = in(exact, next, 0, AT.plusHours(2));
         assertTrue(ok.accepted(), ok.message());
         assertTrue(ok.penalty());
@@ -206,7 +206,7 @@ class SpecTapRulesTest extends SpecSupport {
         assertEquals(left, info().balance());
     }
 
-    // ------------------------------------------------------------------ monthly pass x route x expiry day
+    // ------------------------------------------------------------------ vé tháng x tuyến x ngày hết hạn
 
     static Stream<Arguments> passCases() {
         return Stream.of(Category.values()).flatMap(c -> Stream.of(
@@ -277,7 +277,7 @@ class SpecTapRulesTest extends SpecSupport {
         assertEquals(0, own.charged());
     }
 
-    // ------------------------------------------------------------------ card expiry and low balance
+    // ------------------------------------------------------------------ hạn thẻ và số dư thấp
 
     @Test
     void cardExpiringTodayStillRidesTodayButNotTomorrow() {
@@ -313,7 +313,7 @@ class SpecTapRulesTest extends SpecSupport {
         assertEquals(20_000, alight.balance().longValue());
         assertFalse(alight.lowBalance());
 
-        // Kiosk top-up result
+        // Kết quả nạp tiền ở máy bán vé
         BusCardClient kiosk = card(Category.NORMAL, 0);
         assertTrue(app.kiosk.topUp(kiosk, "19999", PIN, AT).lowBalance());
     }
@@ -326,7 +326,7 @@ class SpecTapRulesTest extends SpecSupport {
         assertEquals(21_000, info().balance());
     }
 
-    // ------------------------------------------------------------------ every refusal shows the balance
+    // ------------------------------------------------------------------ mọi lần từ chối đều hiển thị số dư
 
     @Test
     void everyKindOfRefusalShowsTheChipBalanceAndChangesNothing() {
@@ -348,7 +348,7 @@ class SpecTapRulesTest extends SpecSupport {
         stranger.personalize("ZZ9", EXPIRY, Category.NORMAL, (RSAPublicKey) server.issuerKeys.getPublic(), PIN);
         stranger.activate(IssuerAuthority.withKey(server.issuerKeys.getPrivate()));
         stranger.verifyPin(PIN);
-        stranger.topUp(IssuerAuthority.withKey(server.issuerKeys.getPrivate()), 54_321, AT); // enough to ride
+        stranger.topUp(IssuerAuthority.withKey(server.issuerKeys.getPrivate()), 54_321, AT); // đủ để đi
         refuse(stranger, () -> in(stranger, 1, 0, AT), "unknown card offline");
         server.setDown(false);
         refuse(stranger, () -> in(stranger, 1, 0, AT), "unknown card online");
@@ -358,7 +358,7 @@ class SpecTapRulesTest extends SpecSupport {
             try {
                 app.kiosk.verifyPin(pinLocked, "0000");
             } catch (RuntimeException expected) {
-                // counted
+                // được tính
             }
         }
         assertEquals(CardState.LOCKED, info().state());

@@ -6,7 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 
-/** A one-time challenge the backend gave out for a card to sign. */
+/** Chuỗi thử thách dùng một lần mà backend phát ra để thẻ ký. */
 @Entity
 @Table(name = "card_challenges")
 public class CardChallengeEntity {

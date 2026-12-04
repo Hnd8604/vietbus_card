@@ -13,7 +13,7 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/** Turns {@code Authorization: Bearer <token>} into an authenticated {@link CurrentUser}. */
+/** Chuyển {@code Authorization: Bearer <token>} thành một {@link CurrentUser} đã xác thực. */
 class BearerTokenFilter extends OncePerRequestFilter {
 
     private final AuthService authService;

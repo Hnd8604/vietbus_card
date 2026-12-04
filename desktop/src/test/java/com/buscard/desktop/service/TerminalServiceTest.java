@@ -25,7 +25,7 @@ class TerminalServiceTest extends DesktopTest {
         return app.terminal.tapInWithWallet(card, cardId, route(route), station(route, 0), NOW);
     }
 
-    /** Card with a pass on route 32 only. */
+    /** Thẻ có vé tháng chỉ cho tuyến 32. */
     private BusCardClient withPass32(String cardId, long balance) {
         BusCardClient card = issued(cardId, Category.NORMAL, balance);
         app.kiosk.buyPass(card, app.kiosk.planPass(card, PassType.SINGLE_ROUTE, 32, TODAY), false, PIN, NOW);
@@ -36,7 +36,7 @@ class TerminalServiceTest extends DesktopTest {
         return app.terminal.tapOut(card, route(route), station(route, station), NOW.plusMinutes(30));
     }
 
-    /** A chip with the same id but its own key, issued outside the system. */
+    /** Một chip cùng id nhưng có khóa riêng, được phát hành ngoài hệ thống. */
     private BusCardClient clone(String cardId) {
         BusCardClient c = blank("clone_" + cardId);
         c.personalize(cardId, EXPIRY, Category.NORMAL, (RSAPublicKey) server.issuerKeys.getPublic(), PIN);
@@ -64,7 +64,7 @@ class TerminalServiceTest extends DesktopTest {
     void penaltyFollowsThePreviousRouteWithDiscount() {
         BusCardClient student = issued("BC01", Category.STUDENT, 100_000);
         assertTrue(in(student, 86, 0).accepted());
-        TapResult next = in(student, 1, 0); // route 1: max fare 7.000; open trip on 86: max 20.000
+        TapResult next = in(student, 1, 0); // tuyến 1: giá tối đa 7.000; chuyến đang mở trên 86: tối đa 20.000
         assertTrue(next.penalty());
         assertEquals(10_000 + 3_500, next.charged());
 
@@ -245,9 +245,9 @@ class TerminalServiceTest extends DesktopTest {
     @Test
     void offlineValidatorRefusesARolledBackImageItHasSeenAhead() throws Exception {
         issued("BC01", Category.NORMAL, 100_000);
-        copySlot("BC01", "DUMP"); // counter 1
+        copySlot("BC01", "DUMP"); // bộ đếm 1
         app.slots.insertSavedSimulatedCard("BC01");
-        assertTrue(in(app.slots.getClient(), 1, 0).accepted()); // delivered: the terminal knows counter 2
+        assertTrue(in(app.slots.getClient(), 1, 0).accepted()); // đã gửi: máy quẹt biết bộ đếm 2
         server.setDown(true);
         copySlot("DUMP", "BC01");
         app.slots.insertSavedSimulatedCard("BC01");
@@ -262,7 +262,7 @@ class TerminalServiceTest extends DesktopTest {
     void offlineValidatorAcceptsACardThatWasUsedElsewhereSinceItLastSawIt() {
         BusCardClient card = issued("BC01", Category.NORMAL, 100_000);
         assertTrue(in(card, 1, 0).accepted());
-        // Two rides at other validators this terminal never heard of: the counter only grew.
+        // Hai chuyến đi ở các máy quẹt khác mà máy này chưa từng biết: bộ đếm chỉ tăng.
         card.tapIn(32, 3201, NOW, 8_000, 0, com.buscard.common.CardConstants.RouteMode.FLAT);
         card.tapIn(32, 3202, NOW, 8_000, 0, com.buscard.common.CardConstants.RouteMode.FLAT);
         server.setDown(true);

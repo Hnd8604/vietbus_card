@@ -10,7 +10,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-/** Ordered bus stop along a route. */
+/** Trạm dừng theo thứ tự dọc tuyến. */
 @Entity
 @Table(name = "route_stations")
 public class RouteStationEntity {

@@ -31,7 +31,7 @@ class CardApiTest extends ApiTestSupport {
                 "category", category, "cardExpiry", expiry.toString()));
     }
 
-    // ------------------------------------------------------------------ registration
+    // ------------------------------------------------------------------ đăng ký
 
     @Test
     void registrationLinksThePassenger() throws Exception {
@@ -80,7 +80,7 @@ class CardApiTest extends ApiTestSupport {
         assertTrue(r.at("passengerId").isNull());
         assertTrue(r.at("passengerName").isNull());
         assertEquals(c.publicKey(), r.text("publicKeyX509"));
-        // Q2: a kiosk sees the passenger only during a holder session for that card
+        // Q2: máy bán vé chỉ thấy hành khách trong phiên chủ thẻ của thẻ đó
         assertTrue(get(KIOSK, "/api/cards/" + c.id()).at("passengerName").isNull());
         activate(c.id());
         asHolderOf(c, 0);
@@ -88,7 +88,7 @@ class CardApiTest extends ApiTestSupport {
         get(TERMINAL, "/api/cards/UNKNOWN").expect(404);
     }
 
-    // ------------------------------------------------------------------ status
+    // ------------------------------------------------------------------ trạng thái
 
     @Test
     void effectiveStatusCombinesChipAdminAndExpiry() throws Exception {
@@ -96,7 +96,7 @@ class CardApiTest extends ApiTestSupport {
         assertEquals("NOT_ACTIVATED", card(c.id()).text("status"));
         activate(c.id());
         assertEquals("ACTIVE", card(c.id()).text("status"));
-        // inclusive expiry: still valid today
+        // hạn dùng tính cả ngày cuối: hôm nay vẫn còn hiệu lực
         syncFull(ADMIN, c.id(), "ACTIVE", "NORMAL", LocalDate.now()).expect(200);
         assertEquals("ACTIVE", card(c.id()).text("status"));
         syncFull(ADMIN, c.id(), "ACTIVE", "NORMAL", LocalDate.now().minusDays(1)).expect(200);
@@ -131,7 +131,7 @@ class CardApiTest extends ApiTestSupport {
                 default -> { }
             }
         }
-        // the replacement card is NOT_ACTIVATED too
+        // thẻ thay thế cũng là NOT_ACTIVATED
         assertEquals(8, get(ADMIN, "/api/cards?q=" + name).expect(200).num("total"));
         for (var e : idByStatus.entrySet()) {
             Reply r = get(ADMIN, "/api/cards?q=" + name + "&status=" + e.getKey()).expect(200);
@@ -149,7 +149,7 @@ class CardApiTest extends ApiTestSupport {
         assertEquals(3, page.at("items").size());
     }
 
-    // ------------------------------------------------------------------ sync
+    // ------------------------------------------------------------------ đồng bộ
 
     @Test
     void syncCannotTouchMoneyPassCounterOrAdminStatus() throws Exception {
@@ -175,12 +175,12 @@ class CardApiTest extends ApiTestSupport {
         assertEquals("LOCKED", r.text("state"));
         assertEquals("NORMAL", r.text("category"));
         assertEquals(EXPIRY.toString(), r.text("cardExpiry"));
-        // Q2: a passenger's card follows the passenger; the chip's other category is only reported
+        // Q2: thẻ của hành khách theo hành khách; đối tượng khác trên chip chỉ được ghi nhận
         r = syncFull(ADMIN, c.id(), "ACTIVE", "STUDENT", LocalDate.of(2099, 1, 1)).expect(200);
         assertEquals("NORMAL", r.text("category"));
         assertTrue(r.at("categoryPendingOnChip").asBoolean());
         assertEquals("2099-01-01", r.text("cardExpiry"));
-        // an anonymous card still takes the category an admin wrote to its chip
+        // thẻ vô danh vẫn nhận đối tượng admin đã ghi vào chip
         Card anonymous = unregistered(0);
         post(ADMIN, "/api/cards", cardBody(anonymous.id(), anonymous.publicKey(), Category.NORMAL, null)).expect(200);
         r = syncFull(ADMIN, anonymous.id(), "ACTIVE", "STUDENT", EXPIRY).expect(200);
@@ -198,7 +198,7 @@ class CardApiTest extends ApiTestSupport {
         assertEquals("REVOKED", card(c.id()).text("status"));
     }
 
-    // ------------------------------------------------------------------ life cycle
+    // ------------------------------------------------------------------ vòng đời
 
     @Test
     void lockAndUnlock() throws Exception {
@@ -270,7 +270,7 @@ class CardApiTest extends ApiTestSupport {
         assertFalse(refusal.path("success").asBoolean(), "refused operation is journaled despite the rollback");
     }
 
-    // ------------------------------------------------------------------ reissue
+    // ------------------------------------------------------------------ cấp lại
 
     @Test
     void reissueMovesBalanceAndPassToTheNewCard() throws Exception {
@@ -297,7 +297,7 @@ class CardApiTest extends ApiTestSupport {
         action(old.id(), "cancel-lost").expect(409);
         reissue(old, unregistered(old.passengerId())).expect(409);
 
-        // the transfer is signed only for ADMIN, only once active, only for the exact amount
+        // khoản chuyển chỉ được ký cho ADMIN, chỉ khi đã kích hoạt, chỉ đúng số tiền
         byte[] exact = topUpPayload(60_000);
         sign(ADMIN, fresh.id(), CardConstants.INS_TOP_UP, exact, "TRANSFER").expect(409);
         activate(fresh.id());
@@ -305,7 +305,7 @@ class CardApiTest extends ApiTestSupport {
         sign(ADMIN, fresh.id(), CardConstants.INS_TOP_UP, topUpPayload(60_001), "TRANSFER").expect(409);
         signTransfer(fresh, 60_000).expect(200);
 
-        // a different top-up leaves the transfer pending
+        // một lần nạp khác số tiền để khoản chuyển vẫn chờ
         topUp(fresh, 1, 10_000, 10_000).expect(200);
         assertEquals(60_000, card(fresh.id()).num("pendingTransfer"));
         long before = summaryTopUp();
@@ -314,7 +314,7 @@ class CardApiTest extends ApiTestSupport {
         assertEquals(0, card(fresh.id()).num("pendingTransfer"));
         assertEquals(70_000, card(fresh.id()).num("balance"));
         assertEquals(before, summaryTopUp(), "a transfer is not new money");
-        // resending the same record changes nothing; a second top-up of that amount is ordinary money
+        // gửi lại cùng bản ghi không thay đổi gì; lần nạp thứ hai cùng số tiền là tiền bình thường
         postTopUp(fresh, 2, 60_000, 70_000).expect(200);
         topUp(fresh, 3, 60_000, 130_000).expect(200);
         assertEquals(before + 60_000, summaryTopUp());
@@ -339,7 +339,7 @@ class CardApiTest extends ApiTestSupport {
         for (long first : new long[] {1, 2}) {
             Card fresh = awaitingTransfer(60_000);
             long before = summaryTopUp();
-            // the first attempt looked interrupted, so the admin signed again; the chip ran both
+            // lần thử đầu trông như bị gián đoạn nên admin ký lại; chip đã chạy cả hai
             signTransfer(fresh, 60_000).expect(200);
             signTransfer(fresh, 60_000).expect(200);
             long second = 3 - first;
@@ -347,7 +347,7 @@ class CardApiTest extends ApiTestSupport {
             assertEquals(first == 1 ? null : "COUNTER_GAP", accepted.text("anomaly"));
             assertEquals(0, card(fresh.id()).num("pendingTransfer"));
             assertNull(blacklistEntry(fresh.id()));
-            // resending the accepted one must not consume anything else
+            // gửi lại bản ghi đã được chấp nhận không được tiêu thụ thêm gì khác
             assertEquals(accepted.num("id"), postTopUp(fresh, first, 60_000, 60_000 * first).expect(200).num("id"));
 
             assertEquals("UNAUTHORIZED_TOP_UP",
@@ -380,7 +380,7 @@ class CardApiTest extends ApiTestSupport {
         assertEquals(60_000, card(third.id()).num("pendingTransfer"));
     }
 
-    /** A freshly activated replacement card that is owed {@code amount}. */
+    /** Thẻ thay thế vừa kích hoạt đang được nợ {@code amount}. */
     private Card awaitingTransfer(long amount) throws Exception {
         Card old = activeCard();
         topUp(old, 1, amount, amount).expect(200);
@@ -390,7 +390,7 @@ class CardApiTest extends ApiTestSupport {
         return fresh;
     }
 
-    // ------------------------------------------------------------------ linking a passenger
+    // ------------------------------------------------------------------ gắn hành khách
 
     private Reply link(Card c, Object passengerId) throws Exception {
         return put(ADMIN, "/api/cards/" + c.id() + "/passenger", Map.of("passengerId", passengerId));
@@ -448,7 +448,7 @@ class CardApiTest extends ApiTestSupport {
         reissue(old, fresh).expect(200);
         activate(fresh.id());
 
-        // Q2: longer expiry, other route, other type: the issuer refuses to sign, none recognised
+        // Q2: hạn dài hơn, tuyến khác, loại khác: bên phát hành từ chối ký, không cái nào được công nhận
         signPass(ADMIN, fresh, 1, 1, expiry.plusDays(1), 0, PASS_TIME, "TRANSFER").expect(409);
         signPass(ADMIN, fresh, 1, 32, expiry, 0, PASS_TIME, "TRANSFER").expect(409);
         signPass(ADMIN, fresh, 2, 0, expiry, 0, PASS_TIME, "TRANSFER").expect(409);
@@ -462,7 +462,7 @@ class CardApiTest extends ApiTestSupport {
         assertEquals("SINGLE_ROUTE", c.text("passType"));
         assertEquals(1, c.num("passRoute"));
         assertEquals(expiry.toString(), c.text("passExpiry"));
-        // it can be used once only: no second signature, and an unsigned copy is unauthorized
+        // chỉ dùng được một lần: không có chữ ký thứ hai, và bản sao không ký là trái phép
         signPass(ADMIN, fresh, 1, 1, expiry, 0, PASS_TIME, "TRANSFER").expect(409);
         assertEquals("UNAUTHORIZED_PASS", postPass(fresh, 2, 1, 1, 0, 0, expiry).expect(200).text("anomaly"));
         assertEquals("FRAUD", blacklistEntry(fresh.id()).path("source").asText());
@@ -491,7 +491,7 @@ class CardApiTest extends ApiTestSupport {
         reissue(c, new Card(newCardId(), c.keys(), 0)).expect(409);
         assertEquals("ACTIVE", card(c.id()).text("status"), "a refused reissue must leave the old card untouched");
 
-        topUp(c, 2, 10_000, 999_000).expect(200); // balance mismatch => fraud
+        topUp(c, 2, 10_000, 999_000).expect(200); // lệch số dư => gian lận
         reissue(c, unregistered(c.passengerId())).expect(409);
         delete(ADMIN, "/api/blacklist/" + c.id()).expect(204);
         reissue(c, unregistered(c.passengerId())).expect(200);

@@ -7,7 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 
-/** Validates what the operator typed; failures are {@link ServiceException}s with a message to show. */
+/** Kiểm tra những gì người vận hành đã nhập; lỗi là {@link ServiceException} kèm thông báo để hiển thị. */
 public final class Inputs {
 
     public static final long MIN_TOP_UP = 1_000;
@@ -25,7 +25,7 @@ public final class Inputs {
         return amount;
     }
 
-    /** Whole number; dots, commas and spaces are accepted as group separators ("100.000"). */
+    /** Số nguyên; chấp nhận dấu chấm, dấu phẩy và khoảng trắng làm dấu phân cách hàng nghìn ("100.000"). */
     public static long nonNegativeNumber(String field, String text) {
         String digits = trim(text);
         if (digits.matches("\\d{1,3}([., ]\\d{3})+")) {
@@ -69,7 +69,7 @@ public final class Inputs {
         }
     }
 
-    /** Empty text means no date. */
+    /** Chuỗi rỗng nghĩa là không có ngày. */
     public static LocalDate optionalDate(String field, String text) {
         return trim(text).isEmpty() ? null : date(field, text);
     }
@@ -82,7 +82,7 @@ public final class Inputs {
         return reason;
     }
 
-    /** A profile that fits on the card. */
+    /** Hồ sơ vừa với thẻ. */
     public static PassengerProfile profile(String fullName, String dob, String phone, Category category) {
         String name = trim(fullName);
         if (name.isEmpty() || name.getBytes(StandardCharsets.UTF_8).length > 150) {

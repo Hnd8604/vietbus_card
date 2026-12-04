@@ -14,7 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The list of cards readers must refuse. Entries only change while the card row is locked. */
+/** Danh sách thẻ máy đọc phải từ chối. Các mục chỉ thay đổi khi dòng thẻ đang bị khóa. */
 @Service
 public class BlacklistService {
 
@@ -71,9 +71,9 @@ public class BlacklistService {
     }
 
     /**
-     * Adds or upgrades the entry; the caller holds the card lock.
+     * Thêm hoặc nâng cấp mục; bên gọi giữ khóa thẻ.
      *
-     * @return false if an entry of equal or stronger source already exists
+     * @return false nếu đã có mục với nguồn ngang bằng hoặc mạnh hơn
      */
     boolean put(String cardId, String reason, BlacklistSource source) {
         Optional<BlacklistEntity> existing = entries.findById(cardId);
@@ -86,7 +86,7 @@ public class BlacklistService {
         return true;
     }
 
-    /** Removes the entry only if it comes from {@code source}; the caller holds the card lock. */
+    /** Chỉ xóa mục nếu nó đến từ {@code source}; bên gọi giữ khóa thẻ. */
     void removeIfFrom(String cardId, BlacklistSource source) {
         entries.findById(cardId).filter(e -> e.getSource() == source).ifPresent(entries::delete);
     }

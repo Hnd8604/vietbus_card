@@ -2,7 +2,7 @@ package com.buscard.backend.service;
 
 import org.springframework.http.HttpStatus;
 
-/** Domain exception mapped directly to an HTTP error response. */
+/** Ngoại lệ nghiệp vụ ánh xạ thẳng sang phản hồi lỗi HTTP. */
 public class ApiException extends RuntimeException {
 
     private final HttpStatus status;

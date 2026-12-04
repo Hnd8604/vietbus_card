@@ -27,7 +27,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** GET_INFO, transaction records, the profile TLV, key formats and the client, including malformed input. */
+/** GET_INFO, bản ghi giao dịch, TLV hồ sơ, định dạng khóa và client, kể cả đầu vào sai định dạng. */
 class ParsingTest {
 
     private static final KeyPair KEYS = RsaKeys.generate1024();
@@ -122,7 +122,7 @@ class ParsingTest {
         assertFalse(CardInfo.parse(info(3, 0, 0, 0)).passCoversRoute(0xFFFE, TODAY));
     }
 
-    // ------------------------------------------------------------------ transaction records
+    // ------------------------------------------------------------------ bản ghi giao dịch
 
     @ParameterizedTest
     @EnumSource(TxType.class)
@@ -173,7 +173,7 @@ class ParsingTest {
         assertTrue(tx.verify(KEYS.getPublic()));
     }
 
-    // ------------------------------------------------------------------ profile TLV
+    // ------------------------------------------------------------------ TLV hồ sơ
 
     @ParameterizedTest
     @EnumSource(Category.class)
@@ -214,7 +214,7 @@ class ParsingTest {
         assertThrows(RuntimeException.class, () -> PassengerProfile.decode(new byte[] {0x02, 2, 7, 1}));
     }
 
-    // ------------------------------------------------------------------ keys
+    // ------------------------------------------------------------------ khóa
 
     @Test
     void keysRoundTripThroughCardFormatAndBase64() {
@@ -240,7 +240,7 @@ class ParsingTest {
                 RsaKeys.fromCardFormat(Arrays.copyOf(card, len));
                 accepted.add(len);
             } catch (RuntimeException rejected) {
-                // expected
+                // dự kiến
             }
         }
         assertEquals(List.of(), accepted, "truncated lengths accepted");

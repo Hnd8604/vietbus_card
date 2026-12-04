@@ -4,14 +4,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
 /**
- * Card ids are printable ASCII (e.g. "BC2026000001"), right-padded with zero bytes to 16 bytes on the card.
+ * Id thẻ là ASCII in được (ví dụ "BC2026000001"), trên thẻ được đệm byte 0 bên phải đến 16 byte.
  */
 public final class CardIds {
 
     private CardIds() {
     }
 
-    /** Rejects ids that are empty, longer than 16, or contain anything but printable ASCII (0x20..0x7E). */
+    /** Từ chối id rỗng, dài hơn 16, hoặc chứa thứ gì khác ngoài ASCII in được (0x20..0x7E). */
     public static byte[] toBytes(String cardId) {
         if (cardId.isEmpty() || cardId.length() > CardConstants.CARD_ID_LEN
                 || !cardId.chars().allMatch(c -> c >= 0x20 && c <= 0x7E)) {

@@ -11,7 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface CardRepository extends JpaRepository<CardEntity, String>, JpaSpecificationExecutor<CardEntity> {
 
-    /** Loads the card and locks its row; every operation that changes a card starts with this. */
+    /** Tải thẻ và khóa dòng của nó; mọi thao tác thay đổi thẻ đều bắt đầu bằng hàm này. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from CardEntity c where c.cardId = :cardId")
     Optional<CardEntity> findForUpdate(String cardId);

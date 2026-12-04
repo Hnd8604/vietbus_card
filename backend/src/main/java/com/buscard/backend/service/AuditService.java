@@ -18,8 +18,8 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * System journal. Successful operations are logged atomically with the change they describe; refusals are logged in
- * a transaction of their own so they survive the rollback. Never put secrets or PINs in {@code detail}.
+ * Nhật ký hệ thống. Thao tác thành công được ghi nguyên tử cùng thay đổi nó mô tả; lần từ chối được ghi trong
+ * một giao dịch riêng để không mất khi rollback. Không bao giờ đưa bí mật hay PIN vào {@code detail}.
  */
 @Service
 public class AuditService {
@@ -37,7 +37,7 @@ public class AuditService {
         this.clock = clock;
     }
 
-    /** Runs {@code work} in a transaction and journals its outcome. */
+    /** Chạy {@code work} trong một giao dịch và ghi nhật ký kết quả. */
     public <T> T audited(String action, String target, Function<T, String> detail, Supplier<T> work) {
         try {
             return tx.execute(s -> {
@@ -52,12 +52,12 @@ public class AuditService {
         }
     }
 
-    /** Commits {@code work} on its own, even if the caller's transaction later rolls back. */
+    /** Commit {@code work} riêng, kể cả khi giao dịch của bên gọi sau đó bị rollback. */
     public <T> T independently(Supplier<T> work) {
         return newTx.execute(s -> work.get());
     }
 
-    /** Runs {@code work} in a transaction without journaling it. */
+    /** Chạy {@code work} trong một giao dịch mà không ghi nhật ký. */
     public <T> T transactional(Supplier<T> work) {
         return tx.execute(s -> work.get());
     }
@@ -66,7 +66,7 @@ public class AuditService {
         return audited(action, target, r -> detail, work);
     }
 
-    /** Journals an event in the current transaction, if any. */
+    /** Ghi nhật ký một sự kiện trong giao dịch hiện tại, nếu có. */
     public void record(String action, String target, String detail, boolean success) {
         CurrentUser user = CurrentUser.get();
         recordAs(user.username(), user.roleName(), action, target, detail, success);

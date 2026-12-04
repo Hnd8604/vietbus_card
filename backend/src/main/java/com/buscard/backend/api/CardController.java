@@ -198,7 +198,7 @@ public class CardController {
     }
 
     private CardDto toDto(CardEntity c, PassengerEntity owner, BlacklistEntity entry) {
-        // a kiosk sees the passenger only while the holder has proved the PIN on this card
+        // máy bán vé chỉ thấy hành khách khi chủ thẻ đã xác thực PIN trên chính thẻ này
         CurrentUser user = CurrentUser.get();
         boolean showOwner = user.is(Role.ADMIN) || user.is(Role.KIOSK) && cardAuth.hasSessionFor(c.getCardId());
         TransferPass transfer = c.getTransferPassType() == null ? null

@@ -30,10 +30,10 @@ import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 
-/** Passenger records and all issued cards; card actions here need no physical card. */
+/** Hồ sơ hành khách và mọi thẻ đã phát hành; thao tác thẻ ở đây không cần thẻ vật lý. */
 public final class PassengerPanel extends JPanel {
 
-    /** A card status decision of {@link AdminService}. */
+    /** Một quyết định trạng thái thẻ của {@link AdminService}. */
     private interface CardAction {
         Card run(String cardId, String reason);
     }
@@ -73,7 +73,7 @@ public final class PassengerPanel extends JPanel {
                     ? "Chờ chuyển " + Money.format(c.pendingTransfer())
                     : c.replacedBy() != null ? "Thay bằng " + c.replacedBy() : c.statusReason())));
 
-    /** {@code onReissue} receives the id of a card to replace. */
+    /** {@code onReissue} nhận id của thẻ cần thay. */
     public PassengerPanel(AppContext app, Consumer<String> onReissue) {
         this.app = app;
         this.onReissue = onReissue;
@@ -222,7 +222,7 @@ public final class PassengerPanel extends JPanel {
         if (reason == null) {
             return;
         }
-        // Card thread: if this very card is in the slot its chip is updated as well.
+        // Luồng thẻ: nếu chính thẻ này đang ở trong khe thì chip của nó cũng được cập nhật.
         Async.card(this, () -> {
             Card updated = action.run(c.cardId(), reason);
             String note = "";

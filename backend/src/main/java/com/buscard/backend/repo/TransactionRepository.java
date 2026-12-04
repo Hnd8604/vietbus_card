@@ -13,7 +13,7 @@ import org.springframework.data.jpa.repository.Query;
 public interface TransactionRepository extends JpaRepository<TransactionEntity, Long>,
         JpaSpecificationExecutor<TransactionEntity> {
 
-    /** Amount collected on one day for one route. */
+    /** Số tiền thu được trong một ngày trên một tuyến. */
     interface DailyAmount {
         LocalDate getDay();
 
@@ -37,7 +37,7 @@ public interface TransactionRepository extends JpaRepository<TransactionEntity, 
 
     List<TransactionEntity> findByCardIdOrderByTxCounterAsc(String cardId);
 
-    /** Cards whose transactions predate trip building. */
+    /** Các thẻ có giao dịch từ trước khi có chức năng dựng chuyến đi. */
     @Query("select distinct t.cardId from TransactionEntity t where t.farePart is null")
     List<String> findCardIdsWithoutTrips();
 
@@ -54,8 +54,8 @@ public interface TransactionRepository extends JpaRepository<TransactionEntity, 
     List<DailyAmount> sumPenalties(LocalDateTime start, LocalDateTime end);
 
     /**
-     * The flags of a BUY_PASS record carry the pass type; interline passes count under route 0. Purchases the issuer
-     * never signed are not revenue.
+     * Cờ của bản ghi BUY_PASS mang loại vé tháng; vé liên tuyến tính vào tuyến 0. Các lần mua mà bên phát hành
+     * chưa từng ký không tính là doanh thu.
      */
     @Query("""
             select cast(t.txTime as LocalDate) as day,
@@ -67,19 +67,19 @@ public interface TransactionRepository extends JpaRepository<TransactionEntity, 
             group by cast(t.txTime as LocalDate), t.flags, t.routeId""")
     List<DailyAmount> sumPasses(LocalDateTime start, LocalDateTime end);
 
-    /** The records behind one {@link #sumFares} row, for a day when the route's code changed. */
+    /** Các bản ghi đứng sau một dòng {@link #sumFares}, cho ngày mà mã tuyến thay đổi. */
     @Query("""
             select t from TransactionEntity t
             where t.routeId = :route and t.farePart > 0 and t.txTime >= :start and t.txTime < :end""")
     List<TransactionEntity> findFares(int route, LocalDateTime start, LocalDateTime end);
 
-    /** The records behind one {@link #sumPenalties} row. */
+    /** Các bản ghi đứng sau một dòng {@link #sumPenalties}. */
     @Query("""
             select t from TransactionEntity t
             where t.penaltyRouteId = :route and t.penaltyPart > 0 and t.txTime >= :start and t.txTime < :end""")
     List<TransactionEntity> findPenalties(int route, LocalDateTime start, LocalDateTime end);
 
-    /** The records behind one {@link #sumPasses} row of a single-route pass. */
+    /** Các bản ghi đứng sau một dòng {@link #sumPasses} của vé tháng một tuyến. */
     @Query("""
             select t from TransactionEntity t
             where t.txType = com.buscard.common.CardConstants.TxType.BUY_PASS and t.amount > 0 and t.flags <> 2
@@ -87,7 +87,7 @@ public interface TransactionRepository extends JpaRepository<TransactionEntity, 
               and t.routeId = :route and t.txTime >= :start and t.txTime < :end""")
     List<TransactionEntity> findPasses(int route, LocalDateTime start, LocalDateTime end);
 
-    /** Money actually paid in: no transfers, no top-ups the issuer never authorized. */
+    /** Số tiền thực sự nộp vào: không tính phiếu chuyển, không tính lần nạp bên phát hành chưa từng cho phép. */
     @Query("""
             select coalesce(sum(t.amount), 0) from TransactionEntity t
             where t.txType = com.buscard.common.CardConstants.TxType.TOP_UP and t.transfer = false

@@ -13,8 +13,8 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
- * Kiosks reach a passenger or a card's history only with that holder's session. Checked before the request body is
- * read, so a kiosk without a session always gets 403.
+ * Máy bán vé chỉ truy cập hành khách hoặc lịch sử của thẻ khi có phiên của chủ thẻ đó. Kiểm tra trước khi đọc
+ * body, nên máy bán vé không có phiên luôn nhận 403.
  */
 @Configuration
 public class HolderSessionInterceptor implements HandlerInterceptor, WebMvcConfigurer {

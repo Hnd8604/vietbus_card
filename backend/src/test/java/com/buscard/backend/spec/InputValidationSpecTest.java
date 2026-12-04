@@ -15,9 +15,9 @@ import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 
 /**
- * docs/API.md: JSON in and out, errors as {"error":"..."}, dates yyyy-MM-dd and date-times yyyy-MM-ddTHH:mm:ss,
- * paged lists {"items":[...],"total":n}. Garbage, wrong types, oversized input, extreme paging and injection-looking
- * search text must give client errors or correct results, never a server error.
+ * docs/API.md: JSON vào và ra, lỗi dạng {"error":"..."}, ngày yyyy-MM-dd và ngày giờ yyyy-MM-ddTHH:mm:ss,
+ * danh sách phân trang {"items":[...],"total":n}. Dữ liệu rác, sai kiểu, đầu vào quá lớn, phân trang cực đoan và chuỗi tìm kiếm
+ * trông như injection phải cho lỗi phía client hoặc kết quả đúng, không bao giờ là lỗi server.
  */
 class InputValidationSpecTest extends SpecSupport {
 
@@ -110,13 +110,13 @@ class InputValidationSpecTest extends SpecSupport {
         post(ADMIN, "/api/blacklist", Map.of("cardId", c.id, "reason", "")).expect(400);
         assertEquals("ACTIVE", card(c.id).path("status").asText());
 
-        // photo: JPEG of at most 8 KB
+        // ảnh: JPEG tối đa 8 KB
         byte[] jpeg = new byte[8 * 1024];
         jpeg[0] = (byte) 0xFF;
         jpeg[1] = (byte) 0xD8;
         jpeg[2] = (byte) 0xFF;
         put(ADMIN, "/api/passengers/" + p + "/photo", Map.of("photoBase64", b64(jpeg))).expect(204);
-        asHolderOfPassenger(p, "NORMAL"); // Q2: kiosks read a passenger during their holder session
+        asHolderOfPassenger(p, "NORMAL"); // Q2: máy bán vé đọc hành khách trong phiên chủ thẻ của họ
         assertEquals(b64(jpeg), get(KIOSK, "/api/passengers/" + p + "/photo").expect(200).text("photoBase64"));
         assertTrue(get(KIOSK, "/api/passengers/" + p).expect(200).at("hasPhoto").asBoolean());
         byte[] big = Arrays.copyOf(jpeg, 8 * 1024 + 1);
@@ -250,10 +250,10 @@ class InputValidationSpecTest extends SpecSupport {
             for (String q : List.of("' OR 1=1 --", "%", "_", "\\", "<script>alert(1)</script>", "\u0000", "😀")) {
                 Res r = get(ADMIN, path + enc(q));
                 if (q.equals("\u0000") && r.status() == 400) {
-                    continue; // a control character may be refused by the request firewall
+                    continue; // ký tự điều khiển có thể bị tường lửa yêu cầu từ chối
                 }
                 assertEquals(200, r.status(), path + q + " -> " + r.raw());
-                // a lone control character trims to an empty search, which is no filter at all
+                // một ký tự điều khiển đơn lẻ bị cắt thành chuỗi tìm kiếm rỗng, tức là không lọc gì
                 if (!q.equals("😀") && !q.equals("\u0000") && !path.startsWith("/api/audit")) {
                     assertEquals(0, r.num("total"), path + q + " matched something: " + r.raw());
                 }
@@ -298,7 +298,7 @@ class InputValidationSpecTest extends SpecSupport {
         }
     }
 
-    // ------------------------------------------------------------------ contract shapes
+    // ------------------------------------------------------------------ dạng dữ liệu theo hợp đồng
 
     private static List<String> fields(JsonNode n) {
         List<String> names = new ArrayList<>();
@@ -320,7 +320,7 @@ class InputValidationSpecTest extends SpecSupport {
         assertEquals(sorted("cardId, passengerId, passengerName, publicKeyX509, state, lockReason, adminStatus, status,"
                 + " statusReason, category, cardExpiry, balance, passType, passRoute, passExpiry, lastTxCounter,"
                 + " blacklisted, replacedBy, replaces, pendingTransfer, transferPass, categoryPendingOnChip, issuedAt,"
-                + " updatedAt"), fields(card)); // Q2 added categoryPendingOnChip
+                + " updatedAt"), fields(card)); // Q2 thêm categoryPendingOnChip
         assertTrue(card.path("issuedAt").asText().matches(DATE_TIME), card.toString());
         assertTrue(card.path("cardExpiry").asText().matches(DATE), card.toString());
 
@@ -331,7 +331,7 @@ class InputValidationSpecTest extends SpecSupport {
         assertTrue(tx.path("recordedAt").asText().matches(DATE_TIME), tx.toString());
         assertTrue(tx.path("verified").asBoolean());
 
-        asHolderOf(c); // Q2: kiosks read a passenger during their holder session
+        asHolderOf(c); // Q2: máy bán vé đọc hành khách trong phiên chủ thẻ của họ
         JsonNode passenger = get(KIOSK, "/api/passengers/" + c.passengerId).expect(200).body();
         assertEquals(sorted("id, fullName, dateOfBirth, phone, category, hasPhoto, createdAt, updatedAt"),
                 fields(passenger));

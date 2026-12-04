@@ -5,7 +5,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
 
-/** Encoding of the card's wire formats: 4-byte dates, 6-byte date-times, 4-byte amounts, 2-byte ids. */
+/** Mã hóa các định dạng truyền của thẻ: ngày 4 byte, ngày giờ 6 byte, số tiền 4 byte, id 2 byte. */
 public final class CardCodec {
 
     private static final HexFormat HEX = HexFormat.of().withUpperCase();
@@ -13,7 +13,7 @@ public final class CardCodec {
     private CardCodec() {
     }
 
-    /** YYYY(2) MM(1) DD(1). All-zero means "no date". Years outside 1..65535 do not fit and are rejected. */
+    /** YYYY(2) MM(1) DD(1). Toàn 0 nghĩa là "không có ngày". Năm ngoài 1..65535 không vừa và bị từ chối. */
     public static byte[] date(LocalDate d) {
         if (d.getYear() < 1 || d.getYear() > 0xFFFF) {
             throw new IllegalArgumentException("Year out of range for the card: " + d.getYear());

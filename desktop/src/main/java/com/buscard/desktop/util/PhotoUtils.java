@@ -16,10 +16,10 @@ import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
-/** Helper for compressing passenger portrait photos to fit within the card's 8286-byte EEPROM limit. */
+/** Hàm hỗ trợ nén ảnh chân dung hành khách cho vừa giới hạn EEPROM 8286 byte của thẻ. */
 public final class PhotoUtils {
 
-    /** The card holds 8286 bytes, the backend 8 KB: the smaller limit applies to both. */
+    /** Thẻ chứa được 8286 byte, backend 8 KB: giới hạn nhỏ hơn áp dụng cho cả hai. */
     public static final int MAX_BYTES = Math.min(8 * 1024, CardConstants.PHOTO_MAX - 2);
 
     private PhotoUtils() {
@@ -31,7 +31,7 @@ public final class PhotoUtils {
             throw new IOException("Không đọc được tệp ảnh: " + file.getName());
         }
 
-        // Scale to standard card portrait (max 180 width x 240 height)
+        // Co về kích thước ảnh chân dung chuẩn của thẻ (tối đa rộng 180 x cao 240)
         int targetW = 180;
         int targetH = 240;
         double srcRatio = (double) src.getWidth() / src.getHeight();
@@ -48,7 +48,7 @@ public final class PhotoUtils {
         g.drawImage(src, 0, 0, targetW, targetH, null);
         g.dispose();
 
-        // Compress with JPEG quality, decreasing quality if it exceeds max size
+        // Nén với chất lượng JPEG, giảm dần chất lượng nếu vượt kích thước tối đa
         int maxAllowed = MAX_BYTES;
         for (float quality = 0.85f; quality >= 0.04f; quality -= 0.10f) {
             byte[] jpeg = writeJpeg(resized, quality);

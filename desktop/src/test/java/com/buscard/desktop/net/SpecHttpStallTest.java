@@ -19,9 +19,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Every backend call blocks a card or network thread, so a backend that stops in the middle of an answer must turn
- * into "unavailable" within the client's timeout (5 s), never into a thread stuck for ever. Spec 2: taps must stay
- * fast, and the card thread is shared by every card operation.
+ * Mọi lời gọi backend đều chặn một luồng thẻ hoặc luồng mạng, nên backend dừng giữa chừng câu trả lời phải
+ * chuyển thành "không khả dụng" trong thời gian timeout của client (5 s), không bao giờ thành luồng bị treo mãi mãi. Đặc tả 2: quẹt thẻ phải
+ * nhanh, và luồng thẻ được dùng chung cho mọi thao tác thẻ.
  */
 class SpecHttpStallTest {
 
@@ -41,11 +41,11 @@ class SpecHttpStallTest {
                     }
                     InputStream in = s.getInputStream();
                     byte[] buf = new byte[8192];
-                    in.read(buf); // the request; its content does not matter
+                    in.read(buf); // yêu cầu; nội dung của nó không quan trọng
                     OutputStream out = s.getOutputStream();
                     out.write(head.getBytes(StandardCharsets.US_ASCII));
                     out.flush();
-                    // ... and then nothing more, keeping the connection open.
+                    // ... rồi không gửi gì thêm, giữ kết nối mở.
                 } catch (IOException e) {
                     return;
                 }

@@ -25,7 +25,7 @@ class PassengerApiTest extends ApiTestSupport {
                 Map.of("photoBase64", Base64.getEncoder().encodeToString(data)));
     }
 
-    /** Q2: a kiosk reaches a passenger through a holder session on one of their cards. */
+    /** Q2: máy bán vé truy cập hành khách qua phiên chủ thẻ trên một trong các thẻ của người đó. */
     private void asHolderOfPassenger(long passengerId, Category category) throws Exception {
         Card card = new Card(newCardId(), com.buscard.common.RsaKeys.generate1024(), passengerId);
         post(ADMIN, "/api/cards", cardBody(card.id(), card.publicKey(), category, passengerId)).expect(200);
@@ -42,7 +42,7 @@ class PassengerApiTest extends ApiTestSupport {
         assertFalse(created.at("hasPhoto").asBoolean());
         assertEquals(19, created.text("createdAt").length());
 
-        // Q2: the passenger list is for admins only
+        // Q2: danh sách hành khách chỉ dành cho admin
         get(KIOSK, "/api/passengers?q=đặc biệt&page=0&size=10").expect(403);
         Reply found = get(ADMIN, "/api/passengers?q=đặc biệt&page=0&size=10").expect(200);
         assertEquals(1, found.num("total"));
@@ -64,7 +64,7 @@ class PassengerApiTest extends ApiTestSupport {
         asHolderOfPassenger(id, Category.NORMAL);
         put(KIOSK, "/api/passengers/" + id, passengerBody("Lê C", Category.ELDERLY)).expect(403);
         assertEquals("NORMAL", get(ADMIN, "/api/passengers/" + id).text("category"));
-        // an omitted category keeps the current one
+        // bỏ trống đối tượng thì giữ đối tượng hiện tại
         assertEquals("NORMAL", put(KIOSK, "/api/passengers/" + id, passengerBody("Lê D", null)).expect(200)
                 .text("category"));
         assertEquals("ELDERLY", put(ADMIN, "/api/passengers/" + id, passengerBody("Lê C", Category.ELDERLY))
@@ -99,7 +99,7 @@ class PassengerApiTest extends ApiTestSupport {
         assertEquals(Base64.getEncoder().encodeToString(photo),
                 get(ADMIN, "/api/passengers/" + id + "/photo").expect(200).text("photoBase64"));
         assertTrue(get(ADMIN, "/api/passengers/" + id).at("hasPhoto").asBoolean());
-        // Q2: another passenger's photo is out of this holder session's reach
+        // Q2: ảnh của hành khách khác nằm ngoài phạm vi phiên chủ thẻ này
         get(KIOSK, "/api/passengers/" + other + "/photo").expect(403);
         get(ADMIN, "/api/passengers/" + other + "/photo").expect(404);
         putPhoto(ADMIN, id, jpeg(100)).expect(204);

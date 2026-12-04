@@ -35,7 +35,7 @@ public class IssuerController {
 
         @Override
         public String toString() {
-            return "SignCommandRequest[" + cardId + "]"; // the payload may carry a PIN
+            return "SignCommandRequest[" + cardId + "]"; // payload có thể chứa PIN
         }
     }
 

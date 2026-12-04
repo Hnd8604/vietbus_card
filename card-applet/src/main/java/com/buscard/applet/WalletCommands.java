@@ -8,15 +8,15 @@ import javacard.framework.Util;
 import javacard.security.Signature;
 
 /**
- * Wallet and monthly pass: TOP_UP, BUY_PASS, GET_LAST_TX, plus the card-signed transaction record that every
- * balance-changing command (here and in {@link TripCommands}) writes and returns.
+ * Ví và vé tháng: TOP_UP, BUY_PASS, GET_LAST_TX, cùng bản ghi giao dịch có chữ ký thẻ mà mọi
+ * lệnh làm thay đổi số dư (ở đây và trong {@link TripCommands}) ghi và trả về.
  */
 final class WalletCommands implements AppletConstants {
 
     private WalletCommands() {
     }
 
-    /** Requires PIN + issuer signature. Payload: amount(4) dateTime(6). Response: signed record. */
+    /** Cần PIN + chữ ký bên phát hành. Payload: amount(4) dateTime(6). Phản hồi: bản ghi có chữ ký. */
     static void topUp(BusCardApplet a, APDU apdu) {
         a.requireActive();
         a.requirePin();
@@ -32,7 +32,7 @@ final class WalletCommands implements AppletConstants {
         if (Util32.isZero(buf, amountOff)) {
             ISOException.throwIt(ISO7816.SW_WRONG_DATA);
         }
-        // new balance -> scratch[S_AMOUNT2]
+        // số dư mới -> scratch[S_AMOUNT2]
         if (Util32.add(a.balance, (short) 0, buf, amountOff, scratch, S_AMOUNT2)
                 || Util32.compare(scratch, S_AMOUNT2, a.maxBalance, (short) 0) > 0) {
             ISOException.throwIt(SW_BALANCE_LIMIT);
@@ -45,9 +45,9 @@ final class WalletCommands implements AppletConstants {
     }
 
     /**
-     * Requires PIN + issuer signature (like TOP_UP). Payload: passType(1) route(2) newExpiry(4) price(4)
-     * dateTime(6) = 17 bytes, followed by the 128-byte issuer signature. The backend checks price and expiry
-     * before signing; the card debits atomically.
+     * Cần PIN + chữ ký bên phát hành (giống TOP_UP). Payload: passType(1) route(2) newExpiry(4) price(4)
+     * dateTime(6) = 17 byte, theo sau là chữ ký bên phát hành 128 byte. Backend kiểm tra giá và hạn dùng
+     * trước khi ký; thẻ trừ tiền nguyên tử.
      */
     static void buyPass(BusCardApplet a, APDU apdu) {
         a.requireActive();
@@ -66,7 +66,7 @@ final class WalletCommands implements AppletConstants {
             ISOException.throwIt(ISO7816.SW_WRONG_DATA);
         }
         a.checkNotExpired(buf, dtOff);
-        if (Util32.compare(buf, expOff, buf, dtOff) <= 0) { // new expiry must be after today
+        if (Util32.compare(buf, expOff, buf, dtOff) <= 0) { // hạn mới phải sau hôm nay
             ISOException.throwIt(ISO7816.SW_WRONG_DATA);
         }
         if (Util32.compare(a.balance, (short) 0, buf, priceOff) < 0) {
@@ -82,7 +82,7 @@ final class WalletCommands implements AppletConstants {
         sendLastRecord(a, apdu);
     }
 
-    /** Re-sends the last signed record; 6A88 if the card has not made any transaction yet. */
+    /** Gửi lại bản ghi có chữ ký gần nhất; 6A88 nếu thẻ chưa thực hiện giao dịch nào. */
     static void getLastTx(BusCardApplet a, APDU apdu) {
         a.requireState(ST_PERSONALIZED, true);
         if (Util32.isZero(a.txCounter, (short) 0)) {
@@ -91,7 +91,7 @@ final class WalletCommands implements AppletConstants {
         sendLastRecord(a, apdu);
     }
 
-    /** Must be called inside a transaction: increments the counter and writes {@code lastRecord}. */
+    /** Phải gọi bên trong một transaction: tăng bộ đếm và ghi {@code lastRecord}. */
     static void recordTx(BusCardApplet a, byte type, byte[] amt, short amtOff, byte[] route, short routeOff,
                          byte[] station, short stationOff, byte[] dt, short dtOff, byte txFlags) {
         byte[] rec = a.lastRecord;
@@ -115,7 +115,7 @@ final class WalletCommands implements AppletConstants {
         rec[REC_FLAGS] = txFlags;
     }
 
-    /** Response: record(40) || RSA-SHA256 signature(128). */
+    /** Phản hồi: record(40) || chữ ký RSA-SHA256(128). */
     static void sendLastRecord(BusCardApplet a, APDU apdu) {
         byte[] buf = apdu.getBuffer();
         Util.arrayCopyNonAtomic(a.lastRecord, (short) 0, buf, (short) 0, REC_LEN);

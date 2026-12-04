@@ -28,7 +28,7 @@ import javax.smartcardio.CommandAPDU;
 import javax.smartcardio.ResponseAPDU;
 import org.junit.jupiter.api.function.Executable;
 
-/** One simulated card plus raw-APDU helpers, so tests can send commands the normal client would refuse to build. */
+/** Một thẻ mô phỏng cùng các hàm hỗ trợ APDU thô, để test gửi được những lệnh mà client bình thường từ chối tạo. */
 final class CardFixture {
 
     static final AID APPLET_AID = AIDUtil.create(CardConstants.AID_HEX);
@@ -42,7 +42,7 @@ final class CardFixture {
     static final int FLAT_ROUTE = 32;
     static final int DISTANCE_ROUTE = 86;
 
-    /** jcardsim's APDU buffer holds 260 bytes, so a short case-4 command carries at most 254 data bytes. */
+    /** Bộ đệm APDU của jcardsim chứa 260 byte, nên lệnh case-4 ngắn mang tối đa 254 byte dữ liệu. */
     static final int MAX_DATA = 254;
 
     final CardSimulator sim;
@@ -58,7 +58,7 @@ final class CardFixture {
         client.select();
     }
 
-    // ------------------------------------------------------------------ cards in a given lifecycle state
+    // ------------------------------------------------------------------ thẻ ở một trạng thái vòng đời cho trước
 
     static CardFixture installed() {
         return new CardFixture(CARD_ID);
@@ -90,9 +90,9 @@ final class CardFixture {
         return f;
     }
 
-    // ------------------------------------------------------------------ business shortcuts
+    // ------------------------------------------------------------------ lối tắt nghiệp vụ
 
-    /** Tops up in its own PIN session and ends that session. */
+    /** Nạp tiền trong phiên PIN riêng và kết thúc phiên đó. */
     TxRecord topUp(long amount) {
         client.verifyPin(PIN);
         TxRecord tx = client.topUp(ISSUER, amount, NOW);
@@ -119,7 +119,7 @@ final class CardFixture {
         return new PassengerProfile("Trần Thị Bình", LocalDate.of(1950, 1, 2), "0987654321", Category.ELDERLY);
     }
 
-    // ------------------------------------------------------------------ raw APDUs
+    // ------------------------------------------------------------------ APDU thô
 
     ResponseAPDU raw(int cla, int ins, int p1, int p2, byte[] data) {
         return sim.transmitCommand(data.length == 0
@@ -145,7 +145,7 @@ final class CardFixture {
         return ISSUER.sign(challenge, CardIds.toBytes(cardId), ins, payload);
     }
 
-    /** Fetches a challenge and returns payload || valid issuer signature. */
+    /** Lấy chuỗi thử thách và trả về payload || chữ ký bên phát hành hợp lệ. */
     byte[] signed(int ins, byte[] payload) {
         return CardCodec.concat(payload, issuerSignature(challenge(), ins, payload));
     }
@@ -184,9 +184,9 @@ final class CardFixture {
                 RsaKeys.modulus(key), new byte[] {(byte) exp.length}, exp, new byte[] {(byte) pin.length}, pin);
     }
 
-    // ------------------------------------------------------------------ observation
+    // ------------------------------------------------------------------ quan sát
 
-    /** Everything publicly observable: GET_INFO plus the last transaction record (the signed part). */
+    /** Mọi thứ quan sát được công khai: GET_INFO cùng bản ghi giao dịch gần nhất (phần được ký). */
     byte[] snapshot() {
         byte[] info = raw(CardConstants.INS_GET_INFO, new byte[0]).getData();
         ResponseAPDU last = raw(CardConstants.INS_GET_LAST_TX, new byte[0]);
@@ -194,7 +194,7 @@ final class CardFixture {
         return CardCodec.concat(info, record);
     }
 
-    /** The action must be refused with {@code sw} and leave balance, counter, trip, pass, PIN and record untouched. */
+    /** Thao tác phải bị từ chối với {@code sw} và giữ nguyên số dư, bộ đếm, chuyến đi, vé tháng, PIN và bản ghi. */
     void assertRefusedUnchanged(int sw, Executable action) {
         byte[] before = snapshot();
         expectSw(sw, action);

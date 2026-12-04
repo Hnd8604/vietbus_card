@@ -13,7 +13,7 @@ import jakarta.persistence.Table;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Bus route definition with fare policy and ordered stations. */
+/** Định nghĩa tuyến xe buýt kèm chính sách giá vé và danh sách trạm theo thứ tự. */
 @Entity
 @Table(name = "bus_routes")
 public class BusRouteEntity {
@@ -67,7 +67,7 @@ public class BusRouteEntity {
         stations.add(new RouteStationEntity(this, stationId, sequenceOrder, stationName));
     }
 
-    /** Replaces everything but the id. */
+    /** Thay mọi thứ trừ id. */
     public void update(String newCode, String newName, RouteMode newMode, long newBaseFare, long newFarePerStation,
                        long newMaxFare, long newMonthlyPassPrice, List<RouteStationEntity> newStations) {
         this.code = newCode;

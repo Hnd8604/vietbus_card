@@ -19,7 +19,7 @@ import javax.swing.JTabbedPane;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 
-/** Everything after login: card slot on top, the tabs of the role, status bar. */
+/** Mọi thứ sau khi đăng nhập: khe thẻ ở trên, các tab của vai trò, thanh trạng thái. */
 public final class MainPanel extends JPanel {
 
     private final AppContext app;
@@ -38,7 +38,7 @@ public final class MainPanel extends JPanel {
     private AdminCardPanel adminCards;
     private MonitorPanel monitor;
 
-    /** {@code onLogin} opens the login form, {@code onLogout} leaves this screen. */
+    /** {@code onLogin} mở form đăng nhập, {@code onLogout} rời màn hình này. */
     public MainPanel(AppContext app, Role role, boolean offline, Runnable onLogin, Runnable onLogout) {
         super(new BorderLayout());
         this.app = app;
@@ -142,7 +142,7 @@ public final class MainPanel extends JPanel {
         }
     }
 
-    /** On the EDT, after every background synchronization. */
+    /** Trên EDT, sau mỗi lần đồng bộ nền. */
     public void showState(BackgroundSync.State s) {
         String who = offline ? "Ngoại tuyến" : role.label;
         status.setText(who + " - Backend " + (s.online() ? "đang kết nối" : "mất kết nối")

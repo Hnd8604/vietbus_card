@@ -17,8 +17,8 @@ import javax.smartcardio.CommandAPDU;
 import javax.smartcardio.ResponseAPDU;
 
 /**
- * High-level host API for the bus card applet. Every method maps to one (or a few) APDUs and throws
- * {@link CardStatusException} on a non-9000 status word.
+ * API cấp cao phía host cho applet thẻ xe buýt. Mỗi phương thức ứng với một (hoặc vài) APDU và ném
+ * {@link CardStatusException} khi status word khác 9000.
  */
 public class BusCardClient {
 
@@ -32,13 +32,13 @@ public class BusCardClient {
         this.transport = transport;
     }
 
-    /** Receives one line per APDU exchange (for the terminal's debug panel). */
+    /** Nhận một dòng cho mỗi lần trao đổi APDU (cho bảng debug của máy quẹt). */
     public BusCardClient onApdu(Consumer<String> log) {
         this.apduLog = log;
         return this;
     }
 
-    // ------------------------------------------------------------------ public
+    // ------------------------------------------------------------------ công khai
 
     public void select() {
         byte[] aid = CardCodec.unhex(CardConstants.AID_HEX);
@@ -58,8 +58,8 @@ public class BusCardClient {
     }
 
     /**
-     * Proves the card holds the private key matching {@code registeredKey} (anti-clone check at every tap).
-     * Returns true only if the card's signature over a fresh random challenge verifies.
+     * Chứng minh thẻ giữ khóa riêng khớp với {@code registeredKey} (kiểm tra chống sao chép ở mỗi lần quẹt).
+     * Chỉ trả về true nếu chữ ký của thẻ trên một chuỗi thử thách ngẫu nhiên mới được xác minh đúng.
      */
     public boolean authenticate(PublicKey registeredKey, CardInfo info) {
         byte[] challenge = new byte[CardConstants.CHALLENGE_LEN];
@@ -69,31 +69,31 @@ public class BusCardClient {
     }
 
     /**
-     * INTERNAL_AUTH P1=01: the card signs {@code challenge || cardId || txCounter || 01}, which it only does
-     * when the PIN was verified in this session (otherwise SW 6982). Typically the challenge comes from the
-     * backend, which checks the result with {@link #verifyAuth} to open a cardholder session.
+     * INTERNAL_AUTH P1=01: thẻ ký {@code challenge || cardId || txCounter || 01}, việc nó chỉ làm
+     * khi PIN đã được xác minh trong phiên này (nếu không thì SW 6982). Thường chuỗi thử thách đến từ
+     * backend, nơi kiểm tra kết quả bằng {@link #verifyAuth} để mở phiên chủ thẻ.
      *
-     * @param challenge 8..32 bytes
-     * @return the card's RSA-SHA256 signature
+     * @param challenge 8..32 byte
+     * @return chữ ký RSA-SHA256 của thẻ
      */
     public byte[] attestPin(byte[] challenge) {
         return send(CardConstants.INS_INTERNAL_AUTH, CardConstants.AUTH_P1_PIN, 0, challenge, "INTERNAL_AUTH_PIN");
     }
 
     /**
-     * INTERNAL_AUTH P1=00 over a caller-supplied challenge (e.g. one issued by the backend), returning the raw
-     * signature over {@code challenge || cardId || txCounter}. No PIN is needed.
+     * INTERNAL_AUTH P1=00 trên chuỗi thử thách do bên gọi cung cấp (ví dụ do backend cấp), trả về chữ ký thô
+     * trên {@code challenge || cardId || txCounter}. Không cần PIN.
      *
-     * @param challenge 8..32 bytes
+     * @param challenge 8..32 byte
      */
     public byte[] internalAuth(byte[] challenge) {
         return send(CardConstants.INS_INTERNAL_AUTH, CardConstants.AUTH_P1_PLAIN, 0, challenge, "INTERNAL_AUTH");
     }
 
     /**
-     * Verifies an INTERNAL_AUTH signature: over {@code challenge || cardId || txCounter} for P1=00, with a
-     * trailing {@code 01} byte when {@code pinAttested} (P1=01). {@code txCounter} is the card's counter at the
-     * time it signed.
+     * Xác minh chữ ký INTERNAL_AUTH: trên {@code challenge || cardId || txCounter} với P1=00, kèm
+     * byte {@code 01} ở cuối khi {@code pinAttested} (P1=01). {@code txCounter} là bộ đếm của thẻ lúc
+     * nó ký.
      */
     public static boolean verifyAuth(PublicKey cardKey, byte[] signature, byte[] challenge, String cardId,
                                      long txCounter, boolean pinAttested) {
@@ -104,9 +104,9 @@ public class BusCardClient {
                 : RsaKeys.verify(cardKey, signature, challenge, id, counter);
     }
 
-    // ------------------------------------------------------------------ lifecycle
+    // ------------------------------------------------------------------ vòng đời
 
-    /** Personalizes a blank card. Returns the card public key generated on-card. */
+    /** Cá nhân hóa thẻ trắng. Trả về khóa công khai của thẻ được sinh ngay trên thẻ. */
     public PublicKey personalize(String cardId, LocalDate cardExpiry, Category category,
                                  RSAPublicKey issuerPublicKey, String initialPin) {
         byte[] exp = RsaKeys.exponent(issuerPublicKey);
@@ -142,14 +142,14 @@ public class BusCardClient {
         send(CardConstants.INS_CHANGE_PIN, 0, 0, pinBytes(newPin), "CHANGE_PIN");
     }
 
-    /** Admin PIN reset. Wipes the encrypted profile/photo (they must be re-written afterwards). */
+    /** Admin đặt lại PIN. Xóa hồ sơ/ảnh đã mã hóa (phải ghi lại sau đó). */
     public void unblockPin(IssuerAuthority issuer, String newPin) {
         byte[] pin = pinBytes(newPin);
         issuerCommand(issuer, CardConstants.INS_UNBLOCK_PIN,
                 CardCodec.concat(new byte[] {(byte) pin.length}, pin), "UNBLOCK_PIN");
     }
 
-    // ------------------------------------------------------------------ profile & photo (PIN)
+    // ------------------------------------------------------------------ hồ sơ & ảnh (PIN)
 
     public PassengerProfile readProfile() {
         byte[] b = send(CardConstants.INS_READ_PROFILE, 0, 0, null, "READ_PROFILE");
@@ -160,7 +160,7 @@ public class BusCardClient {
         send(CardConstants.INS_UPDATE_PROFILE, 0, 0, profile.encode(), "UPDATE_PROFILE");
     }
 
-    /** Stores an image (already compressed, e.g. JPEG) as length(2) || bytes, zero-padded to 16. */
+    /** Lưu một ảnh (đã nén, ví dụ JPEG) dạng length(2) || bytes, đệm 0 đến bội 16. */
     public void writePhoto(byte[] image) {
         int total = image.length + 2;
         if (total > CardConstants.PHOTO_MAX) {
@@ -175,8 +175,8 @@ public class BusCardClient {
     }
 
     /**
-     * Returns the stored image, or null if there is none or it is incomplete (a write interrupted before the last
-     * chunk leaves fewer bytes on the card than the image header announces). Never pads missing bytes.
+     * Trả về ảnh đã lưu, hoặc null nếu không có hoặc ảnh chưa đầy đủ (lần ghi bị gián đoạn trước khối cuối
+     * để lại trên thẻ ít byte hơn số mà phần đầu ảnh khai báo). Không bao giờ đệm phần byte còn thiếu.
      */
     public byte[] readPhoto(int photoLength) {
         if (photoLength == 0) {
@@ -197,17 +197,17 @@ public class BusCardClient {
         return Arrays.copyOfRange(blob, 2, 2 + len);
     }
 
-    // ------------------------------------------------------------------ wallet & trips
+    // ------------------------------------------------------------------ ví & chuyến đi
 
-    /** Requires PIN + issuer signature (the backend authorizes and records the payment). */
+    /** Cần PIN + chữ ký bên phát hành (backend cho phép và ghi nhận khoản thanh toán). */
     public TxRecord topUp(IssuerAuthority issuer, long amount, LocalDateTime now) {
         byte[] payload = CardCodec.concat(CardCodec.amount(amount), CardCodec.dateTime(now));
         return TxRecord.parse(issuerCommand(issuer, CardConstants.INS_TOP_UP, payload, "TOP_UP"));
     }
 
     /**
-     * @param fare    FLAT: fare to charge now (after discount). DISTANCE: minimum balance required to board.
-     * @param penalty charged if the previous DISTANCE trip was never closed (max fare of that route).
+     * @param fare    FLAT: giá vé trừ ngay (sau giảm giá). DISTANCE: số dư tối thiểu để được lên xe.
+     * @param penalty trừ nếu chuyến DISTANCE trước chưa từng đóng (giá tối đa của tuyến đó).
      */
     public TxRecord tapIn(int routeId, int stationId, LocalDateTime now, long fare, long penalty, RouteMode mode) {
         byte[] data = CardCodec.concat(CardCodec.u16(routeId), CardCodec.u16(stationId), CardCodec.dateTime(now),
@@ -222,9 +222,9 @@ public class BusCardClient {
     }
 
     /**
-     * Requires PIN + issuer signature, like {@link #topUp}: the backend checks price and expiry before signing.
-     * The signing purpose (e.g. TRANSFER of a pass to a reissued card) travels with the {@code issuer}.
-     * {@code routeId} is ignored by the card for INTERLINE passes (send 0).
+     * Cần PIN + chữ ký bên phát hành, giống {@link #topUp}: backend kiểm tra giá và hạn dùng trước khi ký.
+     * Mục đích ký (ví dụ TRANSFER vé tháng sang thẻ cấp lại) đi kèm {@code issuer}.
+     * Thẻ bỏ qua {@code routeId} với vé INTERLINE (gửi 0).
      */
     public TxRecord buyPass(IssuerAuthority issuer, PassType type, int routeId, LocalDate newExpiry, long price,
                             LocalDateTime now) {
@@ -232,14 +232,14 @@ public class BusCardClient {
         return TxRecord.parse(issuerCommand(issuer, CardConstants.INS_BUY_PASS, payload, "BUY_PASS"));
     }
 
-    /** The 17-byte BUY_PASS payload the issuer signs: passType(1) route(2) newExpiry(4) price(4) dateTime(6). */
+    /** Payload BUY_PASS 17 byte mà bên phát hành ký: passType(1) route(2) newExpiry(4) price(4) dateTime(6). */
     public static byte[] buyPassPayload(PassType type, int routeId, LocalDate newExpiry, long price,
                                         LocalDateTime now) {
         return CardCodec.concat(new byte[] {(byte) type.code}, CardCodec.u16(routeId),
                 CardCodec.date(newExpiry), CardCodec.amount(price), CardCodec.dateTime(now));
     }
 
-    /** The card's last signed record, or null if the card has not made any transaction yet (SW 6A88). */
+    /** Bản ghi có chữ ký gần nhất của thẻ, hoặc null nếu thẻ chưa thực hiện giao dịch nào (SW 6A88). */
     public TxRecord getLastTx() {
         byte[] resp;
         try {
@@ -253,7 +253,7 @@ public class BusCardClient {
         return TxRecord.parse(resp);
     }
 
-    // ------------------------------------------------------------------ plumbing
+    // ------------------------------------------------------------------ hạ tầng
 
     private byte[] issuerCommand(IssuerAuthority issuer, int ins, byte[] payload, String name) {
         if (cardIdBytes == null) {

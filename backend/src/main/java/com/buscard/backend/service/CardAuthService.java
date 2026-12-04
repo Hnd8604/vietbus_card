@@ -29,9 +29,9 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
- * Proofs signed by a card over a backend challenge, with the counter the card reported: holder sessions (the card
- * signs {@code INTERNAL_AUTH P1=01} only after its PIN was verified) and fraud reports (an {@code INTERNAL_AUTH}
- * counter below what the card already reconciled proves a rolled-back or cloned card).
+ * Bằng chứng do thẻ ký trên chuỗi thử thách của backend, kèm bộ đếm thẻ báo: phiên chủ thẻ (thẻ chỉ
+ * ký {@code INTERNAL_AUTH P1=01} sau khi PIN đã được xác thực) và báo cáo gian lận (bộ đếm {@code INTERNAL_AUTH}
+ * thấp hơn mức thẻ đã được đối soát chứng tỏ thẻ bị quay lui hoặc bị sao chép).
  */
 @Service
 public class CardAuthService {
@@ -79,7 +79,7 @@ public class CardAuthService {
         });
     }
 
-    /** The holder proved the PIN on this card: lets a kiosk see and edit that card's passenger for 10 minutes. */
+    /** Chủ thẻ đã xác thực PIN trên thẻ này: cho phép máy bán vé xem và sửa hành khách của thẻ đó trong 10 phút. */
     public HolderSession openHolderSession(String cardId, String challengeBase64, String signatureBase64,
                                            long txCounter) {
         return audit.audited("HOLDER_SESSION", cardId, (String) null, () -> {
@@ -104,7 +104,7 @@ public class CardAuthService {
         });
     }
 
-    /** A counter below the reconciled one proves the card was rolled back or cloned. */
+    /** Bộ đếm thấp hơn mức đã đối soát chứng tỏ thẻ bị quay lui hoặc bị sao chép. */
     public CardEntity fraudReport(String cardId, String challengeBase64, String signatureBase64, long txCounter,
                                   String reason) {
         return audit.audited("FRAUD_REPORT", cardId, c -> reason, () -> {
@@ -122,14 +122,14 @@ public class CardAuthService {
         });
     }
 
-    /** For KIOSK, demands a holder session for this card; other roles pass. */
+    /** Với KIOSK, yêu cầu phiên chủ thẻ cho thẻ này; các vai trò khác được qua. */
     public void requireCard(String cardId) {
         if (CurrentUser.get().is(Role.KIOSK) && session().filter(s -> s.getCardId().equals(cardId)).isEmpty()) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Cần phiên chủ thẻ (nhập PIN trên thẻ) cho thẻ " + cardId);
         }
     }
 
-    /** For KIOSK, demands a holder session for a card of this passenger; other roles pass. */
+    /** Với KIOSK, yêu cầu phiên chủ thẻ cho một thẻ của hành khách này; các vai trò khác được qua. */
     public void requirePassenger(long passengerId) {
         if (CurrentUser.get().is(Role.KIOSK)
                 && session().filter(s -> Long.valueOf(passengerId).equals(s.getPassengerId())).isEmpty()) {
@@ -156,7 +156,7 @@ public class CardAuthService {
                 .filter(s -> s.getAuthTokenHash() != null && s.getAuthTokenHash().equals(loginTokenHash()));
     }
 
-    /** The holder session belongs to the login session (bearer token) that opened it. */
+    /** Phiên chủ thẻ thuộc về phiên đăng nhập (bearer token) đã mở nó. */
     private static String loginTokenHash() {
         if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs)) {
             return null;
@@ -166,7 +166,7 @@ public class CardAuthService {
                 ? Hashes.sha256Hex(header.substring(7).trim()) : null;
     }
 
-    /** Single use: the challenge is gone whatever the outcome, so it is deleted in a transaction of its own. */
+    /** Dùng một lần: chuỗi thử thách mất đi dù kết quả thế nào, nên được xóa trong một giao dịch riêng. */
     private byte[] consume(String cardId, String challengeBase64, HttpStatus failure) {
         byte[] challenge;
         try {
@@ -182,7 +182,7 @@ public class CardAuthService {
         return challenge;
     }
 
-    /** The card's {@code INTERNAL_AUTH} signature over {@code challenge || cardId || counter(4) [|| 01]}. */
+    /** Chữ ký {@code INTERNAL_AUTH} của thẻ trên {@code challenge || cardId || counter(4) [|| 01]}. */
     private static boolean signedByCard(CardEntity card, byte[] challenge, String signatureBase64, long counter,
                                         boolean holder) {
         byte[] signature;

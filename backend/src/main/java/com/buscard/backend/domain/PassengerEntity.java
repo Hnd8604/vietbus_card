@@ -14,7 +14,7 @@ import java.time.LocalDate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** Registered passenger; the backend copy used to restore a card profile after a PIN reset or reissue. */
+/** Hành khách đã đăng ký; bản sao ở backend dùng để khôi phục hồ sơ trên thẻ sau khi đặt lại PIN hoặc cấp lại thẻ. */
 @Entity
 @Table(name = "passengers")
 public class PassengerEntity {

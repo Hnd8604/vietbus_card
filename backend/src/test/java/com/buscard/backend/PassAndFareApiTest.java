@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** Issuer-signed pass purchases, fare reconciliation and category changes. */
+/** Mua vé tháng có chữ ký bên phát hành, đối soát giá vé và thay đổi đối tượng. */
 class PassAndFareApiTest extends ApiTestSupport {
 
     private static final int SINGLE = 1;
@@ -44,7 +44,7 @@ class PassAndFareApiTest extends ApiTestSupport {
     @Autowired
     private JdbcTemplate jdbc;
 
-    /** Moves a category history entry back in time (the card was issued seconds ago). */
+    /** Dời một mục lịch sử đối tượng về quá khứ (thẻ mới được phát hành vài giây trước). */
     private void backdate(Card c, String category, ChronoUnit unit, long amount) {
         jdbc.update("update card_category_history set since = ? where card_id = ? and category = ?",
                 java.sql.Timestamp.from(java.time.Instant.now().minus(amount, unit)), c.id(), category);
@@ -56,16 +56,16 @@ class PassAndFareApiTest extends ApiTestSupport {
         return c;
     }
 
-    // ------------------------------------------------------------------ signing a pass
+    // ------------------------------------------------------------------ ký vé tháng
 
     @Test
     void issuerSignsOnlyTheBackendPriceAndAtMostThirtyDays() throws Exception {
         Card c = funded(Category.STUDENT, 500_000);
-        long price = 70_000; // route 1, student
+        long price = 70_000; // tuyến 1, học sinh
         signPass(KIOSK, c, SINGLE, 1, DAY.plusDays(30), price, PASS_TIME, null).expect(200);
         signPass(KIOSK, c, SINGLE, 1, DAY.plusDays(10), price, PASS_TIME, null).expect(200);
         signPass(KIOSK, c, SINGLE, 1, DAY.plusDays(30), price - 1, PASS_TIME, null).expect(409);
-        signPass(KIOSK, c, SINGLE, 1, DAY.plusDays(30), 140_000, PASS_TIME, null).expect(409); // NORMAL price
+        signPass(KIOSK, c, SINGLE, 1, DAY.plusDays(30), 140_000, PASS_TIME, null).expect(409); // giá NORMAL
         signPass(KIOSK, c, SINGLE, 1, DAY.plusDays(31), price, PASS_TIME, null).expect(409);
         signPass(KIOSK, c, SINGLE, 1, DAY, price, PASS_TIME, null).expect(409);
         signPass(KIOSK, c, INTERLINE, 0, DAY.plusDays(30), 140_000, PASS_TIME, null).expect(200);
@@ -91,11 +91,11 @@ class PassAndFareApiTest extends ApiTestSupport {
         Card c = funded(Category.NORMAL, 1_000_000);
         LocalDate first = DAY.plusDays(30);
         buyPass(c, 2, SINGLE, 1, 140_000, 860_000, first).expect(200);
-        // renewal of the same pass: up to 30 days after the current expiry
+        // gia hạn cùng vé tháng: tối đa 30 ngày sau hạn hiện tại
         signPass(KIOSK, c, SINGLE, 1, first.plusDays(31), 140_000, PASS_TIME, null).expect(409);
         assertNull(buyPass(c, 3, SINGLE, 1, 140_000, 720_000, first.plusDays(30)).expect(200).text("anomaly"));
         assertEquals(first.plusDays(30).toString(), card(c.id()).text("passExpiry"));
-        // another type starts from the purchase day
+        // loại khác bắt đầu tính từ ngày mua
         signPass(KIOSK, c, INTERLINE, 0, first.plusDays(60), 280_000, PASS_TIME, null).expect(409);
         signPass(KIOSK, c, SINGLE, 32, first.plusDays(30), 160_000, PASS_TIME, null).expect(409);
         assertNull(buyPass(c, 4, INTERLINE, 0, 280_000, 440_000, DAY.plusDays(30)).expect(200).text("anomaly"));
@@ -120,7 +120,7 @@ class PassAndFareApiTest extends ApiTestSupport {
         assertNotNull(audit("FRAUD_DETECTED", c.id()));
         assertEquals(360_000, card(c.id()).num("balance"), "the chip balance is what the chip says");
 
-        // one voucher, one purchase; and the voucher must match price, minute, type and route
+        // một phiếu, một lần mua; và phiếu phải khớp giá, phút, loại và tuyến
         Card d = funded(Category.NORMAL, 500_000);
         signPass(KIOSK, d, SINGLE, 1, DAY.plusDays(30), 140_000, PASS_TIME, null).expect(200);
         assertNull(postPass(d, 2, SINGLE, 1, 140_000, 360_000, DAY.plusDays(30)).expect(200).text("anomaly"));
@@ -133,7 +133,7 @@ class PassAndFareApiTest extends ApiTestSupport {
             assertTrue(postPass(e, 2, wrong[0], wrong[1], wrong[2], 500_000 - wrong[2], DAY.plusDays(30))
                     .expect(200).text("anomaly").contains("UNAUTHORIZED_PASS"));
         }
-        // resending the accepted record is not a second purchase
+        // gửi lại bản ghi đã được chấp nhận không phải lần mua thứ hai
         assertNull(postPass(d, 2, SINGLE, 1, 140_000, 360_000, DAY.plusDays(30)).expect(200).text("anomaly"));
     }
 
@@ -150,7 +150,7 @@ class PassAndFareApiTest extends ApiTestSupport {
         signPass(ADMIN, fresh, SINGLE, 1, expiry.plusDays(1), 0, PASS_TIME, "TRANSFER").expect(409);
         signPass(ADMIN, fresh, SINGLE, 32, expiry, 0, PASS_TIME, "TRANSFER").expect(409);
         signPass(ADMIN, fresh, SINGLE, 1, expiry, 1_000, PASS_TIME, "TRANSFER").expect(409);
-        signPass(ADMIN, fresh, SINGLE, 1, expiry, 0, PASS_TIME, null).expect(409); // free, but not a transfer
+        signPass(ADMIN, fresh, SINGLE, 1, expiry, 0, PASS_TIME, null).expect(409); // miễn phí, nhưng không phải khoản chuyển
 
         signPass(ADMIN, fresh, SINGLE, 1, expiry, 0, PASS_TIME, "TRANSFER").expect(200);
         assertNull(postPass(fresh, 1, SINGLE, 1, 0, 0, expiry).expect(200).text("anomaly"));
@@ -160,7 +160,7 @@ class PassAndFareApiTest extends ApiTestSupport {
         signPass(ADMIN, fresh, SINGLE, 1, expiry, 0, PASS_TIME, "TRANSFER").expect(409);
     }
 
-    // ------------------------------------------------------------------ fares
+    // ------------------------------------------------------------------ giá vé
 
     @Test
     void ridesChargedTheBackendFareRaiseNoFlag() throws Exception {
@@ -170,7 +170,7 @@ class PassAndFareApiTest extends ApiTestSupport {
         assertNull(tx(c, 3, TxType.TAP_IN, 0, 96_500, 86, 8601, t.plusMinutes(1), 0).expect(200).text("anomaly"));
         assertNull(tx(c, 4, TxType.TAP_OUT, 5_000, 91_500, 86, 8603, t.plusMinutes(2), 0).expect(200).text("anomaly"));
         assertNull(tx(c, 5, TxType.TAP_IN, 0, 91_500, 86, 8601, t.plusMinutes(3), 0).expect(200).text("anomaly"));
-        // forgot to tap out: student penalty of route 86 (10,000) plus the student fare of route 1
+        // quên quẹt xuống: tiền phạt học sinh của tuyến 86 (10.000) cộng giá học sinh của tuyến 1
         assertNull(tx(c, 6, TxType.TAP_IN, 13_500, 78_000, 1, 101, t.plusMinutes(4), PENALTY).expect(200)
                 .text("anomaly"));
         assertNull(blacklistEntry(c.id()));
@@ -190,7 +190,7 @@ class PassAndFareApiTest extends ApiTestSupport {
 
         Card shortRide = funded(Category.NORMAL, 100_000);
         tx(shortRide, 2, TxType.TAP_IN, 0, 100_000, 86, 8601, RECENT, 0).expect(200);
-        // 8601 -> 8605 is 4 stops: 5,000 + 4 x 2,500 = 15,000
+        // 8601 -> 8605 là 4 trạm: 5.000 + 4 x 2.500 = 15.000
         assertEquals("FARE_MISMATCH", tx(shortRide, 3, TxType.TAP_OUT, 10_000, 90_000, 86, 8605, RECENT, 0)
                 .expect(200).text("anomaly"));
         assertEquals("FRAUD", banSource(shortRide));
@@ -205,8 +205,8 @@ class PassAndFareApiTest extends ApiTestSupport {
     @Test
     void fareIsJudgedAtOnceWithTheCheapestPossibleBoarding() throws Exception {
         Card c = funded(Category.NORMAL, 100_000);
-        // Q4: counter 3 is a tap-out whose tap-in (counter 2) is missing; it is judged at once, assuming the
-        // cheapest boarding (5,000), so 1,000 is already underpaid
+        // Q4: bộ đếm 3 là lần quẹt xuống mà lần quẹt lên (bộ đếm 2) còn thiếu; nó được xét ngay, giả định
+        // trạm lên rẻ nhất (5.000), nên 1.000 đã là trả thiếu
         assertEquals("COUNTER_GAP,FARE_MISMATCH", tx(c, 3, TxType.TAP_OUT, 1_000, 99_000, 86, 8605, RECENT, 0)
                 .expect(200).text("anomaly"));
         assertEquals("FRAUD", banSource(c));
@@ -236,7 +236,7 @@ class PassAndFareApiTest extends ApiTestSupport {
         assertTrue(tx(expired, 3, TxType.TAP_IN, 0, 360_000, 1, 101, t.plusDays(2), PASS).expect(200)
                 .text("anomaly").contains("PASS_NOT_FOUND"));
 
-        // a pass bought after the ride, delivered first, does not cover it
+        // vé tháng mua sau chuyến đi, gửi lên trước, không bao phủ chuyến đó
         Card late = funded(Category.NORMAL, 500_000);
         signPass(KIOSK, late, INTERLINE, 0, DAY.plusDays(30), 280_000, PASS_TIME, null).expect(200);
         postPass(late, 3, INTERLINE, 0, 280_000, 220_000, DAY.plusDays(30)).expect(200);
@@ -249,26 +249,26 @@ class PassAndFareApiTest extends ApiTestSupport {
         Card c = activeCard(Category.NORMAL);
         LocalDate last = LocalDate.now().minusDays(2);
         LocalDateTime bought = last.minusDays(3).atTime(10, 0);
-        // Q7: the card's first record is dated before the rides, not after them (that would be TIME_REGRESSION)
+        // Q7: bản ghi đầu tiên của thẻ ghi ngày trước các chuyến đi, không phải sau (nếu sau sẽ là TIME_REGRESSION)
         authorizeTopUp(c, 500_000, bought.minusHours(1));
         tx(c, 1, TxType.TOP_UP, 500_000, 500_000, 0, 0, bought.minusHours(1), 0).expect(200);
         signPass(KIOSK, c, INTERLINE, 0, last, 280_000, bought, null).expect(200);
         tx(c, 2, TxType.BUY_PASS, 280_000, 220_000, 0, 0, bought, INTERLINE).expect(200);
         LocalDateTime board = last.atTime(23, 50);
         assertNull(tx(c, 3, TxType.TAP_IN, 0, 220_000, 86, 8601, board, PASS).expect(200).text("anomaly"));
-        // the pass has expired by the tap-out, but the ride began while it was valid
+        // vé tháng đã hết hạn khi quẹt xuống, nhưng chuyến bắt đầu khi vé còn hạn
         assertNull(tx(c, 4, TxType.TAP_OUT, 0, 220_000, 86, 8607, board.plusMinutes(20), PASS).expect(200)
                 .text("anomaly"));
         assertNull(blacklistEntry(c.id()));
     }
 
-    // ------------------------------------------------------------------ category changes
+    // ------------------------------------------------------------------ thay đổi đối tượng
 
     @Test
     void passengerCategoryFollowsOntoCardsUntilTheChipIsUpdated() throws Exception {
         Card c = activeCard(Category.STUDENT);
         Card spare = activeCard(Category.STUDENT);
-        // a second card of the same passenger, and a revoked one that must not change
+        // một thẻ thứ hai của cùng hành khách, và một thẻ đã thu hồi không được thay đổi
         Card second = new Card(newCardId(), com.buscard.common.RsaKeys.generate1024(), c.passengerId());
         post(ADMIN, "/api/cards", cardBody(second.id(), second.publicKey(), Category.STUDENT, c.passengerId()))
                 .expect(200);
@@ -288,11 +288,11 @@ class PassAndFareApiTest extends ApiTestSupport {
         assertFalse(card(revoked.id()).at("categoryPendingOnChip").asBoolean());
         assertEquals("STUDENT", card(spare.id()).text("category"));
 
-        // the issuer now prices by the backend category
+        // bên phát hành giờ tính giá theo đối tượng ở backend
         signPass(KIOSK, c, SINGLE, 1, DAY.plusDays(30), 70_000, PASS_TIME, null).expect(409);
         signPass(KIOSK, c, SINGLE, 1, DAY.plusDays(30), 140_000, PASS_TIME, null).expect(200);
 
-        // a counter reporting the old chip category changes nothing; the updated chip clears the mark
+        // bộ đếm báo đối tượng chip cũ không thay đổi gì; chip đã cập nhật thì xóa dấu
         Map<String, Object> stale = Map.of("state", "ACTIVE", "lockReason", "NONE", "category", "STUDENT");
         for (String user : new String[] {KIOSK, ADMIN}) {
             Reply r = put(user, "/api/cards/" + c.id() + "/sync", stale).expect(200);
@@ -308,20 +308,20 @@ class PassAndFareApiTest extends ApiTestSupport {
     @Test
     void offlineRidesAfterADowngradeAreFlaggedButNotBlacklisted() throws Exception {
         Card c = funded(Category.STUDENT, 100_000);
-        // Q4: rides within 10 minutes of a change match either category, so the change is moved 20 minutes back
+        // Q4: chuyến đi trong vòng 10 phút quanh thay đổi khớp với đối tượng nào cũng được, nên thay đổi được dời lùi 20 phút
         LocalDateTime before = LocalDateTime.now().minusMinutes(40).truncatedTo(ChronoUnit.MINUTES);
         put(ADMIN, "/api/passengers/" + c.passengerId(), passengerBody("Nguyễn Văn A", Category.NORMAL)).expect(200);
         backdate(c, "STUDENT", ChronoUnit.DAYS, 1);
         backdate(c, "NORMAL", ChronoUnit.MINUTES, 20);
         LocalDateTime after = LocalDateTime.now().plusMinutes(1).truncatedTo(ChronoUnit.MINUTES);
 
-        // before the change the student fare was right
+        // trước thay đổi thì giá học sinh là đúng
         assertNull(tx(c, 2, TxType.TAP_IN, 3_500, 96_500, 1, 101, before, 0).expect(200).text("anomaly"));
-        // a terminal that has not heard of the change still charges the student fare
+        // máy chưa biết thay đổi vẫn tính giá học sinh
         assertEquals("FARE_MISMATCH", tx(c, 3, TxType.TAP_IN, 3_500, 93_000, 1, 101, after, 0).expect(200)
                 .text("anomaly"));
         assertNull(blacklistEntry(c.id()), "a student fare is not fraud for a card that was a student lately");
-        // but less than any fare the card was entitled to is
+        // nhưng thấp hơn mọi giá vé thẻ được hưởng thì là gian lận
         assertEquals("FARE_MISMATCH", tx(c, 4, TxType.TAP_IN, 1_000, 92_000, 1, 101, after, 0).expect(200)
                 .text("anomaly"));
         assertEquals("FRAUD", banSource(c));
@@ -331,7 +331,7 @@ class PassAndFareApiTest extends ApiTestSupport {
     void anUpgradeMakesTheOldFareAnOverchargeOnly() throws Exception {
         Card c = funded(Category.NORMAL, 100_000);
         put(ADMIN, "/api/passengers/" + c.passengerId(), passengerBody("Nguyễn Văn A", Category.ELDERLY)).expect(200);
-        backdate(c, "NORMAL", ChronoUnit.DAYS, 1); // Q4: outside the ±10 minutes around the change
+        backdate(c, "NORMAL", ChronoUnit.DAYS, 1); // Q4: ngoài khoảng ±10 phút quanh thay đổi
         backdate(c, "ELDERLY", ChronoUnit.MINUTES, 20);
         LocalDateTime after = LocalDateTime.now().plusMinutes(1).truncatedTo(ChronoUnit.MINUTES);
         assertEquals("FARE_MISMATCH", tx(c, 2, TxType.TAP_IN, 7_000, 93_000, 1, 101, after, 0).expect(200)

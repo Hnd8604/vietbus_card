@@ -9,11 +9,11 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import javax.swing.JPanel;
 
-/** Screen that works with the inserted card. Subclasses get card events on the EDT through {@link #cardChanged}. */
+/** Màn hình làm việc với thẻ đang cắm. Lớp con nhận sự kiện thẻ trên EDT qua {@link #cardChanged}. */
 abstract class CardPanel extends JPanel implements CardSlotListener {
 
     protected final AppContext app;
-    /** Last known public data of the inserted card; null without a card. */
+    /** Dữ liệu công khai gần nhất đã biết của thẻ đang cắm; null khi không có thẻ. */
     protected CardInfo card;
 
     CardPanel(AppContext app) {
@@ -21,10 +21,10 @@ abstract class CardPanel extends JPanel implements CardSlotListener {
         app.slots.addListener(Async.onEdt(this));
     }
 
-    /** {@code newCard}: another card than before (inserted or removed). */
+    /** {@code newCard}: một thẻ khác với trước (được cắm hoặc bị rút). */
     protected abstract void cardChanged(boolean newCard);
 
-    /** Runs {@code work} with the inserted card off the EDT and refreshes every panel afterwards. */
+    /** Chạy {@code work} với thẻ đang cắm ngoài EDT rồi làm mới mọi panel sau đó. */
     protected <T> void withCard(Function<BusCardClient, T> work, Consumer<T> done) {
         Async.card(this, () -> callCard(work), done);
     }

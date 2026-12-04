@@ -24,12 +24,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Card issuance and life cycle. Issuing and reissuing are resumable: every step looks at what the chip and the
- * backend already know, so calling the same method again continues where a failure stopped it.
+ * Phát hành thẻ và vòng đời thẻ. Phát hành và cấp lại có thể tiếp tục: mỗi bước xem chip và
+ * backend đã biết gì, nên gọi lại cùng phương thức sẽ tiếp tục từ chỗ lỗi đã dừng nó.
  */
 public class AdminService {
 
-    /** {@code steps}: what was done, for the operator. */
+    /** {@code steps}: những gì đã làm, để người vận hành xem. */
     public record IssueResult(Card card, List<String> steps) {
     }
 
@@ -48,7 +48,7 @@ public class AdminService {
         this.profiles = profiles;
     }
 
-    // ------------------------------------------------------------------ passengers
+    // ------------------------------------------------------------------ hành khách
 
     public Passenger savePassenger(Long id, PassengerProfile data, byte[] photo) {
         Passenger saved = id == null
@@ -60,7 +60,7 @@ public class AdminService {
         return photo == null ? saved : backend.passenger(saved.id());
     }
 
-    /** Links a passenger to a card that has none; the passenger must have the category of the card. */
+    /** Gắn hành khách vào thẻ chưa có ai; hành khách phải có đối tượng của thẻ. */
     public Card linkPassenger(String cardId, long passengerId) {
         Card card = backend.card(cardId);
         if (card == null) {
@@ -77,16 +77,16 @@ public class AdminService {
         return backend.linkPassenger(cardId, passengerId);
     }
 
-    // ------------------------------------------------------------------ issue
+    // ------------------------------------------------------------------ phát hành
 
-    /** The unfinished issuance of the inserted card, or null. */
+    /** Lần phát hành chưa xong của thẻ đang cắm, hoặc null. */
     public IssueDraft draftFor(CardInfo info) {
         return info.state() == CardState.INSTALLED ? null : cache.draft(info.cardId());
     }
 
     /**
-     * Issues the inserted card to a passenger, or resumes doing so. {@code cardId} and {@code expiry} are only used
-     * while the chip is blank; {@code pin} becomes the PIN of a blank card and must match it when resuming.
+     * Phát hành thẻ đang cắm cho hành khách, hoặc tiếp tục việc đó. {@code cardId} và {@code expiry} chỉ dùng
+     * khi chip còn trắng; {@code pin} thành PIN của thẻ trắng và phải khớp khi tiếp tục.
      */
     public IssueResult issue(BusCardClient client, String cardId, LocalDate expiry, long passengerId, String pin) {
         Inputs.pin(pin);
@@ -119,7 +119,7 @@ public class AdminService {
         return finish(client, card, pin, steps);
     }
 
-    /** Replaces {@code oldCardId} by the inserted card, moving balance and remaining pass, or resumes doing so. */
+    /** Thay {@code oldCardId} bằng thẻ đang cắm, chuyển số dư và vé tháng còn lại, hoặc tiếp tục việc đó. */
     public IssueResult reissue(BusCardClient client, String oldCardId, String newCardId, LocalDate expiry,
                                String reason, String pin, LocalDateTime now) {
         Inputs.pin(pin);
@@ -143,7 +143,7 @@ public class AdminService {
                     && "FRAUD".equals(e.source()))) {
                 throw new ServiceException("Thẻ cũ bị đánh dấu gian lận; phải gỡ khỏi danh sách đen trước khi cấp lại");
             }
-            // Move what is still waiting on this machine first: the transferred balance is the reconciled one.
+            // Chuyển những gì còn chờ trên máy này trước: số dư được chuyển là số dư đã đối soát.
             transactions.syncAll();
             if (!transactions.queue().pendingFor(oldCardId).isEmpty()) {
                 throw new ServiceException("Thẻ cũ còn giao dịch chưa đồng bộ trên máy này, hãy đồng bộ trước");
@@ -168,7 +168,7 @@ public class AdminService {
         return new IssueResult(transfer(client, finished.card(), pin, now, steps), steps);
     }
 
-    /** Continues whatever issuance the inserted card is in the middle of. */
+    /** Tiếp tục bất kỳ lần phát hành nào thẻ đang cắm còn dang dở. */
     public IssueResult resume(BusCardClient client, String pin, LocalDateTime now) {
         CardInfo info = client.getInfo();
         IssueDraft draft = draftFor(info);
@@ -192,7 +192,7 @@ public class AdminService {
         if (expiry == null) {
             throw new ServiceException("Chưa có thời hạn thẻ");
         }
-        // Check everything that could fail later before the chip changes irreversibly.
+        // Kiểm tra mọi thứ có thể lỗi về sau trước khi chip thay đổi không thể đảo ngược.
         if (backend.card(draft.cardId()) != null) {
             throw new ServiceException("Mã thẻ " + draft.cardId() + " đã tồn tại trên hệ thống");
         }
@@ -203,7 +203,7 @@ public class AdminService {
         return client.getInfo();
     }
 
-    /** Registered card in the slot -> active, known to the backend as active, profile written. */
+    /** Thẻ đã đăng ký trong khe -> hoạt động, backend biết là đang hoạt động, hồ sơ đã ghi. */
     private IssueResult finish(BusCardClient client, Card card, String pin, List<String> steps) {
         if (client.getInfo().state() == CardState.PERSONALIZED) {
             client.activate(backend.issuer());
@@ -220,7 +220,7 @@ public class AdminService {
         return new IssueResult(current, steps);
     }
 
-    /** Moves pendingTransfer and transferPass onto the new chip; each is executed at most once. */
+    /** Chuyển pendingTransfer và transferPass sang chip mới; mỗi thứ được thực hiện tối đa một lần. */
     private Card transfer(BusCardClient client, Card card, String pin, LocalDateTime now, List<String> steps) {
         if (card.pendingTransfer() > 0 || card.transferPass() != null) {
             card = settle(client, card.cardId());
@@ -250,8 +250,8 @@ public class AdminService {
     }
 
     /**
-     * Makes sure the backend has every record of the chip. While one is missing it may be the transfer itself, so
-     * repeating the transfer is refused.
+     * Đảm bảo backend có mọi bản ghi của chip. Khi còn thiếu một bản ghi thì đó có thể chính là khoản chuyển, nên
+     * việc chuyển lại bị từ chối.
      */
     private Card settle(BusCardClient client, String cardId) {
         transactions.syncAll();
@@ -287,7 +287,7 @@ public class AdminService {
         }
     }
 
-    // ------------------------------------------------------------------ status, with or without the card
+    // ------------------------------------------------------------------ trạng thái, có hoặc không có thẻ
 
     public Card lock(String cardId, String reason) {
         return backend.cardAction(cardId, "lock", Inputs.reason(reason));
@@ -316,8 +316,8 @@ public class AdminService {
     }
 
     /**
-     * Brings the inserted chip in line with the status decided at the backend and reports the chip state back.
-     * Returns what changed on the chip.
+     * Đưa chip đang cắm về khớp với trạng thái đã quyết định ở backend và báo lại trạng thái chip.
+     * Trả về những gì đã thay đổi trên chip.
      */
     public String applyStatusToChip(BusCardClient client) {
         CardInfo info = client.getInfo();
@@ -343,20 +343,20 @@ public class AdminService {
         return done;
     }
 
-    // ------------------------------------------------------------------ chip maintenance
+    // ------------------------------------------------------------------ bảo trì chip
 
     public LocalDate renew(BusCardClient client, String yearsText) {
         int years = Inputs.years(yearsText);
         CardInfo info = client.getInfo();
         requireGenuine(client, info);
-        info = client.getInfo(); // the category may just have been brought up to date
+        info = client.getInfo(); // đối tượng có thể vừa được cập nhật
         LocalDate expiry = LocalDate.now().plusYears(years);
         client.updateParams(backend.issuer(), info.category(), expiry);
         backend.syncCard(client.getInfo());
         return expiry;
     }
 
-    /** Changes the passenger's category at the backend and on the chip. */
+    /** Đổi đối tượng của hành khách ở backend và trên chip. */
     public void changeCategory(BusCardClient client, Category category) {
         CardInfo info = client.getInfo();
         Card card = requireGenuine(client, info).card();
@@ -370,8 +370,8 @@ public class AdminService {
     }
 
     /**
-     * Sets a new PIN. The chip wipes the encrypted area, so it is rewritten from the backend record, which is
-     * fetched before the chip is touched.
+     * Đặt PIN mới. Chip xóa vùng mã hóa, nên nó được ghi lại từ bản ghi ở backend, bản ghi này
+     * được lấy về trước khi đụng đến chip.
      */
     public void resetPin(BusCardClient client, String newPin) {
         Inputs.pin(newPin);
@@ -399,14 +399,14 @@ public class AdminService {
         backend.syncCard(after);
     }
 
-    /** Rewrites profile and photo on the card from the passenger record. */
+    /** Ghi lại hồ sơ và ảnh trên thẻ từ bản ghi hành khách. */
     public void restoreProfile(BusCardClient client, String pin) {
         Card card = requireGenuine(client, client.getInfo()).card();
         if (card.passengerId() == null) {
             throw new ServiceException("Thẻ chưa gắn với hành khách");
         }
         profiles.restore(client, pin, card.passengerId());
-        backend.syncCard(client.getInfo()); // e.g. finishing a PIN reset: the chip is usable again
+        backend.syncCard(client.getInfo()); // ví dụ hoàn tất đặt lại PIN: chip dùng được trở lại
     }
 
     private Check requireGenuine(BusCardClient client, CardInfo info) {

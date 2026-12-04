@@ -9,9 +9,9 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 
 /**
- * A card-signed transaction record (40 bytes + 128-byte RSA-SHA256 signature).
+ * Bản ghi giao dịch có chữ ký thẻ (40 byte + chữ ký RSA-SHA256 128 byte).
  *
- * <p>Layout: cardId(16) counter(4) type(1) amount(4) balanceAfter(4) route(2) station(2) dateTime(6) flags(1).
+ * <p>Bố cục: cardId(16) counter(4) type(1) amount(4) balanceAfter(4) route(2) station(2) dateTime(6) flags(1).
  */
 public record TxRecord(
         String cardId,
@@ -28,7 +28,7 @@ public record TxRecord(
 
     public static final int LENGTH = 40;
 
-    /** Parses the response of TOP_UP / TAP_IN / TAP_OUT / BUY_PASS / GET_LAST_TX. */
+    /** Phân tích phản hồi của TOP_UP / TAP_IN / TAP_OUT / BUY_PASS / GET_LAST_TX. */
     public static TxRecord parse(byte[] response) {
         if (response.length != LENGTH + CardConstants.RSA_LEN) {
             throw new IllegalArgumentException("Tx response length " + response.length);
@@ -57,21 +57,21 @@ public record TxRecord(
     }
 
     /**
-     * True if this ride is covered by the monthly pass ({@link CardConstants#FLAG_PASS_USED}). Always false for a
-     * pass purchase, whose flags byte holds the pass type instead (see {@link #purchasedPassType()}).
+     * True nếu chuyến đi này được vé tháng bao phủ ({@link CardConstants#FLAG_PASS_USED}). Luôn false với
+     * lần mua vé tháng, vì byte cờ của nó chứa loại vé (xem {@link #purchasedPassType()}).
      */
     public boolean passUsed() {
         return rideFlag(CardConstants.FLAG_PASS_USED);
     }
 
-    /** True if the amount includes the penalty of a forgotten trip. Always false for a pass purchase. */
+    /** True nếu số tiền gồm tiền phạt của chuyến quên quẹt. Luôn false với lần mua vé tháng. */
     public boolean penaltyApplied() {
         return rideFlag(CardConstants.FLAG_PENALTY);
     }
 
     /**
-     * For a BUY_PASS record, the pass type bought (the card stores its code in the flags byte); null for any other
-     * record type, or if the flags byte is not a purchasable pass type.
+     * Với bản ghi BUY_PASS, loại vé tháng đã mua (thẻ lưu mã của nó trong byte cờ); null với mọi
+     * loại bản ghi khác, hoặc nếu byte cờ không phải loại vé mua được.
      */
     public PassType purchasedPassType() {
         if (type != TxType.BUY_PASS) {
@@ -87,7 +87,7 @@ public record TxRecord(
         return purchasedPassType() == null && (flags & mask) != 0;
     }
 
-    /** Verifies the card's signature with the card public key registered at issuance. */
+    /** Xác minh chữ ký của thẻ bằng khóa công khai của thẻ đã đăng ký lúc phát hành. */
     public boolean verify(PublicKey cardKey) {
         try {
             Signature s = Signature.getInstance("SHA256withRSA");

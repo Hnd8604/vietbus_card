@@ -21,21 +21,21 @@ import java.security.PublicKey;
 import java.util.Arrays;
 
 /**
- * Decides whether the inserted card is the genuine, usable card the backend registered: registered key + RSA
- * challenge, blacklist, administrative status. Offline it relies on data cached earlier and refuses unknown cards.
+ * Quyết định thẻ đang cắm có phải thẻ thật, dùng được mà backend đã đăng ký không: khóa đã đăng ký + chuỗi thử thách
+ * RSA, danh sách đen, trạng thái quản trị. Khi ngoại tuyến thì dựa vào dữ liệu đã lưu đệm trước đó và từ chối thẻ lạ.
  */
 public class CardVerifier {
 
     public enum Verdict { OK, UNKNOWN, UNKNOWN_OFFLINE, CLONE, ROLLBACK, BLACKLISTED, BLOCKED, EXPIRED, NO_BLACKLIST }
 
-    /** {@code card} is null for unknown cards. {@code online} tells whether the backend answered. */
+    /** {@code card} là null với thẻ lạ. {@code online} cho biết backend có trả lời hay không. */
     public record Check(Verdict verdict, boolean online, Card card, String message) {
 
         public boolean ok() {
             return verdict == Verdict.OK;
         }
 
-        /** The card proved it holds the registered key. */
+        /** Thẻ đã chứng minh nó giữ khóa đã đăng ký. */
         public boolean genuine() {
             return verdict != Verdict.UNKNOWN && verdict != Verdict.UNKNOWN_OFFLINE && verdict != Verdict.CLONE
                     && verdict != Verdict.ROLLBACK;
@@ -51,7 +51,7 @@ public class CardVerifier {
         this(backend, cache, blacklist, null);
     }
 
-    /** {@code queue}: records this terminal holds but has not delivered yet also count as seen counters. */
+    /** {@code queue}: các bản ghi máy này giữ nhưng chưa gửi cũng được tính là bộ đếm đã thấy. */
     public CardVerifier(BackendClient backend, LocalCache cache, BlacklistService blacklist, OfflineTxQueue queue) {
         this.queue = queue;
         this.backend = backend;
@@ -80,16 +80,16 @@ public class CardVerifier {
                             + cardId + ", không thể chấp nhận");
         }
         PublicKey registered = RsaKeys.fromBase64(card.publicKeyX509());
-        // The key the card presents is never trusted, only compared; the challenge proves possession.
+        // Khóa thẻ đưa ra không bao giờ được tin, chỉ được so sánh; chuỗi thử thách chứng minh việc sở hữu.
         if (!Arrays.equals(registered.getEncoded(), client.getPublicKey().getEncoded())
                 || !client.authenticate(registered, info)) {
             return new Check(Verdict.CLONE, online, card,
                     "Phát hiện thẻ giả mạo hoặc sao chép: chữ ký RSA không khớp khóa đã đăng ký");
         }
-        // A copy of a card image holds the genuine key; its counter, signed in the challenge, gives it away.
-        // Offline, the last counter this terminal knows the backend holds (cached at each lookup and each delivered
-        // record) stands in for the backend: a genuine card's counter only grows, whatever other terminals did.
-        // Records still queued here count too: a copy presented after this terminal saw the original move on is refused.
+        // Bản sao ảnh thẻ giữ khóa thật; bộ đếm của nó, được ký trong chuỗi thử thách, sẽ làm lộ nó.
+        // Khi ngoại tuyến, bộ đếm cuối cùng máy này biết backend đang giữ (lưu đệm ở mỗi lần tra cứu và mỗi bản ghi
+        // đã gửi) đóng vai backend: bộ đếm của thẻ thật chỉ tăng, bất kể các máy khác đã làm gì.
+        // Các bản ghi còn trong hàng đợi ở đây cũng được tính: bản sao đưa ra sau khi máy này thấy bản gốc đi tiếp sẽ bị từ chối.
         long known = card.lastTxCounter();
         if (queue != null) {
             for (OfflineTxQueue.PendingTx tx : queue.pendingFor(cardId)) {
@@ -119,7 +119,7 @@ public class CardVerifier {
         };
     }
 
-    /** Verifies the PIN; when that blocks the card, the backend is told right away. */
+    /** Xác minh PIN; khi việc đó khóa thẻ, backend được báo ngay. */
     public void verifyPin(BusCardClient client, String pin) {
         Inputs.pin(pin);
         try {
@@ -135,20 +135,20 @@ public class CardVerifier {
                 ensureHolderSession(client, client.getInfo().cardId());
             }
         } catch (BackendException e) {
-            // Offline: the reads that need it will ask again.
+            // Ngoại tuyến: các lần đọc cần nó sẽ hỏi lại.
         }
     }
 
     /**
-     * A KIOSK reads a card's personal data only within a cardholder session: the card proves, with a signature over a
-     * backend challenge, that its PIN was entered. Needs the PIN verified in the current card session.
+     * KIOSK chỉ đọc dữ liệu cá nhân của thẻ trong phiên chủ thẻ: thẻ chứng minh, bằng chữ ký trên
+     * chuỗi thử thách của backend, rằng PIN của nó đã được nhập. Cần PIN đã được xác minh trong phiên thẻ hiện tại.
      */
     public void ensureHolderSession(BusCardClient client, String cardId) {
         if (!isKiosk() || backend.hasHolderSession(cardId)) {
             return;
         }
         byte[] challenge = backend.cardChallenge(cardId);
-        long counter = client.getInfo().txCounter(); // the counter the card signs with
+        long counter = client.getInfo().txCounter(); // bộ đếm mà thẻ dùng để ký
         byte[] signature;
         try {
             signature = client.attestPin(challenge);
@@ -167,8 +167,8 @@ public class CardVerifier {
     }
 
     /**
-     * After an admin changed the passenger's category, the backend marks the card; the chip gets the new category at
-     * the next kiosk or admin contact. Returns the chip data afterwards.
+     * Sau khi admin đổi đối tượng của hành khách, backend đánh dấu thẻ; chip nhận đối tượng mới ở
+     * lần tiếp xúc kế tiếp với máy bán vé hoặc admin. Trả về dữ liệu chip sau đó.
      */
     public CardInfo alignCategory(BusCardClient client, CardInfo info, Card card) {
         if (!card.categoryPendingOnChip()) {
@@ -182,7 +182,7 @@ public class CardVerifier {
         return updated;
     }
 
-    /** Reports the chip state of a genuine card to the backend, if it can be reached. */
+    /** Báo trạng thái chip của một thẻ thật lên backend, nếu kết nối được. */
     public void reportState(BusCardClient client) {
         try {
             CardInfo info = client.getInfo();
@@ -190,7 +190,7 @@ public class CardVerifier {
                 backend.syncCard(info);
             }
         } catch (BackendException | CardStatusException ignored) {
-            // The chip enforces its own state; the backend learns it at the next contact.
+            // Chip tự áp dụng trạng thái của nó; backend biết được ở lần tiếp xúc kế tiếp.
         }
     }
 

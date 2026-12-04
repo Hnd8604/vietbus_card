@@ -12,9 +12,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
 /**
- * docs/API.md "Công khai": login returns {token,username,role,expiresAt}; wrong credentials 401 (journaled); five
- * consecutive failures lock that name for five minutes with 429. Runs in its own context so locking the seeded
- * accounts cannot disturb other classes.
+ * docs/API.md "Công khai": đăng nhập trả về {token,username,role,expiresAt}; sai thông tin trả 401 (có ghi nhật ký); năm
+ * lần sai liên tiếp khóa tên đó trong năm phút với 429. Chạy trong context riêng để việc khóa các tài khoản
+ * tạo sẵn không ảnh hưởng các lớp khác.
  */
 @TestPropertySource(properties = "spec.context=auth")
 class AuthSessionSpecTest extends SpecSupport {
@@ -42,7 +42,7 @@ class AuthSessionSpecTest extends SpecSupport {
         login(" Admin ", "admin123").expect(200);
         login("admin", "ADMIN123").expect(401);
         login("admin", "admin123 ").expect(401);
-        login("admin", "admin123").expect(200); // clears the failure count
+        login("admin", "admin123").expect(200); // xóa số lần sai
     }
 
     @Test
@@ -53,10 +53,10 @@ class AuthSessionSpecTest extends SpecSupport {
         }
         Res locked = login(KIOSK, "kiosk123");
         locked.expect(429);
-        // case and padding variants are the same name
+        // biến thể chữ hoa thường và khoảng trắng là cùng một tên
         login("KIOSK", "kiosk123").expect(429);
         login("  kiosk", "kiosk123").expect(429);
-        // other names are unaffected
+        // các tên khác không bị ảnh hưởng
         login(TERMINAL, "terminal123").expect(200);
 
         clock.advance(Duration.ofMinutes(4));

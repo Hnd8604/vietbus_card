@@ -27,9 +27,9 @@ import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 
 /**
- * Screenshots against a REAL backend: data is created through the same services the screens use, operators log in
- * through the login form, and every screen is painted off-screen (needs a DISPLAY for peers; no window is shown).
- * Arguments: backend URL, output directory, empty data directory for the simulated cards.
+ * Ảnh chụp màn hình với backend THẬT: dữ liệu được tạo qua cùng các service mà màn hình dùng, người vận hành đăng nhập
+ * qua form đăng nhập, và mọi màn hình được vẽ ngoài màn hình (cần DISPLAY cho peer; không hiện cửa sổ nào).
+ * Tham số: URL backend, thư mục đầu ra, thư mục dữ liệu trống cho thẻ mô phỏng.
  */
 public final class RealScreenshotTool {
 
@@ -109,7 +109,7 @@ public final class RealScreenshotTool {
         System.exit(0);
     }
 
-    /** Passengers and cards created through the services, as an operator would. Returns the card ids. */
+    /** Hành khách và thẻ được tạo qua các service, như người vận hành sẽ làm. Trả về các id thẻ. */
     private static String[] seed(AppContext app) throws Exception {
         app.backend.login("admin", "admin123");
         app.sync.runOnce();
@@ -124,7 +124,7 @@ public final class RealScreenshotTool {
                 LocalDate.of(1950, 1, 20), "0903111222", Category.ELDERLY), null);
         String[] ids = {"BC" + stamp + "01", "BC" + stamp + "02", "BC" + stamp + "03", "BC" + stamp + "04"};
         long[] owners = {anh.id(), binh.id(), binh.id(), hoa.id()};
-        // Card 3 belongs to Bình too: a lost card replaced later is common; here it simply holds a route-32 pass.
+        // Thẻ 3 cũng thuộc về Bình: thẻ mất được thay sau đó là chuyện thường; ở đây nó chỉ giữ vé tháng tuyến 32.
         for (int i = 0; i < ids.length; i++) {
             app.slots.insertSavedSimulatedCard(ids[i]);
             app.admin.issue(app.slots.getClient(), ids[i], expiry, owners[i], PIN);
@@ -180,7 +180,7 @@ public final class RealScreenshotTool {
         return PhotoUtils.preparePhotoForCard(f);
     }
 
-    /** Logs in through the real login form, then builds the screens of the role. */
+    /** Đăng nhập qua form đăng nhập thật, rồi dựng các màn hình của vai trò. */
     private static MainPanel login(AppContext app, String user, Role role) throws Exception {
         app.slots.eject();
         app.slots.clearListeners();

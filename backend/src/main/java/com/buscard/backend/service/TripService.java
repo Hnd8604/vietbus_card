@@ -28,8 +28,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Derives trips from a card's tap records, always replaying the whole card in counter order so that late or
- * out-of-order records end up with the same result as ordered ones.
+ * Suy ra chuyến đi từ các bản ghi quẹt của thẻ, luôn phát lại toàn bộ thẻ theo thứ tự bộ đếm để
+ * bản ghi đến muộn hoặc sai thứ tự cho cùng kết quả như bản ghi đúng thứ tự.
  */
 @Service
 public class TripService {
@@ -43,8 +43,8 @@ public class TripService {
     private final Clock clock;
 
     /**
-     * What a tap record needs from the records before it to be priced: for a tap-in, the forgotten trip its
-     * penalty belongs to; for a tap-out, where and when the trip began.
+     * Những gì một bản ghi quẹt cần từ các bản ghi trước nó để tính giá: với quẹt lên, chuyến quên quẹt mà
+     * tiền phạt thuộc về; với quẹt xuống, chuyến bắt đầu ở đâu và khi nào.
      */
     record TapContext(Integer forgottenRoute, Integer boardStation, LocalDateTime boardTime, Long sourceCounter,
                       boolean unknownStop) {
@@ -70,22 +70,22 @@ public class TripService {
         return trips.findAll(spec, Specs.page(page, size, Sort.by(Sort.Order.desc("boardTime"), Sort.Order.desc("id"))));
     }
 
-    /** Rebuilds the trips of one card; the caller holds the card lock. Returns the context of each tap record. */
+    /** Dựng lại các chuyến đi của một thẻ; bên gọi giữ khóa thẻ. Trả về ngữ cảnh của mỗi bản ghi quẹt. */
     @Transactional
     public Map<Long, TapContext> rebuild(CardEntity card) {
         return rebuild(card, history.book());
     }
 
     /**
-     * As {@link #rebuild(CardEntity)}, with the route history to judge by. A tap at a stop the route did not have
-     * around that time (records subject to fare checks only) neither opens nor closes a distance trip; its penalty
-     * still settles the open trip like any other tap-in. Configurations and categories are taken around each record's
-     * reconciliation time ({@link ReconTime}); trips keep the times in the records.
+     * Như {@link #rebuild(CardEntity)}, kèm lịch sử tuyến để xét. Lần quẹt tại trạm mà tuyến không có
+     * quanh thời điểm đó (chỉ với bản ghi thuộc diện kiểm tra giá vé) không mở cũng không đóng chuyến theo chặng; tiền phạt của nó
+     * vẫn tất toán chuyến đang mở như mọi lần quẹt lên khác. Cấu hình và đối tượng được lấy quanh thời điểm
+     * đối soát của mỗi bản ghi ({@link ReconTime}); chuyến đi giữ thời gian ghi trong bản ghi.
      */
     @Transactional
     Map<Long, TapContext> rebuild(CardEntity card, RouteBook book) {
         Map<Long, TapContext> contexts = new HashMap<>();
-        // null while the application starts: only records from before this start exist, and none of them is checked
+        // null khi ứng dụng đang khởi động: chỉ có các bản ghi từ trước lần khởi động này, và không bản ghi nào được kiểm tra
         Instant checksSince = markers.since(UpgradeMarkers.FARE_CHECKS);
         Map<Long, TripEntity> stale = new HashMap<>();
         trips.findByCardId(card.getCardId()).forEach(t -> stale.put(t.getId(), t));
@@ -107,8 +107,8 @@ public class TripService {
                         open == null ? null : openCounter, unknown));
                 Boarding boarding = boarding(tx, open, openVersion, card, book, at);
                 split(tx, boarding, open, openVersion, card, book, at);
-                // PASS_USED describes this ride only. A record from an older applet could also carry it for a
-                // forgotten trip covered by the pass; a ride that paid a fare was certainly not covered.
+                // PASS_USED chỉ mô tả chuyến đi này. Bản ghi từ applet cũ hơn cũng có thể mang cờ này cho một
+                // chuyến quên quẹt được vé tháng bao phủ; chuyến đi đã trả tiền vé chắc chắn không được bao phủ.
                 boolean passUsed = flag(tx, CardConstants.FLAG_PASS_USED) && tx.getFarePart() == 0;
                 if (open != null) {
                     open.markUnclosed(tx.getPenaltyPart());
@@ -129,7 +129,7 @@ public class TripService {
                 openCounter = tx.getTxCounter();
                 unknownBoarding = unknown ? tx : null;
             } else {
-                // A tap-out whose tap-in has not arrived yet still counts as revenue; the trip appears later.
+                // Lần quẹt xuống mà lần quẹt lên chưa đến vẫn được tính là doanh thu; chuyến đi xuất hiện sau.
                 setParts(tx, tx.getAmount(), 0, null, null);
                 boolean sameRoute = open != null && open.getRouteId() == tx.getRouteId();
                 boolean afterUnknown = !sameRoute && unknownBoarding != null
@@ -161,16 +161,16 @@ public class TripService {
     }
 
     /**
-     * How a tap-in is read: the configuration its trip follows, whether it opens a distance trip, and the penalty
-     * part when that was decided along the way (null: decide in {@link #split}).
+     * Cách đọc một lần quẹt lên: cấu hình chuyến đi của nó theo, có mở chuyến theo chặng hay không, và phần tiền phạt
+     * khi điều đó đã được quyết định giữa chừng (null: quyết định trong {@link #split}).
      */
     private record Boarding(RouteConfig version, boolean distance, Long penalty) {
     }
 
     /**
-     * The kind of trip a tap-in starts. On a route that was both flat and distance around the reconciliation time, a
-     * terminal may have run on either table: the ride is flat if the amount (less a penalty) is a flat fare above 0,
-     * a distance boarding if it is 0 and no pass was used, and otherwise as configured at that time.
+     * Loại chuyến đi mà một lần quẹt lên bắt đầu. Trên tuyến vừa đồng hạng vừa theo chặng quanh thời điểm đối soát,
+     * máy có thể đã chạy theo bảng nào cũng được: chuyến là đồng hạng nếu số tiền (trừ tiền phạt) là giá đồng hạng lớn hơn 0,
+     * là lên xe theo chặng nếu bằng 0 và không dùng vé tháng, còn lại thì theo cấu hình lúc đó.
      */
     private Boarding boarding(TransactionEntity tx, TripEntity open, RouteConfig openVersion, CardEntity card,
                               RouteBook book, LocalDateTime at) {
@@ -202,8 +202,8 @@ public class TripService {
     }
 
     /**
-     * The penalties a forgotten trip may have been charged, the likeliest first: the maximum fare of the
-     * configuration it was opened under, then of every configuration of its route around the time.
+     * Các mức phạt mà chuyến quên quẹt có thể đã bị tính, khả năng cao nhất trước: giá tối đa của
+     * cấu hình lúc mở chuyến, rồi của mọi cấu hình của tuyến quanh thời điểm đó.
      */
     private List<Long> penalties(TripEntity open, RouteConfig openVersion, CardEntity card, RouteBook book,
                                  LocalDateTime at, Set<Category> lately) {
@@ -226,7 +226,7 @@ public class TripService {
         return result;
     }
 
-    /** The record holds one combined amount: separate the new trip's fare from the forgotten trip's penalty. */
+    /** Bản ghi chứa một số tiền gộp: tách giá vé chuyến mới khỏi tiền phạt chuyến quên quẹt. */
     private void split(TransactionEntity tx, Boarding boarding, TripEntity open, RouteConfig openVersion,
                        CardEntity card, RouteBook book, LocalDateTime at) {
         if (!flag(tx, CardConstants.FLAG_PENALTY)) {
@@ -235,16 +235,16 @@ public class TripService {
         }
         Long penalised = open == null ? null : open.getId();
         if (tx.getFarePart() != null && penalised != null && penalised.equals(tx.getPenaltyTripId())) {
-            return; // keep the original split even if fares were edited since
+            return; // giữ cách tách ban đầu kể cả khi giá vé đã bị sửa từ đó
         }
         RouteConfig route = boarding.version();
         long penalty;
         if (boarding.penalty() != null) {
             penalty = boarding.penalty();
         } else if (route != null && route.distance() || flag(tx, CardConstants.FLAG_PASS_USED)) {
-            penalty = tx.getAmount(); // the new trip is free at boarding
+            penalty = tx.getAmount(); // chuyến mới miễn phí lúc lên xe
         } else if (open != null) {
-            // the likeliest penalty whose remainder is a fare of the new ride, else the likeliest
+            // mức phạt khả năng cao nhất mà phần còn lại là giá vé của chuyến mới, nếu không thì lấy mức khả năng cao nhất
             Set<Category> lately = categories.within(card, at.minus(RouteBook.LOOKBACK),
                     at.plus(RouteBook.LOOKAHEAD));
             List<Long> candidates = penalties(open, openVersion, card, book, at, lately);

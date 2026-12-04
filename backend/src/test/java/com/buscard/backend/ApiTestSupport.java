@@ -30,7 +30,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** Drives the API through the real security filter chain, with software RSA keys standing in for cards. */
+/** Chạy API qua chuỗi filter bảo mật thật, với khóa RSA phần mềm đóng vai thẻ. */
 @SpringBootTest
 @AutoConfigureMockMvc
 abstract class ApiTestSupport {
@@ -39,7 +39,7 @@ abstract class ApiTestSupport {
     protected static final String KIOSK = "kiosk";
     protected static final String TERMINAL = "terminal";
     protected static final LocalDate EXPIRY = LocalDate.now().plusYears(3);
-    /** Card clocks have minute precision. */
+    /** Đồng hồ thẻ chính xác đến phút. */
     protected static final LocalDateTime RECENT = LocalDateTime.now().minusHours(1).truncatedTo(ChronoUnit.MINUTES);
     protected static final LocalDateTime PASS_TIME = RECENT.plusMinutes(30);
 
@@ -53,7 +53,7 @@ abstract class ApiTestSupport {
 
     private final Map<String, String> tokens = new ConcurrentHashMap<>();
 
-    /** Sent as {@code X-Card-Session} with every request while set. */
+    /** Gửi dưới dạng {@code X-Card-Session} kèm mọi yêu cầu khi đã được đặt. */
     protected String holderSession;
 
     protected record Reply(int status, JsonNode body) {
@@ -78,7 +78,7 @@ abstract class ApiTestSupport {
         }
     }
 
-    /** A card with its own key pair; tracks nothing but identity. */
+    /** Một thẻ có cặp khóa riêng; không theo dõi gì ngoài danh tính. */
     protected record Card(String id, KeyPair keys, long passengerId) {
         String publicKey() {
             return RsaKeys.toBase64(keys.getPublic());
@@ -137,7 +137,7 @@ abstract class ApiTestSupport {
         return known;
     }
 
-    // ------------------------------------------------------------------ fixtures
+    // ------------------------------------------------------------------ dữ liệu mẫu
 
     protected static String newCardId() {
         return "BCT" + String.format("%07d", SEQ.incrementAndGet());
@@ -170,7 +170,7 @@ abstract class ApiTestSupport {
         return m;
     }
 
-    /** Registered, not yet activated. */
+    /** Đã đăng ký, chưa kích hoạt. */
     protected Card newCard(Category category) throws Exception {
         long passenger = newPassenger("Nguyễn Văn A", category);
         Card card = new Card(newCardId(), RsaKeys.generate1024(), passenger);
@@ -204,7 +204,7 @@ abstract class ApiTestSupport {
         return post(ADMIN, "/api/cards/" + cardId + "/" + action, Map.of("reason", "kiểm thử"));
     }
 
-    // ------------------------------------------------------------------ signed records
+    // ------------------------------------------------------------------ bản ghi có chữ ký
 
     protected static byte[] raw(Card card, long counter, TxType type, long amount, long balanceAfter, int route,
                                 int station, LocalDateTime time, int flags) {
@@ -226,13 +226,13 @@ abstract class ApiTestSupport {
                 signed(card, raw(card, counter, type, amount, balanceAfter, route, station, time, flags)));
     }
 
-    /** What a kiosk does: have the issuer sign the top-up, run it on the card, post the record. */
+    /** Việc máy bán vé làm: nhờ bên phát hành ký lệnh nạp tiền, chạy nó trên thẻ, gửi bản ghi. */
     protected Reply topUp(Card card, long counter, long amount, long balanceAfter) throws Exception {
         authorizeTopUp(card, amount, RECENT);
         return postTopUp(card, counter, amount, balanceAfter);
     }
 
-    /** Posts a TOP_UP record without asking the issuer for anything. */
+    /** Gửi bản ghi TOP_UP mà không xin bên phát hành thứ gì. */
     protected Reply postTopUp(Card card, long counter, long amount, long balanceAfter) throws Exception {
         return tx(card, counter, TxType.TOP_UP, amount, balanceAfter, 0, 0, RECENT, 0);
     }
@@ -245,7 +245,7 @@ abstract class ApiTestSupport {
         return sign(ADMIN, card.id(), CardConstants.INS_TOP_UP, topUpPayload(amount, RECENT), "TRANSFER");
     }
 
-    /** What a kiosk does: the issuer signs the purchase (a free one as an admin transfer), then the record is posted. */
+    /** Việc máy bán vé làm: bên phát hành ký lần mua (lần miễn phí là khoản chuyển của admin), rồi gửi bản ghi. */
     protected Reply buyPass(Card card, long counter, int passType, int route, long price, long balanceAfter,
                             LocalDate expiry) throws Exception {
         signPass(price == 0 ? ADMIN : KIOSK, card, passType, route, expiry, price, PASS_TIME,
@@ -263,7 +263,7 @@ abstract class ApiTestSupport {
         return sign(user, card.id(), CardConstants.INS_BUY_PASS, passPayload(type, route, expiry, price, time), purpose);
     }
 
-    /** Posts a BUY_PASS record without asking the issuer for anything. */
+    /** Gửi bản ghi BUY_PASS mà không xin bên phát hành thứ gì. */
     protected Reply postPass(Card card, long counter, int passType, int route, long price, long balanceAfter,
                              LocalDate expiry) throws Exception {
         Map<String, Object> body = signed(card, raw(card, counter, TxType.BUY_PASS, price, balanceAfter, route, 0,
@@ -274,9 +274,9 @@ abstract class ApiTestSupport {
         return post(KIOSK, "/api/transactions", body);
     }
 
-    // ------------------------------------------------------------------ card proofs
+    // ------------------------------------------------------------------ bằng chứng của thẻ
 
-    /** The card's INTERNAL_AUTH signature: P1=00 without the PIN, P1=01 (holder) after it. */
+    /** Chữ ký INTERNAL_AUTH của thẻ: P1=00 khi chưa có PIN, P1=01 (chủ thẻ) sau khi có PIN. */
     protected static byte[] internalAuth(Card card, byte[] challenge, long counter, boolean holder) {
         return holder
                 ? RsaKeys.sign(card.keys().getPrivate(), challenge, CardIds.toBytes(card.id()), CardCodec.amount(counter),
@@ -296,14 +296,14 @@ abstract class ApiTestSupport {
                 "signatureBase64", Base64.getEncoder().encodeToString(signature), "txCounter", txCounter));
     }
 
-    /** The holder enters the PIN at the kiosk; the session is then sent with every request. */
+    /** Chủ thẻ nhập PIN tại máy bán vé; sau đó phiên được gửi kèm mọi yêu cầu. */
     protected void asHolderOf(Card card, long counter) throws Exception {
         byte[] challenge = challengeFor(KIOSK, card);
         holderSession = proveHolder(KIOSK, card, challenge, internalAuth(card, challenge, counter, true), counter)
                 .expect(200).text("token");
     }
 
-    // ------------------------------------------------------------------ issuer & blacklist
+    // ------------------------------------------------------------------ bên phát hành & danh sách đen
 
     protected Reply sign(String user, String cardId, int ins, byte[] payload, String purpose) throws Exception {
         Map<String, Object> m = new HashMap<>();

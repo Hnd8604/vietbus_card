@@ -14,10 +14,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Data that lets a terminal keep working offline, plus drafts of unfinished card issuance. */
+/** Dữ liệu giúp máy quẹt tiếp tục hoạt động ngoại tuyến, cùng bản nháp của các lần phát hành thẻ chưa xong. */
 public class LocalCache {
 
-    /** What an interrupted issuance needs to continue but the chip does not store. */
+    /** Những gì lần phát hành bị gián đoạn cần để tiếp tục mà chip không lưu. */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record IssueDraft(String cardId, Long passengerId, String replacesCardId, String reason) {
     }
@@ -29,7 +29,7 @@ public class LocalCache {
 
     private final Set<String> warnings = ConcurrentHashMap.newKeySet();
 
-    /** Cache updates that failed; taps go on, but the operator must see it. */
+    /** Các lần cập nhật bộ đệm thất bại; quẹt thẻ vẫn tiếp tục, nhưng người vận hành phải thấy được. */
     public List<String> warnings() {
         return List.copyOf(warnings);
     }
@@ -39,7 +39,7 @@ public class LocalCache {
     }
 
     public LocalCache(Path dir) {
-        // Corrupt cache content is simply downloaded again.
+        // Nội dung bộ đệm hỏng chỉ đơn giản được tải lại.
         routes = new JsonFile<>(dir.resolve("routes_cache.json"),
                 t -> t.constructCollectionType(List.class, Route.class), List::of, w -> { });
         cards = new JsonFile<>(dir.resolve("cards_cache.json"),
@@ -74,7 +74,7 @@ public class LocalCache {
         });
     }
 
-    /** The backend now holds {@code counter} of the card: an offline terminal must not recover it again. */
+    /** Backend giờ đã giữ {@code counter} của thẻ: máy ngoại tuyến không được khôi phục lại nó. */
     public void delivered(String cardId, long counter) {
         Card cached = card(cardId);
         if (cached != null && cached.lastTxCounter() < counter) {
@@ -90,7 +90,7 @@ public class LocalCache {
         blacklist.update(old -> new BlacklistSnapshot(LocalDateTime.now(), List.copyOf(entries)));
     }
 
-    /** Applies what an online lookup just told about one card to the cached list. */
+    /** Áp dụng vào danh sách lưu đệm những gì một lần tra cứu trực tuyến vừa cho biết về một thẻ. */
     public void markBlacklisted(String cardId, boolean blacklisted) {
         boolean known = blacklist().entries().stream().anyMatch(e -> e.cardId().equals(cardId));
         if (known == blacklisted) {

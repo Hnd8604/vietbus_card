@@ -35,7 +35,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-/** Manages the issuer RSA-1024 key pair and signs issuer-authorized APDU challenges. */
+/** Quản lý cặp khóa RSA-1024 của bên phát hành và ký các chuỗi thử thách APDU cần bên phát hành cho phép. */
 @Service
 public class IssuerService {
 
@@ -53,7 +53,7 @@ public class IssuerService {
             CardConstants.INS_ACTIVATE, "ACTIVATE",
             CardConstants.INS_BUY_PASS, "BUY_PASS"
     );
-    /** A pass purchase or renewal adds at most this many days. */
+    /** Một lần mua hoặc gia hạn vé tháng cộng thêm tối đa chừng này ngày. */
     static final int PASS_DAYS = 30;
     private static final Duration PAYLOAD_CLOCK_TOLERANCE = Duration.ofMinutes(5);
 
@@ -113,9 +113,9 @@ public class IssuerService {
     }
 
     /**
-     * Signs {@code challenge(16) || cardId(16) || INS(1) || payload} for a registered card, if the caller's role and
-     * the card's status allow it. A signed TOP_UP leaves a voucher
-     * that its record must later match. Both signatures and refusals are journaled.
+     * Ký {@code challenge(16) || cardId(16) || INS(1) || payload} cho một thẻ đã đăng ký, nếu vai trò của bên gọi và
+     * trạng thái thẻ cho phép. Một TOP_UP đã ký để lại một phiếu
+     * mà bản ghi của nó sau này phải khớp. Cả chữ ký lẫn lần từ chối đều được ghi nhật ký.
      */
     public byte[] signCommand(String cardId, int ins, byte[] challenge, byte[] payload, String purpose) {
         return audit.audited("ISSUER_SIGN", cardId, describe(ins, payload, purpose), () -> {
@@ -175,7 +175,7 @@ public class IssuerService {
         }
     }
 
-    /** A kiosk may only bring the chip's category in line with the backend, leaving the card expiry alone. */
+    /** Máy bán vé chỉ được đưa đối tượng trên chip về khớp với backend, không đụng đến hạn thẻ. */
     private static void requireCategoryCatchUp(CardEntity card, byte[] payload) {
         boolean catchUp = card.isCategoryPendingOnChip()
                 && payload[0] == card.getCategory().code
@@ -186,7 +186,7 @@ public class IssuerService {
         }
     }
 
-    /** The card trusts the date in the payload, so a purchase or top-up may not be dated in the future. */
+    /** Thẻ tin vào ngày trong payload, nên lần mua hoặc nạp tiền không được ghi ngày ở tương lai. */
     private void requireNotAhead(LocalDateTime payloadTime) {
         if (payloadTime.isAfter(LocalDateTime.now(clock).plus(PAYLOAD_CLOCK_TOLERANCE))) {
             throw new ApiException(HttpStatus.CONFLICT, "Thời điểm trong lệnh muộn hơn giờ máy chủ quá 5 phút");
@@ -204,9 +204,9 @@ public class IssuerService {
     }
 
     /**
-     * Payload: passType(1) route(2) newExpiry(4) price(4) dateTime(6). The price must be the backend price for the
-     * card's backend category, and the expiry may add at most 30 days to the reconciled pass of the same type and
-     * route if it is still valid, otherwise to the payload date. A replaced card's pass is handed over for free.
+     * Payload: passType(1) route(2) newExpiry(4) price(4) dateTime(6). Giá phải là giá backend cho
+     * đối tượng backend của thẻ, và hạn dùng được cộng thêm tối đa 30 ngày vào vé tháng đã đối soát cùng loại và
+     * tuyến nếu vé còn hạn, nếu không thì cộng vào ngày trong payload. Vé tháng của thẻ bị thay thế được chuyển miễn phí.
      */
     private void authorizeBuyPass(CardEntity card, byte[] payload, boolean transfer) {
         requireUsable(card, "mua vé tháng");
@@ -270,7 +270,7 @@ public class IssuerService {
         };
     }
 
-    /** The payload date-time, or null if it is not a real date. */
+    /** Ngày giờ trong payload, hoặc null nếu không phải ngày có thật. */
     private static LocalDateTime topUpTime(byte[] payload) {
         return dateTime(payload, 4);
     }
@@ -295,7 +295,7 @@ public class IssuerService {
         return ins == CardConstants.INS_SET_STATUS && payload[0] != CardState.ACTIVE.code;
     }
 
-    /** Journal text. Never includes the payload itself: UNBLOCK_PIN carries a PIN. */
+    /** Nội dung nhật ký. Không bao giờ chứa chính payload: UNBLOCK_PIN mang theo PIN. */
     private static String describe(int ins, byte[] payload, String purpose) {
         String text = ISSUER_COMMANDS.getOrDefault(ins, "INS 0x" + Integer.toHexString(ins));
         if (ins == CardConstants.INS_TOP_UP && payload.length >= 4) {

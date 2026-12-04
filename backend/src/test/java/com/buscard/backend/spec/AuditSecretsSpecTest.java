@@ -17,9 +17,9 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /**
- * CLAUDE.md F9 / TASKS B8: every admin action and security event is journaled with who did it and whether it
- * succeeded ({@code {id,time,username,role,action,target,detail,success}}). Secrets (PIN payloads, tokens, passwords,
- * private keys) never appear in the journal, the logs or API responses.
+ * CLAUDE.md F9 / TASKS B8: mọi thao tác admin và sự kiện bảo mật được ghi nhật ký kèm người thực hiện và có
+ * thành công hay không ({@code {id,time,username,role,action,target,detail,success}}). Bí mật (payload PIN, token, mật khẩu,
+ * khóa riêng) không bao giờ xuất hiện trong nhật ký, log hay phản hồi API.
  */
 @ExtendWith(OutputCaptureExtension.class)
 class AuditSecretsSpecTest extends SpecSupport {
@@ -91,7 +91,7 @@ class AuditSecretsSpecTest extends SpecSupport {
         List<JsonNode> created = journaled(() -> id[0] = post(ADMIN, "/api/passengers",
                 passengerBody("Đỗ Nhật Ký", "NORMAL")).expect(200).num("id"));
         assertTrue(created.stream().anyMatch(by(ADMIN, "ADMIN", true, String.valueOf(id[0]))), created.toString());
-        asHolderOfPassenger(id[0], "NORMAL"); // Q2: a kiosk edits a passenger during their holder session
+        asHolderOfPassenger(id[0], "NORMAL"); // Q2: máy bán vé sửa hành khách trong phiên chủ thẻ của họ
         assertJournaled("passenger update by kiosk", KIOSK, "KIOSK", true, String.valueOf(id[0]),
                 () -> put(KIOSK, "/api/passengers/" + id[0], passengerBody("Đỗ Nhật Ký Mới", "NORMAL")).expect(200));
         assertJournaled("photo", ADMIN, "ADMIN", true, String.valueOf(id[0]),
@@ -145,7 +145,7 @@ class AuditSecretsSpecTest extends SpecSupport {
         List<JsonNode> failed = journaled(() -> login(TERMINAL, "nope").expect(401));
         assertTrue(failed.stream().anyMatch(e -> e.path("username").asText().equals(TERMINAL)
                 && !e.path("success").asBoolean(true)), failed.toString());
-        login(TERMINAL, "terminal123").expect(200); // reset the failure count
+        login(TERMINAL, "terminal123").expect(200); // đặt lại số lần sai
         String t = freshToken(KIOSK);
         List<JsonNode> logout = journaled(() -> callAs(t, "POST", "/api/auth/logout", null).expect(204));
         assertTrue(logout.stream().anyMatch(e -> e.path("username").asText().equals(KIOSK)
@@ -187,7 +187,7 @@ class AuditSecretsSpecTest extends SpecSupport {
         get(ADMIN, "/api/audit-logs?from=2025-02-01&to=2025-01-01").expect(400);
     }
 
-    // ------------------------------------------------------------------ secrets
+    // ------------------------------------------------------------------ bí mật
 
     @Test
     void secretsNeverReachTheJournalTheLogsOrResponses(CapturedOutput output) {
@@ -199,7 +199,7 @@ class AuditSecretsSpecTest extends SpecSupport {
         Res ok = login(ADMIN, "admin123").expect(200);
         String token = ok.text("token");
         Res signed = sign(ADMIN, c.id, INS_UNBLOCK_PIN, PIN_PAYLOAD, null).expect(200);
-        // malformed PIN payloads are refused without echoing them
+        // payload PIN sai định dạng bị từ chối mà không lặp lại nội dung
         byte[] badPin = {9, '9', '7', '5', '3', '1', '8'};
         Res refused = sign(ADMIN, c.id, INS_UNBLOCK_PIN, badPin, null).expect(400);
         Res kioskRefused = sign(KIOSK, c.id, INS_UNBLOCK_PIN, PIN_PAYLOAD, null).expect(403);

@@ -6,7 +6,7 @@ import com.buscard.desktop.net.BackendException;
 import com.buscard.desktop.net.LocalCache;
 import java.util.List;
 
-/** Routes and prices with an offline copy. */
+/** Tuyến và giá kèm bản sao ngoại tuyến. */
 public class RouteService {
 
     private final BackendClient backend;
@@ -37,7 +37,7 @@ public class RouteService {
         return cache.routes();
     }
 
-    /** Looks the route up locally, then asks the backend. Null if unknown to both. */
+    /** Tra tuyến ở cục bộ, rồi hỏi backend. Null nếu cả hai đều không biết. */
     public Route find(int routeId) {
         Route known = pick(cache.routes(), routeId);
         return known != null ? known : pick(refreshOrCached(), routeId);

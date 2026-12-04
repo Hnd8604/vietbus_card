@@ -9,12 +9,12 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * The code each route had over time, so trips and reports of a deleted route, or of a route id used again for
- * another route, show the code in force when the ride happened.
+ * Mã mà mỗi tuyến đã có theo thời gian, để chuyến đi và báo cáo của tuyến đã xóa, hoặc của id tuyến được dùng lại cho
+ * tuyến khác, hiển thị mã có hiệu lực khi chuyến đi diễn ra.
  */
 public final class RouteCodes {
 
-    /** {@code code} from {@code from} (null: always) until the next entry of the same route. */
+    /** {@code code} từ {@code from} (null: luôn luôn) đến mục kế tiếp của cùng tuyến. */
     record Entry(Instant from, String code) {
     }
 
@@ -26,7 +26,7 @@ public final class RouteCodes {
         this.zone = zone;
     }
 
-    /** The code in force at {@code time}: the first one before the route existed, the last one after it ended. */
+    /** Mã có hiệu lực lúc {@code time}: mã đầu tiên nếu trước khi tuyến tồn tại, mã cuối cùng nếu sau khi tuyến kết thúc. */
     public String at(int routeId, LocalDateTime time) {
         List<Entry> list = history.get(routeId);
         if (list == null || list.isEmpty()) {
@@ -42,7 +42,7 @@ public final class RouteCodes {
         return result;
     }
 
-    /** True if the route's code changes at some moment of {@code day}, so rows of that day need the exact time. */
+    /** True nếu mã tuyến thay đổi vào một thời điểm nào đó của {@code day}, nên các dòng của ngày đó cần thời gian chính xác. */
     public boolean changesOn(int routeId, LocalDate day) {
         List<Entry> list = history.getOrDefault(routeId, List.of());
         Instant start = day.atStartOfDay(zone).toInstant();

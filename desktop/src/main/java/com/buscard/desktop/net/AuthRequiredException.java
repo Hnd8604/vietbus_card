@@ -1,6 +1,6 @@
 package com.buscard.desktop.net;
 
-/** No token, or the token is no longer accepted (401). The operator has to log in again. */
+/** Không có token, hoặc token không còn được chấp nhận (401). Người vận hành phải đăng nhập lại. */
 public class AuthRequiredException extends BackendRejectedException {
 
     public AuthRequiredException(String message) {

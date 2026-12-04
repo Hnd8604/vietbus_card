@@ -6,15 +6,15 @@ import javacard.framework.ISOException;
 import javacard.framework.JCSystem;
 import javacard.framework.Util;
 
-/** Card lifecycle: PERSONALIZE, ACTIVATE, SET_STATUS (lock, unlock, revoke) and UPDATE_PARAMS. */
+/** Vòng đời thẻ: PERSONALIZE, ACTIVATE, SET_STATUS (khóa, mở khóa, thu hồi) và UPDATE_PARAMS. */
 final class LifecycleCommands implements AppletConstants {
 
     private LifecycleCommands() {
     }
 
     /**
-     * Data: cardId(16) cardExpiry(4) category(1) issuerModulus(128) issuerExpLen(1) issuerExp pinLen(1) pin.
-     * Generates the card key pair on-card. Response: card public key.
+     * Dữ liệu: cardId(16) cardExpiry(4) category(1) issuerModulus(128) issuerExpLen(1) issuerExp pinLen(1) pin.
+     * Sinh cặp khóa của thẻ ngay trên thẻ. Phản hồi: khóa công khai của thẻ.
      */
     static void personalize(BusCardApplet a, APDU apdu) {
         if (a.state != ST_INSTALLED) {
@@ -27,7 +27,7 @@ final class LifecycleCommands implements AppletConstants {
         if (len < (short) (CARD_ID_LEN + DATE_LEN + 1 + RSA_LEN + 1)) {
             ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
         }
-        // Validate the whole command before writing anything, so a refusal leaves the card untouched.
+        // Kiểm tra toàn bộ lệnh trước khi ghi bất cứ thứ gì, để lần từ chối không làm thay đổi thẻ.
         short idOff = o;
         short expiryOff = (short) (idOff + CARD_ID_LEN);
         short categoryOff = (short) (expiryOff + DATE_LEN);
@@ -61,7 +61,7 @@ final class LifecycleCommands implements AppletConstants {
         apdu.setOutgoingAndSend((short) 0, IdentityCommands.writeCardPublicKey(a, buf));
     }
 
-    /** Issuer-signed, empty payload. PERSONALIZED -> ACTIVE. */
+    /** Có chữ ký bên phát hành, payload rỗng. PERSONALIZED -> ACTIVE. */
     static void activate(BusCardApplet a, APDU apdu) {
         if (a.state != ST_PERSONALIZED) {
             ISOException.throwIt(ISO7816.SW_CONDITIONS_NOT_SATISFIED);
@@ -72,7 +72,7 @@ final class LifecycleCommands implements AppletConstants {
         a.state = ST_ACTIVE;
     }
 
-    /** Issuer-signed. Payload: newState(1) = ACTIVE | LOCKED | REVOKED. */
+    /** Có chữ ký bên phát hành. Payload: newState(1) = ACTIVE | LOCKED | REVOKED. */
     static void setStatus(BusCardApplet a, APDU apdu) {
         if (a.state != ST_ACTIVE && a.state != ST_LOCKED) {
             ISOException.throwIt(ISO7816.SW_CONDITIONS_NOT_SATISFIED);
@@ -86,8 +86,8 @@ final class LifecycleCommands implements AppletConstants {
         }
         if (target == ST_ACTIVE && a.state == ST_LOCKED
                 && (a.lockReason == LOCK_PIN || a.pin.getTriesRemaining() == 0)) {
-            // A blocked PIN is only lifted by UNBLOCK_PIN (new PIN), never by a plain unlock, even when an admin
-            // lock was placed on top of it.
+            // PIN bị khóa chỉ được gỡ bằng UNBLOCK_PIN (PIN mới), không bao giờ bằng mở khóa thường, kể cả khi admin
+            // đã khóa chồng lên.
             ISOException.throwIt(ISO7816.SW_CONDITIONS_NOT_SATISFIED);
         }
         JCSystem.beginTransaction();
@@ -106,7 +106,7 @@ final class LifecycleCommands implements AppletConstants {
         JCSystem.commitTransaction();
     }
 
-    /** Issuer-signed. Payload: category(1) cardExpiry(4). */
+    /** Có chữ ký bên phát hành. Payload: category(1) cardExpiry(4). */
     static void updateParams(BusCardApplet a, APDU apdu) {
         a.requireState(ST_PERSONALIZED, true);
         if (IssuerAuth.receiveIssuerCommand(a, apdu, INS_UPDATE_PARAMS) != (short) (1 + DATE_LEN)) {

@@ -26,21 +26,21 @@ import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * Delivers card-signed transactions. Each one is written to the durable queue before it is sent, and a card's
- * transactions are always sent in counter order.
+ * Gửi các giao dịch có chữ ký thẻ. Mỗi giao dịch được ghi vào hàng đợi lưu bền trước khi gửi, và các giao dịch
+ * của một thẻ luôn được gửi theo thứ tự bộ đếm.
  */
 public class TransactionService {
 
     public enum Status { ACCEPTED, QUEUED, REJECTED }
 
-    /** The chip has already executed {@code tx}, whatever the status. */
+    /** Chip đã thực hiện {@code tx}, bất kể trạng thái. */
     public record Outcome(Status status, TxRecord tx, String message) {
     }
 
     public record SyncReport(int accepted, int rejected, int remaining) {
     }
 
-    /** {@code stoppedBy}: why the card's remaining records were not sent; {@code storageError}: a failed write. */
+    /** {@code stoppedBy}: lý do các bản ghi còn lại của thẻ không được gửi; {@code storageError}: lần ghi thất bại. */
     private record FlushResult(Set<String> acceptedRaw, Map<String, String> rejectedRaw, BackendException stoppedBy,
                                String storageError) {
     }
@@ -60,7 +60,7 @@ public class TransactionService {
         return queue;
     }
 
-    /** Delivers a transaction the chip just executed. Pass fields only for BUY_PASS. Never throws for delivery. */
+    /** Gửi một giao dịch chip vừa thực hiện. Chỉ truyền các trường vé tháng với BUY_PASS. Không bao giờ ném lỗi vì việc gửi. */
     public Outcome submit(TxRecord tx, PassType passType, Integer passRoute, LocalDate passExpiry,
                           boolean tryOnline) {
         PendingTx pending = PendingTx.of(tx, passType, passRoute, passExpiry);
@@ -103,8 +103,8 @@ public class TransactionService {
     }
 
     /**
-     * Sends everything pending, card by card. A card whose record the backend fails on (5xx) does not hold back the
-     * others; only a lost connection or session stops the round.
+     * Gửi mọi thứ đang chờ, từng thẻ một. Thẻ có bản ghi bị backend lỗi (5xx) không giữ chân các thẻ
+     * khác; chỉ mất kết nối hoặc mất phiên mới dừng lượt gửi.
      */
     public SyncReport syncAll() {
         int accepted = 0;
@@ -134,8 +134,8 @@ public class TransactionService {
     }
 
     /**
-     * Re-reads the last record from the chip when the backend is behind (e.g. the app died between the chip update
-     * and the delivery).
+     * Đọc lại bản ghi gần nhất từ chip khi backend đang tụt sau (ví dụ ứng dụng chết giữa lúc cập nhật chip
+     * và lúc gửi).
      */
     public void recoverLast(BusCardClient client, CardInfo info, long backendCounter, boolean online) {
         if (info.txCounter() <= backendCounter
@@ -161,7 +161,7 @@ public class TransactionService {
         recoverLast(client, info, backendCounter, true);
     }
 
-    /** {@code extra}: a record to send in its place even if the queue could not store it. */
+    /** {@code extra}: bản ghi để gửi thay thế kể cả khi hàng đợi không lưu được nó. */
     private FlushResult flushCard(String cardId, PendingTx extra) {
         Set<String> accepted = new HashSet<>();
         Map<String, String> rejected = new HashMap<>();
@@ -190,13 +190,13 @@ public class TransactionService {
                 try {
                     queue.rejected(tx, e.status(), e.getMessage());
                 } catch (LocalStorageException storage) {
-                    // Still pending on disk: it is sent and refused again later, never lost.
+                    // Vẫn còn chờ trên đĩa: nó sẽ được gửi và bị từ chối lại sau, không bao giờ mất.
                     storageError = report(storage);
                 }
             } catch (BackendException e) {
                 return new FlushResult(accepted, rejected, e, storageError);
             } catch (LocalStorageException e) {
-                // Accepted, but the queue file could not be updated: a later resend is answered as a duplicate.
+                // Đã được chấp nhận, nhưng không cập nhật được file hàng đợi: lần gửi lại sau sẽ được trả lời là bản trùng.
                 storageError = report(e);
             }
         }
@@ -208,7 +208,7 @@ public class TransactionService {
         return e.getMessage();
     }
 
-    /** Keeps the offline copy of the card's last delivered counter current. */
+    /** Giữ bản sao ngoại tuyến của bộ đếm đã gửi gần nhất của thẻ luôn cập nhật. */
     private void delivered(PendingTx tx) {
         if (cache == null) {
             return;

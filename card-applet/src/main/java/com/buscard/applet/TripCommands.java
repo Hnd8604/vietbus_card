@@ -7,8 +7,8 @@ import javacard.framework.JCSystem;
 import javacard.framework.Util;
 
 /**
- * Boarding and alighting: TAP_IN and TAP_OUT. No PIN, for speed. FLAT routes charge at tap-in, DISTANCE routes at
- * tap-out; a valid monthly pass on the route makes the ride free; a forgotten tap-out is charged a penalty.
+ * Lên và xuống xe: TAP_IN và TAP_OUT. Không cần PIN, để nhanh. Tuyến FLAT trừ tiền khi quẹt lên, tuyến DISTANCE khi
+ * quẹt xuống; vé tháng còn hạn trên tuyến khiến chuyến đi miễn phí; quên quẹt xuống bị tính tiền phạt.
  */
 final class TripCommands implements AppletConstants {
 
@@ -16,11 +16,11 @@ final class TripCommands implements AppletConstants {
     }
 
     /**
-     * Data: route(2) station(2) dateTime(6) fare(4) penalty(4) routeMode(1) = 19 bytes.
+     * Dữ liệu: route(2) station(2) dateTime(6) fare(4) penalty(4) routeMode(1) = 19 byte.
      * <ul>
-     *   <li>FLAT route: {@code fare} is charged now (unless covered by a monthly pass).</li>
-     *   <li>DISTANCE route: nothing charged now; {@code fare} is the minimum balance required to board.</li>
-     *   <li>If the previous distance trip was never closed, {@code penalty} (max fare of that route) is charged.</li>
+     *   <li>Tuyến FLAT: trừ {@code fare} ngay (trừ khi được vé tháng bao phủ).</li>
+     *   <li>Tuyến DISTANCE: không trừ gì lúc này; {@code fare} là số dư tối thiểu để được lên xe.</li>
+     *   <li>Nếu chuyến theo chặng trước chưa từng đóng, trừ {@code penalty} (giá tối đa của tuyến đó).</li>
      * </ul>
      */
     static void tapIn(BusCardApplet a, APDU apdu) {
@@ -41,10 +41,10 @@ final class TripCommands implements AppletConstants {
         }
         a.checkNotExpired(buf, dtOff);
 
-        // FLAG_PASS_USED describes only this ride; FLAG_PENALTY marks the penalty of a forgotten trip.
+        // FLAG_PASS_USED chỉ mô tả chuyến đi này; FLAG_PENALTY đánh dấu tiền phạt của chuyến quên quẹt.
         byte txFlags = 0;
-        Util.arrayFillNonAtomic(scratch, S_AMOUNT, AMOUNT_LEN, (byte) 0); // penalty, then amount charged now
-        // The forgotten trip is judged on its own boarding date, not on the date of this tap.
+        Util.arrayFillNonAtomic(scratch, S_AMOUNT, AMOUNT_LEN, (byte) 0); // tiền phạt, rồi số tiền trừ lúc này
+        // Chuyến quên quẹt được xét theo ngày lên xe của chính nó, không theo ngày của lần quẹt này.
         if (a.onBoard != 0 && !passCovers(a, a.tripRoute, (short) 0, a.tripTime, (short) 0)) {
             Util.arrayCopyNonAtomic(buf, penaltyOff, scratch, S_AMOUNT, AMOUNT_LEN);
             txFlags |= FLAG_PENALTY;
@@ -53,12 +53,12 @@ final class TripCommands implements AppletConstants {
         if (covered) {
             txFlags |= FLAG_PASS_USED;
         }
-        // required = penalty + (fare if not covered); for DISTANCE the fare is only a balance check.
+        // required = penalty + (fare nếu không được bao phủ); với DISTANCE giá vé chỉ dùng để kiểm tra số dư.
         Util.arrayCopyNonAtomic(scratch, S_AMOUNT, scratch, S_AMOUNT2, AMOUNT_LEN);
         boolean overflow = !covered && Util32.add(scratch, S_AMOUNT, buf, fareOff, scratch, S_AMOUNT2);
         if (overflow || Util32.compare(a.balance, (short) 0, scratch, S_AMOUNT2) < 0) {
-            // "Wrong route" only when the pass is valid today but not here and the penalty alone is affordable,
-            // i.e. the pass would have made this ride possible.
+            // Chỉ báo "sai tuyến" khi vé tháng còn hạn hôm nay nhưng không dùng được ở đây và riêng tiền phạt thì đủ trả,
+            // tức là vé tháng lẽ ra đã giúp chuyến đi này thực hiện được.
             if (!covered && passValidOn(a, buf, dtOff)
                     && Util32.compare(a.balance, (short) 0, scratch, S_AMOUNT) >= 0) {
                 ISOException.throwIt(SW_PASS_WRONG_ROUTE);
@@ -80,7 +80,7 @@ final class TripCommands implements AppletConstants {
         WalletCommands.sendLastRecord(a, apdu);
     }
 
-    /** Data: route(2) station(2) dateTime(6) fare(4) = 14 bytes. Closes an open DISTANCE trip. */
+    /** Dữ liệu: route(2) station(2) dateTime(6) fare(4) = 14 byte. Đóng chuyến DISTANCE đang mở. */
     static void tapOut(BusCardApplet a, APDU apdu) {
         a.requireActive();
         byte[] buf = apdu.getBuffer();
@@ -96,8 +96,8 @@ final class TripCommands implements AppletConstants {
             ISOException.throwIt(SW_NOT_ON_BOARD);
         }
         byte txFlags = 0;
-        // Coverage is decided by the boarding date, as for a forgotten tap-out: a trip boarded on the pass's
-        // last day stays free when it is closed after midnight.
+        // Việc bao phủ được quyết định theo ngày lên xe, như với chuyến quên quẹt: chuyến lên xe vào ngày cuối
+        // của vé tháng vẫn miễn phí khi đóng sau nửa đêm.
         if (passCovers(a, a.tripRoute, (short) 0, a.tripTime, (short) 0)) {
             txFlags = FLAG_PASS_USED;
             Util.arrayFillNonAtomic(scratch, S_AMOUNT, AMOUNT_LEN, (byte) 0);
@@ -115,13 +115,13 @@ final class TripCommands implements AppletConstants {
         WalletCommands.sendLastRecord(a, apdu);
     }
 
-    /** True if a monthly pass is valid on {@code date} for the given route. */
+    /** True nếu vé tháng còn hiệu lực vào {@code date} cho tuyến đã cho. */
     private static boolean passCovers(BusCardApplet a, byte[] route, short routeOff, byte[] date, short dateOff) {
         return passValidOn(a, date, dateOff) && (a.passType == PASS_INTERLINE
                 || Util.arrayCompare(route, routeOff, a.passRoute, (short) 0, (short) 2) == 0);
     }
 
-    /** True if the card holds a monthly pass (of any route) that is still valid on {@code date}. */
+    /** True nếu thẻ có vé tháng (của tuyến bất kỳ) vẫn còn hiệu lực vào {@code date}. */
     private static boolean passValidOn(BusCardApplet a, byte[] date, short dateOff) {
         return a.passType != PASS_NONE && Util32.compare(date, dateOff, a.passExpiry, (short) 0) <= 0;
     }

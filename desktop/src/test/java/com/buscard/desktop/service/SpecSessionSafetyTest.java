@@ -30,8 +30,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Card removed in the middle of every service operation, PIN sessions bound to one card, PIN try counting (spec 2) and
- * PINs kept out of logs and local files.
+ * Thẻ bị rút giữa mọi thao tác service, phiên PIN gắn với một thẻ, đếm số lần thử PIN (đặc tả 2) và
+ * PIN không lọt vào log và file cục bộ.
  */
 class SpecSessionSafetyTest extends SpecSupport {
 
@@ -46,18 +46,18 @@ class SpecSessionSafetyTest extends SpecSupport {
         return b;
     }
 
-    /** Re-inserts the card and makes the "next online contact" a kiosk would make; returns the fresh client. */
+    /** Cắm lại thẻ và thực hiện "lần tiếp xúc trực tuyến kế tiếp" như máy bán vé sẽ làm; trả về client mới. */
     private BusCardClient reinsertAndContact(String slot) {
         app.slots.insertSavedSimulatedCard(slot);
         BusCardClient c = app.slots.getClient();
         app.transactions.syncAll();
-        app.kiosk.planPass(c, PassType.INTERLINE, null, TODAY); // verifies the card online, recovers the last record
+        app.kiosk.planPass(c, PassType.INTERLINE, null, TODAY); // xác minh thẻ trực tuyến, khôi phục bản ghi gần nhất
         return c;
     }
 
     /**
-     * Runs {@code op} with the card lost at the 1st, 2nd, ... exchange, before or after the chip executed it, until the
-     * operation completes without reaching the fault. After each attempt the money ledger must still balance.
+     * Chạy {@code op} với thẻ bị mất ở lần trao đổi thứ 1, thứ 2, ..., trước hoặc sau khi chip thực hiện, cho đến khi
+     * thao tác hoàn tất mà không chạm tới lỗi. Sau mỗi lần thử, sổ cái tiền vẫn phải cân.
      */
     private int everyExchange(String slot, boolean after, Consumer<BusCardClient> op) {
         int n = 1;
@@ -66,7 +66,7 @@ class SpecSessionSafetyTest extends SpecSupport {
             try {
                 op.accept(f.client);
             } catch (RuntimeException expectedOrNot) {
-                // the operator sees an error; what matters is the state that is left
+                // người vận hành thấy lỗi; điều quan trọng là trạng thái còn lại
             }
             BusCardClient c = reinsertAndContact(slot);
             assertLedger(slot, c.getInfo());
@@ -83,7 +83,7 @@ class SpecSessionSafetyTest extends SpecSupport {
         issued("BC01", Category.NORMAL, 10_000);
         int steps = everyExchange("BC01", after, c -> app.kiosk.topUp(c, "1000", PIN, AT));
         assertTrue(steps > 3);
-        // Every credit on the chip is backed by a signed ticket, and every ticket used at most once.
+        // Mọi khoản cộng trên chip đều có phiếu đã ký làm căn cứ, và mỗi phiếu được dùng tối đa một lần.
         assertTrue(server.anomalies.isEmpty(), server.anomalies.toString());
     }
 
@@ -122,7 +122,7 @@ class SpecSessionSafetyTest extends SpecSupport {
             String current = workingPin();
             String next = current.equals(PIN) ? "24680" : PIN;
             if (n == 3) {
-                app.kiosk.changePin(f.client, current, next); // VERIFY_PIN and CHANGE_PIN: two exchanges
+                app.kiosk.changePin(f.client, current, next); // VERIFY_PIN và CHANGE_PIN: hai lần trao đổi
                 assertFalse(f.fired());
                 return;
             }
@@ -135,7 +135,7 @@ class SpecSessionSafetyTest extends SpecSupport {
         }
     }
 
-    /** Which of the two PINs opens the card (consumes no try when right, resets tries). */
+    /** PIN nào trong hai PIN mở được thẻ (đúng thì không tốn lượt thử, và đặt lại số lượt). */
     private String workingPin() {
         BusCardClient c = app.slots.getClient();
         for (String p : new String[] {PIN, "24680"}) {
@@ -144,7 +144,7 @@ class SpecSessionSafetyTest extends SpecSupport {
                 c.select();
                 return p;
             } catch (CardStatusException e) {
-                // wrong one; the correct one below resets the counter
+                // PIN sai; PIN đúng bên dưới đặt lại bộ đếm
             }
         }
         throw new AssertionError("no PIN opens the card");
@@ -176,7 +176,7 @@ class SpecSessionSafetyTest extends SpecSupport {
         throw new AssertionError("save never completed");
     }
 
-    // ------------------------------------------------------------------ PIN session bound to the card
+    // ------------------------------------------------------------------ phiên PIN gắn với thẻ
 
     @Test
     void unlockedSessionDoesNotFollowTheCardOutOfTheSlotNorToAnotherCard() {
@@ -201,7 +201,7 @@ class SpecSessionSafetyTest extends SpecSupport {
         assertEquals(0x6982, assertThrows(CardStatusException.class, again::readProfile).sw());
     }
 
-    // ------------------------------------------------------------------ PIN try counting
+    // ------------------------------------------------------------------ đếm số lần thử PIN
 
     @Test
     void wrongPinsAreCountedMalformedOnesAreNotAndARightOneResets() {
@@ -247,7 +247,7 @@ class SpecSessionSafetyTest extends SpecSupport {
         assertEquals("PIN", server.cards.get("BC01").lockReason);
     }
 
-    // ------------------------------------------------------------------ PIN never in logs or on disk
+    // ------------------------------------------------------------------ PIN không bao giờ có trong log hay trên đĩa
 
     @Test
     void pinsNeverReachTheApduLogTheConsoleOrLocalFiles() throws Exception {
@@ -275,7 +275,7 @@ class SpecSessionSafetyTest extends SpecSupport {
             app.admin.resetPin(card, third);
             app.profiles.unlock(card, third);
             server.setDown(true);
-            in(card, 1, 0, AT); // queued offline
+            in(card, 1, 0, AT); // xếp hàng ngoại tuyến
             app.slots.eject();
         } finally {
             System.setOut(out);
@@ -286,7 +286,7 @@ class SpecSessionSafetyTest extends SpecSupport {
         haystacks.addAll(messages);
         List<Path> files;
         try (Stream<Path> walk = Files.walk(dir)) {
-            // The simulated chip's own EEPROM image is the card itself and is excluded.
+            // Ảnh EEPROM của chính chip mô phỏng là bản thân thẻ nên được loại trừ.
             files = walk.filter(Files::isRegularFile)
                     .filter(f -> !f.getFileName().toString().matches("[0-9A-Fa-f]{10,}")).toList();
         }

@@ -45,9 +45,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
 /**
- * Spec-derived API tests over real HTTP against a random-port server with the real security chain. Cards are
- * simulated by software RSA-1024 key pairs that sign records in the card's 40-byte layout, encoded here
- * independently of the production codec.
+ * Test API rút ra từ đặc tả, qua HTTP thật với server cổng ngẫu nhiên và chuỗi bảo mật thật. Thẻ được
+ * mô phỏng bằng cặp khóa RSA-1024 phần mềm, ký bản ghi theo bố cục 40 byte của thẻ, được mã hóa ở đây
+ * độc lập với codec của mã sản phẩm.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         classes = {BusCardBackendApplication.class, SpecClockConfig.class})
@@ -57,7 +57,7 @@ abstract class SpecSupport {
     static final String KIOSK = "kiosk";
     static final String TERMINAL = "terminal";
 
-    // Card wire constants (applet protocol), written out here rather than imported.
+    // Hằng số giao thức thẻ (giao thức applet), viết lại ở đây thay vì import.
     static final int TOP_UP = 1;
     static final int TAP_IN = 2;
     static final int TAP_OUT = 3;
@@ -76,7 +76,7 @@ abstract class SpecSupport {
     static final int CHIP_LOCKED = 4;
     static final int CHIP_REVOKED = 5;
 
-    /** Seeded routes (GET /api/routes "giữ như hiện có"). */
+    /** Các tuyến tạo sẵn (GET /api/routes "giữ như hiện có"). */
     static final int FLAT_ROUTE = 1;
     static final int DISTANCE_ROUTE = 86;
 
@@ -89,7 +89,7 @@ abstract class SpecSupport {
     @LocalServerPort
     protected int port;
 
-    /** Q2: while set, sent as {@code X-Card-Session} (the holder's PIN proved at the kiosk). */
+    /** Q2: khi đã đặt, gửi dưới dạng {@code X-Card-Session} (PIN của chủ thẻ đã được xác thực tại máy bán vé). */
     String cardSession;
 
     @Autowired
@@ -99,12 +99,12 @@ abstract class SpecSupport {
     void restoreClock() {
         if (clock.moved()) {
             clock.reset();
-            // Logging in while the clock was moved purges tokens that look expired at that time.
+            // Đăng nhập khi đồng hồ đã bị dời sẽ xóa các token trông như đã hết hạn tại thời điểm đó.
             TOKENS.keySet().removeIf(k -> k.startsWith(port + ":"));
         }
     }
 
-    /** Moves the server clock and forgets cached tokens, which may not be valid at that time. */
+    /** Dời đồng hồ server và quên các token đã lưu đệm, vì chúng có thể không hợp lệ tại thời điểm đó. */
     void travelTo(LocalDateTime local) {
         clock.freezeAt(local);
         TOKENS.keySet().removeIf(k -> k.startsWith(port + ":"));
@@ -210,7 +210,7 @@ abstract class SpecSupport {
         return callAs(null, "POST", "/api/auth/login", m);
     }
 
-    /** A cached token for one of the seeded operators. */
+    /** Token lưu đệm cho một trong các người vận hành tạo sẵn. */
     String token(String user) {
         return TOKENS.computeIfAbsent(port + ":" + user, k -> freshToken(user));
     }
@@ -219,7 +219,7 @@ abstract class SpecSupport {
         return login(user, user + "123").expect(200).text("token");
     }
 
-    /** Runs {@code n} calls at once and returns their results in index order. */
+    /** Chạy {@code n} lời gọi cùng lúc và trả về kết quả theo thứ tự chỉ số. */
     static <T> List<T> concurrently(int n, IntFunction<Callable<T>> task) throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(n);
         try {
@@ -243,9 +243,9 @@ abstract class SpecSupport {
         }
     }
 
-    // ------------------------------------------------------------------ time
+    // ------------------------------------------------------------------ thời gian
 
-    /** Card clocks have minute precision. */
+    /** Đồng hồ thẻ chính xác đến phút. */
     LocalDateTime now() {
         return LocalDateTime.now(clock).truncatedTo(ChronoUnit.MINUTES);
     }
@@ -254,7 +254,7 @@ abstract class SpecSupport {
         return LocalDate.now(clock);
     }
 
-    // ------------------------------------------------------------------ fixtures
+    // ------------------------------------------------------------------ dữ liệu mẫu
 
     static String newCardId() {
         return String.format("SP%06d%04d", SEQ.incrementAndGet(), RANDOM.nextInt(10_000));
@@ -287,7 +287,7 @@ abstract class SpecSupport {
         return m;
     }
 
-    /** Registered with a passenger of that category, not activated. */
+    /** Đã đăng ký với hành khách thuộc đối tượng đó, chưa kích hoạt. */
     SimCard newCard(String category) {
         return newCard(category, today().plusYears(2));
     }
@@ -374,7 +374,7 @@ abstract class SpecSupport {
         return a != null && List.of(a.split(",")).contains(code);
     }
 
-    // ------------------------------------------------------------------ issuer
+    // ------------------------------------------------------------------ bên phát hành
 
     static byte[] topUpPayload(long amount, LocalDateTime t) {
         ByteBuffer b = ByteBuffer.allocate(10);
@@ -413,13 +413,13 @@ abstract class SpecSupport {
         return b.array();
     }
 
-    /** Q2: a pass purchase must be signed by the issuer, like a top-up. */
+    /** Q2: lần mua vé tháng phải được bên phát hành ký, giống như nạp tiền. */
     Res signPass(String user, String cardId, int type, int route, LocalDate expiry, long price, LocalDateTime t,
                  String purpose) {
         return sign(user, cardId, INS_BUY_PASS, passPayload(type, route, expiry, price, t), purpose);
     }
 
-    /** Q2: the holder enters the PIN; the card signs INTERNAL_AUTH P1=01 over a backend challenge. */
+    /** Q2: chủ thẻ nhập PIN; thẻ ký INTERNAL_AUTH P1=01 trên chuỗi thử thách của backend. */
     void asHolderOf(SimCard c) {
         byte[] ch = Base64.getDecoder().decode(get(KIOSK, "/api/cards/" + c.id + "/challenge").expect(200)
                 .text("challengeBase64"));
@@ -430,7 +430,7 @@ abstract class SpecSupport {
                 .text("token");
     }
 
-    /** Q2: a kiosk reaches a passenger through a holder session on one of their cards. */
+    /** Q2: máy bán vé truy cập hành khách qua phiên chủ thẻ trên một trong các thẻ của người đó. */
     SimCard asHolderOfPassenger(long passengerId, String category) {
         SimCard c = new SimCard(newCardId());
         post(ADMIN, "/api/cards", cardBody(c, category, passengerId, today().plusYears(1))).expect(200);
@@ -443,13 +443,13 @@ abstract class SpecSupport {
         return sign(user, cardId, INS_TOP_UP, topUpPayload(amount, t), null);
     }
 
-    /** What a kiosk does: the issuer signs the TOP_UP, the card runs it, the record is posted. */
+    /** Việc máy bán vé làm: bên phát hành ký TOP_UP, thẻ chạy nó, bản ghi được gửi lên. */
     Res topUp(SimCard c, long amount, LocalDateTime t) {
         signTopUp(KIOSK, c.id, amount, t).expect(200);
         return postRec(KIOSK, c.next(TOP_UP, amount, 0, 0, t, 0));
     }
 
-    // ------------------------------------------------------------------ records
+    // ------------------------------------------------------------------ bản ghi
 
     static String b64(byte[] b) {
         return Base64.getEncoder().encodeToString(b);
@@ -493,7 +493,7 @@ abstract class SpecSupport {
         }
     }
 
-    /** A signed record as the card would emit it. */
+    /** Bản ghi có chữ ký đúng như thẻ sẽ phát ra. */
     record Rec(long counter, long balanceAfter, byte[] raw, byte[] sig) {
         Map<String, Object> body() {
             Map<String, Object> m = new HashMap<>();
@@ -515,7 +515,7 @@ abstract class SpecSupport {
         return post(user, "/api/transactions", m);
     }
 
-    /** A software stand-in for one chip: own key pair, balance and counter, nothing else. */
+    /** Bản thay thế bằng phần mềm cho một chip: cặp khóa, số dư và bộ đếm riêng, không gì khác. */
     static final class SimCard {
         final String id;
         final KeyPair keys;
@@ -536,7 +536,7 @@ abstract class SpecSupport {
             return b64(keys.getPublic().getEncoded());
         }
 
-        /** Runs one operation on the chip: credits TOP_UP, debits everything else. */
+        /** Chạy một thao tác trên chip: TOP_UP thì cộng, mọi thứ khác thì trừ. */
         Rec next(int type, long amount, int route, int station, LocalDateTime t, int flags) {
             long after = type == TOP_UP ? balance + amount : balance - amount;
             if (after < 0) {
@@ -547,7 +547,7 @@ abstract class SpecSupport {
             return signedRec(counter, type, amount, after, route, station, t, flags);
         }
 
-        /** Any content, signed with this card's key, without touching the simulated state. */
+        /** Nội dung bất kỳ, ký bằng khóa của thẻ này, không đụng đến trạng thái mô phỏng. */
         Rec signedRec(long counter, int type, long amount, long after, int route, int station, LocalDateTime t,
                       int flags) {
             byte[] raw = encode(id, counter, type, amount, after, route, station, t, flags);
@@ -555,14 +555,14 @@ abstract class SpecSupport {
         }
     }
 
-    // ------------------------------------------------------------------ audit
+    // ------------------------------------------------------------------ kiểm toán
 
     long maxAuditId() {
         JsonNode items = get(ADMIN, "/api/audit-logs?page=0&size=1").expect(200).at("items");
         return items.isEmpty() ? 0 : items.get(0).path("id").asLong();
     }
 
-    /** Audit entries with an id above {@code afterId}, newest first. */
+    /** Các mục kiểm toán có id lớn hơn {@code afterId}, mới nhất trước. */
     List<JsonNode> auditSince(long afterId) {
         List<JsonNode> out = new ArrayList<>();
         for (int page = 0; ; page++) {

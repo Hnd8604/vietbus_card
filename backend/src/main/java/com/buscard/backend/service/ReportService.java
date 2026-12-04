@@ -18,7 +18,7 @@ import java.util.function.ToLongFunction;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Ridership and revenue statistics. Money is counted on the day the card was charged. */
+/** Thống kê lượt khách và doanh thu. Tiền được tính vào ngày thẻ bị trừ. */
 @Service
 @Transactional(readOnly = true)
 public class ReportService {
@@ -36,7 +36,7 @@ public class ReportService {
                           long topUpTotal, long activeCards, long blacklistedCards, long anomalies) {
     }
 
-    /** A report row: one route on one day, split by code on a day the route's code changed. */
+    /** Một dòng báo cáo: một tuyến trong một ngày, tách theo mã tuyến vào ngày mã tuyến thay đổi. */
     private record Key(LocalDate date, int routeId, String code) implements Comparable<Key> {
         private static final Comparator<Key> ORDER = Comparator.comparing(Key::date).thenComparingInt(Key::routeId)
                 .thenComparing(Key::code, Comparator.nullsFirst(Comparator.naturalOrder()));
@@ -58,7 +58,7 @@ public class ReportService {
         private long passRides;
     }
 
-    /** The records behind one aggregated row. */
+    /** Các bản ghi đứng sau một dòng tổng hợp. */
     private interface Detail {
         List<TransactionEntity> find(int route, LocalDateTime start, LocalDateTime end);
     }
@@ -78,7 +78,7 @@ public class ReportService {
         this.cards = cards;
     }
 
-    /** Route codes are the ones in force when the ride happened, also for deleted or re-created routes. */
+    /** Mã tuyến là mã có hiệu lực khi chuyến đi diễn ra, kể cả với tuyến đã xóa hoặc được tạo lại. */
     public List<Ridership> ridership(LocalDate from, LocalDate to, Integer routeId) {
         RouteCodes codes = routeHistory.codes();
         Map<Key, Counts> counts = new TreeMap<>();
@@ -169,7 +169,7 @@ public class ReportService {
         return (from == null ? LocalDate.of(1970, 1, 1) : from).atStartOfDay();
     }
 
-    /** Exclusive. */
+    /** Không bao gồm. */
     private static LocalDateTime end(LocalDate to) {
         return (to == null ? LocalDate.of(9999, 1, 1) : to.plusDays(1)).atStartOfDay();
     }

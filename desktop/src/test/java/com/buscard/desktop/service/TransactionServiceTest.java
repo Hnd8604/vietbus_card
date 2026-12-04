@@ -74,7 +74,7 @@ class TransactionServiceTest extends DesktopTest {
         assertEquals(1, restarted.rejected().size());
         assertEquals(409, restarted.rejected().get(0).status());
         assertEquals(2, restarted.rejected().get(0).tx().txCounter());
-        // Retried after the cause was fixed.
+        // Thử lại sau khi nguyên nhân đã được khắc phục.
         app.queue.retry(app.queue.rejected().get(0));
         assertEquals(new SyncReport(1, 0, 0), app.transactions.syncAll());
         assertTrue(server.accepted.containsKey("BC01#2"));
@@ -134,7 +134,7 @@ class TransactionServiceTest extends DesktopTest {
     void unsavedQueueIsReportedToTheOperator() throws Exception {
         BusCardClient card = issued("BC01", Category.NORMAL, 100_000);
         server.setDown(true);
-        // The queue file cannot be replaced: a non-empty directory sits in its place.
+        // Không thay được file hàng đợi: một thư mục không rỗng nằm ở vị trí đó.
         java.nio.file.Files.deleteIfExists(dir.resolve("pending_tx_queue.json"));
         java.nio.file.Files.createDirectories(dir.resolve("pending_tx_queue.json/x"));
         Outcome outcome = app.transactions.submit(chipTap(card), true);
@@ -149,7 +149,7 @@ class TransactionServiceTest extends DesktopTest {
     @Test
     void recordLostBeforeDeliveryIsRecoveredFromTheChip() {
         BusCardClient card = issued("BC01", Category.NORMAL, 100_000);
-        chipTap(card); // the app "dies" before submitting this one
+        chipTap(card); // ứng dụng "chết" trước khi gửi bản ghi này
         TapResult next = app.terminal.tapIn(card, route(1), station(1, 0), NOW);
         assertTrue(next.accepted());
         assertTrue(server.accepted.containsKey("BC01#2"));

@@ -15,8 +15,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CopyOnWriteArraySet;
 
 /**
- * Durable store of card-signed transactions the backend has not accepted yet. A transaction leaves the pending list
- * only when it was accepted, or moves to the rejected list; nothing is ever deleted otherwise.
+ * Kho lưu bền các giao dịch có chữ ký thẻ mà backend chưa chấp nhận. Giao dịch chỉ rời danh sách chờ
+ * khi đã được chấp nhận, hoặc chuyển sang danh sách bị từ chối; ngoài ra không bao giờ xóa gì.
  */
 public class OfflineTxQueue {
 
@@ -32,7 +32,7 @@ public class OfflineTxQueue {
                     LocalDateTime.now());
         }
 
-        /** Same card record. Two records sharing a counter but not their content are both kept (cloned card). */
+        /** Cùng một bản ghi thẻ. Hai bản ghi chung bộ đếm nhưng khác nội dung đều được giữ (thẻ sao chép). */
         boolean sameRecord(PendingTx other) {
             return rawBase64.equals(other.rawBase64);
         }
@@ -44,7 +44,7 @@ public class OfflineTxQueue {
 
     private final JsonFile<List<PendingTx>> pendingFile;
     private final JsonFile<List<RejectedTx>> rejectedFile;
-    /** Transactions whose write to disk failed; retried with every later write. */
+    /** Các giao dịch ghi xuống đĩa thất bại; được thử lại ở mỗi lần ghi sau. */
     private final List<PendingTx> unsaved = new ArrayList<>();
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
     private final Set<String> warnings = new CopyOnWriteArraySet<>();
@@ -60,17 +60,17 @@ public class OfflineTxQueue {
         listeners.add(listener);
     }
 
-    /** Problems the operator must know about (e.g. a corrupt file that was set aside). */
+    /** Các vấn đề người vận hành phải biết (ví dụ một file hỏng đã được để sang một bên). */
     public List<String> warnings() {
         return List.copyOf(warnings);
     }
 
-    /** Records a storage problem the operator has to see. */
+    /** Ghi nhận một vấn đề lưu trữ mà người vận hành phải thấy. */
     public void warn(String message) {
         warnings.add(message);
     }
 
-    /** @throws LocalStorageException if it is only held in memory; it is still part of {@link #pending()}. */
+    /** @throws LocalStorageException nếu nó chỉ được giữ trong bộ nhớ; nó vẫn là một phần của {@link #pending()}. */
     public synchronized void enqueue(PendingTx tx) {
         if (unsaved.stream().noneMatch(tx::sameRecord)) {
             unsaved.add(tx);
@@ -92,7 +92,7 @@ public class OfflineTxQueue {
         return all;
     }
 
-    /** Pending transactions of one card in counter order. */
+    /** Các giao dịch chờ của một thẻ theo thứ tự bộ đếm. */
     public List<PendingTx> pendingFor(String cardId) {
         return pending().stream().filter(t -> t.cardId().equals(cardId))
                 .sorted(Comparator.comparingLong(PendingTx::txCounter)).toList();
@@ -102,14 +102,14 @@ public class OfflineTxQueue {
         return pending().size();
     }
 
-    /** The backend accepted {@code tx}. */
+    /** Backend đã chấp nhận {@code tx}. */
     public synchronized void accepted(PendingTx tx) {
         unsaved.removeIf(tx::sameRecord);
         writePending(tx);
         changed();
     }
 
-    /** The backend refused {@code tx}: keep it, visibly, in the rejected list. */
+    /** Backend đã từ chối {@code tx}: giữ nó, một cách nhìn thấy được, trong danh sách bị từ chối. */
     public synchronized void rejected(PendingTx tx, int status, String reason) {
         rejectedFile.update(list -> {
             List<RejectedTx> out = new ArrayList<>(list);
@@ -126,7 +126,7 @@ public class OfflineTxQueue {
         return rejectedFile.read();
     }
 
-    /** Puts a rejected transaction back into the pending list (e.g. after the card has been registered). */
+    /** Đưa một giao dịch bị từ chối trở lại danh sách chờ (ví dụ sau khi thẻ đã được đăng ký). */
     public synchronized void retry(RejectedTx rejected) {
         enqueue(rejected.tx());
         rejectedFile.update(list -> {

@@ -10,7 +10,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 
-/** System activity log. */
+/** Nhật ký hoạt động hệ thống. */
 public final class AuditPanel extends JPanel {
 
     private final AppContext app;

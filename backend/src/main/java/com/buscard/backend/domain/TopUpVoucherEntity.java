@@ -18,8 +18,8 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * One TOP_UP or BUY_PASS signature handed out by the issuer. The card challenge is single-use, so it can run at most
- * once.
+ * Một chữ ký TOP_UP hoặc BUY_PASS do bên phát hành cấp. Chuỗi thử thách của thẻ chỉ dùng một lần, nên nó chạy được
+ * tối đa một lần.
  */
 @Entity
 @Table(name = "top_up_vouchers", indexes = @Index(name = "ix_voucher_card", columnList = "card_id"))
@@ -43,7 +43,7 @@ public class TopUpVoucherEntity {
     @Column(nullable = false)
     private long amount;
 
-    /** The date-time in the signed payload, which the card copies into its record. */
+    /** Ngày giờ trong payload đã ký, được thẻ chép vào bản ghi của nó. */
     @Column(name = "payload_time", nullable = false)
     private LocalDateTime payloadTime;
 
@@ -90,7 +90,7 @@ public class TopUpVoucherEntity {
         this.createdAt = now;
     }
 
-    /** A BUY_PASS voucher. */
+    /** Một phiếu BUY_PASS. */
     public TopUpVoucherEntity(String cardId, long price, LocalDateTime payloadTime, boolean transfer, PassType type,
                               int route, LocalDate expiry, Instant now) {
         this(cardId, price, payloadTime, transfer, now);

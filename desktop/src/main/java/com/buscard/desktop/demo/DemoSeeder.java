@@ -38,28 +38,28 @@ import java.util.Random;
 import javax.imageio.ImageIO;
 
 /**
- * Fills an empty system with a week of demo data by driving the real desktop services against the real backend
- * and real JCardSim cards, exactly as the Admin, ticket kiosk and on-bus validator would. Every balance and counter
- * at the backend therefore comes from records signed by the cards, and reconciliation must find no anomaly.
+ * Đổ một tuần dữ liệu demo vào hệ thống trống bằng cách chạy các service desktop thật với backend thật
+ * và thẻ JCardSim thật, đúng như Admin, máy bán vé và máy quẹt trên xe sẽ làm. Vì vậy mọi số dư và bộ đếm
+ * ở backend đều đến từ bản ghi do thẻ ký, và việc đối soát không được tìm thấy bất thường nào.
  *
- * <p>Arguments: {@code <backendUrl> <cardsDir> <workDir>}. {@code cardsDir} is where the desktop app looks for
- * simulated cards ({@code slot_1..3} plus one folder per extra card); {@code workDir} holds the throwaway caches of
- * the three simulated machines. Passwords come from {@code BUSCARD_*_PASSWORD}, defaulting to the demo ones.
+ * <p>Tham số: {@code <backendUrl> <cardsDir> <workDir>}. {@code cardsDir} là nơi ứng dụng desktop tìm
+ * thẻ mô phỏng ({@code slot_1..3} cùng một thư mục cho mỗi thẻ thêm); {@code workDir} chứa bộ đệm dùng xong bỏ của
+ * ba máy mô phỏng. Mật khẩu lấy từ {@code BUSCARD_*_PASSWORD}, mặc định là mật khẩu demo.
  *
- * <p>The random generator has a fixed seed, so the same day produces the same data.
+ * <p>Bộ sinh ngẫu nhiên có seed cố định, nên cùng một ngày cho ra cùng dữ liệu.
  */
 public final class DemoSeeder {
 
     static final String PIN = "123456";
     static final int DAYS = 7;
-    /** A card without top-ups stops riding below this: a student still pays route 01/32, not route 86. */
+    /** Thẻ không được nạp thêm ngừng đi xe khi xuống dưới mức này: học sinh vẫn trả được tuyến 01/32, không trả được tuyến 86. */
     static final long LOW_CARD_FLOOR = 8_000;
 
     private static final int R1 = 1;
     private static final int R32 = 32;
     private static final int R86 = 86;
 
-    /** How a passenger travels during the week. */
+    /** Cách một hành khách đi lại trong tuần. */
     record Plan(int[] routes, double weekdayRate, double weekendRate, long firstTopUp, long topUpBelow,
                 long topUpAmount, PassType pass, int passRoute) {
 
@@ -71,7 +71,7 @@ public final class DemoSeeder {
             return new Plan(routes, weekday, weekend, firstTopUp, topUpBelow, topUpAmount, pass, passRoute);
         }
 
-        /** Never topped up again: rides only while the balance lasts. */
+        /** Không bao giờ nạp thêm: chỉ đi khi số dư còn đủ. */
         Plan noTopUps() {
             return new Plan(routes, weekdayRate, weekendRate, firstTopUp, 0, 0, pass, passRoute);
         }
@@ -81,7 +81,7 @@ public final class DemoSeeder {
         }
     }
 
-    /** What the admin does to the card once its week of rides is recorded. */
+    /** Việc admin làm với thẻ sau khi đã ghi nhận một tuần đi xe của nó. */
     enum Ending { NONE, LOCK, LOST, BLACKLIST }
 
     record Person(String slot, String cardId, String name, LocalDate dob, String phone, Category category,
@@ -157,7 +157,7 @@ public final class DemoSeeder {
         return verify(riders);
     }
 
-    // ================================================================== cast
+    // ================================================================== nhân vật
 
     private List<Person> cast() {
         LocalDate expiry = today.plusYears(5);
@@ -200,9 +200,9 @@ public final class DemoSeeder {
                         Category.ELDERLY, null, today.minusDays(1), Ending.NONE, "thẻ đã hết hạn hôm qua"));
     }
 
-    // ================================================================== issuing
+    // ================================================================== phát hành
 
-    /** One card and what is known of it while the week is simulated. */
+    /** Một thẻ và những gì biết về nó trong khi mô phỏng tuần. */
     final class Rider {
         final Person person;
         final SimCard card;
@@ -234,9 +234,9 @@ public final class DemoSeeder {
         System.out.printf("  (chưa có thẻ) %s: dùng để demo phát hành thẻ vào slot_3%n", name);
     }
 
-    // ================================================================== the week
+    // ================================================================== tuần mô phỏng
 
-    /** Something a card does at a given time; all events run in time order. */
+    /** Việc một thẻ làm vào một thời điểm; mọi sự kiện chạy theo thứ tự thời gian. */
     record Event(LocalDateTime at, int order, Runnable action) {
         void run() {
             action.run();
@@ -264,7 +264,7 @@ public final class DemoSeeder {
                 LocalTime[] slots = {LocalTime.of(6, 30), LocalTime.of(11, 0), LocalTime.of(16, 30)};
                 int[] spread = {120, 150, 120};
                 for (int i = 0; i < slots.length; i++) {
-                    // morning and evening rides are the rule, a midday ride the exception
+                    // chuyến sáng và chiều là thường lệ, chuyến buổi trưa là ngoại lệ
                     double chance = i == 1 ? rate * 0.25 : rate;
                     if (random.nextDouble() >= chance) {
                         continue;
@@ -272,7 +272,7 @@ public final class DemoSeeder {
                     LocalDateTime at = day.atTime(slots[i]).plusMinutes(random.nextInt(spread[i]));
                     int route = plan.routes()[random.nextInt(plan.routes().length)];
                     if (at.plusHours(1).isAfter(cutoff)) {
-                        continue; // not in the future, and a distance trip must have ended by now
+                        continue; // không ở tương lai, và chuyến theo chặng phải kết thúc trước lúc này
                     }
                     events.add(new Event(at, order++, () -> ride(r, route, at)));
                 }
@@ -291,7 +291,7 @@ public final class DemoSeeder {
         CardInfo info = c.getInfo();
         boolean hasPass = info.hasValidPass(at.toLocalDate());
         boolean passRide = hasPass && (info.passType() == PassType.INTERLINE || info.passRoute() == routeId);
-        // a pass for another route: the passenger agrees to pay this ride from the wallet
+        // vé tháng của tuyến khác: hành khách đồng ý trả chuyến này bằng ví
         boolean wallet = hasPass && !passRide;
         long worst = route.maxFare();
         if (!passRide && info.balance() < worst + 5_000) {
@@ -301,7 +301,7 @@ public final class DemoSeeder {
                 c = r.card.insertInto(terminal);
             } else if (info.balance() < LOW_CARD_FLOOR) {
                 r.card.eject();
-                return; // the low-balance card keeps enough for a cheap flat ride but not for route 86
+                return; // thẻ số dư thấp giữ đủ cho một chuyến đồng hạng rẻ nhưng không đủ cho tuyến 86
             }
         }
         if (route.mode().name().equals("DISTANCE")) {
@@ -359,7 +359,7 @@ public final class DemoSeeder {
         }
     }
 
-    // ================================================================== admin actions after the week
+    // ================================================================== thao tác admin sau tuần mô phỏng
 
     private void finish(Rider r) {
         String id = r.person().cardId();
@@ -384,7 +384,7 @@ public final class DemoSeeder {
         }
     }
 
-    // ================================================================== verification
+    // ================================================================== kiểm tra
 
     private int verify(List<Rider> riders) {
         LocalDate from = today.minusDays(DAYS - 1L);
@@ -415,7 +415,7 @@ public final class DemoSeeder {
         return 0;
     }
 
-    // ================================================================== helpers
+    // ================================================================== hàm hỗ trợ
 
     private Route route(int id) {
         Route r = terminal.routes.find(id);
@@ -430,7 +430,7 @@ public final class DemoSeeder {
         machine.backend.login(user, password == null || password.isBlank() ? user + "123" : password);
     }
 
-    /** A small portrait: initials on a colour that depends on the category, well under the chip's photo limit. */
+    /** Ảnh chân dung nhỏ: chữ cái đầu trên nền màu tùy đối tượng, nhỏ hơn nhiều so với giới hạn ảnh của chip. */
     static byte[] photo(String name, Category category) {
         Color bg = switch (category) {
             case NORMAL -> new Color(52, 101, 164);
@@ -470,13 +470,13 @@ public final class DemoSeeder {
             try {
                 c.backend.logout();
             } catch (RuntimeException ignored) {
-                // the backend may already be gone; nothing to undo
+                // backend có thể đã tắt; không có gì để hoàn tác
             }
             c.close();
         }
     }
 
-    /** One simulated card under {@code cardsDir/slot}; moving it to a machine starts a new card session there. */
+    /** Một thẻ mô phỏng nằm trong {@code cardsDir/slot}; chuyển nó sang một máy sẽ bắt đầu phiên thẻ mới ở đó. */
     static final class SimCard {
         private final Path cardsDir;
         private final String slot;
@@ -497,7 +497,7 @@ public final class DemoSeeder {
 
         void eject() {
             if (reader != null) {
-                reader.refreshCardInfo(); // keeps the slot preview (card_meta.properties) up to date
+                reader.refreshCardInfo(); // giữ bản xem trước của khe (card_meta.properties) luôn cập nhật
                 reader.eject();
                 reader = null;
             }

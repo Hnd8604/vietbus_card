@@ -15,7 +15,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Wire formats: 4-byte dates, 6-byte date-times, unsigned 32-bit amounts, 2-byte ids, 16-byte card ids. */
+/** Định dạng truyền: ngày 4 byte, ngày giờ 6 byte, số tiền 32 bit không dấu, id 2 byte, id thẻ 16 byte. */
 class CodecBoundaryTest {
 
     @ParameterizedTest
@@ -81,7 +81,7 @@ class CodecBoundaryTest {
         assertThrows(IllegalArgumentException.class, () -> CardCodec.date(d));
     }
 
-    // ------------------------------------------------------------------ amounts & ids
+    // ------------------------------------------------------------------ số tiền & id
 
     @ParameterizedTest
     @ValueSource(longs = {0, 1, 127, 128, 255, 256, 65_535, 65_536, 0xFFFFFFL, 0x1000000L, 9_999_999, 10_000_000,
@@ -136,7 +136,7 @@ class CodecBoundaryTest {
         assertThrows(IllegalArgumentException.class, () -> CardCodec.unhex("GG"));
     }
 
-    // ------------------------------------------------------------------ card ids
+    // ------------------------------------------------------------------ id thẻ
 
     @ParameterizedTest
     @ValueSource(strings = {"A", "BC2026000001", "BC20260000000016"})
@@ -155,7 +155,7 @@ class CodecBoundaryTest {
     @ParameterizedTest
     @ValueSource(strings = {"THẺ01", "BC２０２６"})
     void nonAsciiCardIdsAreRejectedInsteadOfCollapsingToQuestionMarks(String id) {
-        // Otherwise "THẺ01" and "THỂ01" become the same card id on the chip.
+        // Nếu không thì "THẺ01" và "THỂ01" sẽ thành cùng một id thẻ trên chip.
         assertThrows(IllegalArgumentException.class, () -> CardIds.toBytes(id));
     }
 

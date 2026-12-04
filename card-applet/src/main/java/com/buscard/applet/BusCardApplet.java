@@ -17,42 +17,42 @@ import javacard.security.Signature;
 import javacardx.crypto.Cipher;
 
 /**
- * Bus card applet.
+ * Applet thẻ xe buýt.
  *
- * <p>Holds only the core card data: identity, status, wallet balance, monthly pass, current trip,
- * and an AES-encrypted passenger profile + photo. Detailed history lives in the backend.
+ * <p>Chỉ giữ dữ liệu cốt lõi của thẻ: định danh, trạng thái, số dư ví, vé tháng, chuyến đi hiện tại,
+ * và hồ sơ hành khách + ảnh được mã hóa AES. Lịch sử chi tiết nằm ở backend.
  *
- * <p>Security model:
+ * <p>Mô hình bảo mật:
  * <ul>
- *   <li>Card RSA key pair is generated on-card at personalization; the private key never leaves.</li>
- *   <li>INTERNAL_AUTH signs a reader challenge to prove the card is genuine.</li>
- *   <li>Every balance-changing command returns a card-signed transaction record with a monotonic counter.</li>
- *   <li>Issuer-authorized commands (top-up, status change, PIN unblock...) must carry an RSA signature by the
- *       issuer (backend) over a fresh card challenge.</li>
- *   <li>Profile/photo are encrypted with a random DEK, wrapped by KEK = SHA-256(PIN || salt)[0..16].</li>
+ *   <li>Cặp khóa RSA của thẻ được sinh ngay trên thẻ lúc cá nhân hóa; khóa riêng không bao giờ rời thẻ.</li>
+ *   <li>INTERNAL_AUTH ký chuỗi thử thách của máy đọc để chứng minh thẻ là thật.</li>
+ *   <li>Mọi lệnh làm thay đổi số dư đều trả về bản ghi giao dịch có chữ ký thẻ kèm bộ đếm tăng đơn điệu.</li>
+ *   <li>Lệnh cần bên phát hành cho phép (nạp tiền, đổi trạng thái, mở khóa PIN...) phải mang chữ ký RSA của
+ *       bên phát hành (backend) trên một chuỗi thử thách mới của thẻ.</li>
+ *   <li>Hồ sơ/ảnh được mã hóa bằng DEK ngẫu nhiên, DEK được bọc bởi KEK = SHA-256(PIN || salt)[0..16].</li>
  * </ul>
  *
- * <p>This class owns all card state and dispatches each APDU to a command class:
+ * <p>Lớp này sở hữu toàn bộ trạng thái thẻ và chuyển mỗi APDU cho một lớp lệnh:
  * <ul>
- *   <li>{@link IdentityCommands}: public info, card public key, INTERNAL_AUTH.</li>
- *   <li>{@link IssuerAuth}: card challenge and issuer signature checks.</li>
- *   <li>{@link LifecycleCommands}: personalize, activate, status and parameter changes.</li>
- *   <li>{@link PinCommands}: PIN verification, change, unblock and the data key.</li>
- *   <li>{@link ProfileCommands}: encrypted profile and photo.</li>
- *   <li>{@link WalletCommands}: top-up, monthly pass, signed transaction records.</li>
- *   <li>{@link TripCommands}: tap-in and tap-out.</li>
+ *   <li>{@link IdentityCommands}: thông tin công khai, khóa công khai của thẻ, INTERNAL_AUTH.</li>
+ *   <li>{@link IssuerAuth}: chuỗi thử thách của thẻ và kiểm tra chữ ký bên phát hành.</li>
+ *   <li>{@link LifecycleCommands}: cá nhân hóa, kích hoạt, đổi trạng thái và tham số.</li>
+ *   <li>{@link PinCommands}: xác minh, đổi, mở khóa PIN và khóa dữ liệu.</li>
+ *   <li>{@link ProfileCommands}: hồ sơ và ảnh được mã hóa.</li>
+ *   <li>{@link WalletCommands}: nạp tiền, vé tháng, bản ghi giao dịch có chữ ký.</li>
+ *   <li>{@link TripCommands}: quẹt lên và quẹt xuống.</li>
  * </ul>
- * The command classes are stateless: the fields stay here so that a persisted simulator image keeps its layout.
+ * Các lớp lệnh không có trạng thái: các trường nằm ở đây để ảnh trình mô phỏng đã lưu giữ nguyên bố cục.
  *
- * <p>Only Java Card classic API is used (byte/short arithmetic, no allocation after install).
- * Constants live in {@link AppletConstants}.
+ * <p>Chỉ dùng Java Card classic API (phép tính byte/short, không cấp phát sau khi cài đặt).
+ * Hằng số nằm trong {@link AppletConstants}.
  */
 public class BusCardApplet extends Applet implements AppletConstants {
 
-    // ---------------------------------------------------------------- persistent state
+    // ---------------------------------------------------------------- trạng thái lưu bền
     byte state;
     byte lockReason;
-    /** State the card had when it entered LOCKED (PERSONALIZED or ACTIVE); restored when the lock is lifted. */
+    /** Trạng thái của thẻ khi vào LOCKED (PERSONALIZED hoặc ACTIVE); được khôi phục khi gỡ khóa. */
     byte stateBeforeLock;
     final byte[] cardId;
     final byte[] cardExpiry;
@@ -86,7 +86,7 @@ public class BusCardApplet extends Applet implements AppletConstants {
     final KeyPair cardKeyPair;
     final RSAPublicKey issuerKey;
 
-    // ---------------------------------------------------------------- crypto engines & RAM
+    // ---------------------------------------------------------------- bộ máy mật mã & RAM
     final AESKey kek;
     final AESKey dek;
     final Cipher aesEcb;
@@ -98,7 +98,7 @@ public class BusCardApplet extends Applet implements AppletConstants {
 
     final byte[] scratch;
     final byte[] challenge;
-    /** [0] issuer challenge valid, [1] DEK unlocked. Cleared on deselect. */
+    /** [0] chuỗi thử thách bên phát hành hợp lệ, [1] DEK đã mở khóa. Bị xóa khi bỏ chọn applet. */
     final boolean[] flags;
 
     protected BusCardApplet() {
@@ -108,7 +108,7 @@ public class BusCardApplet extends Applet implements AppletConstants {
         cardId = new byte[CARD_ID_LEN];
         cardExpiry = new byte[DATE_LEN];
         balance = new byte[AMOUNT_LEN];
-        // 10,000,000 VND wallet cap = 0x00989680
+        // hạn mức ví 10.000.000 VND = 0x00989680
         maxBalance = new byte[] {(byte) 0x00, (byte) 0x98, (byte) 0x96, (byte) 0x80};
         txCounter = new byte[4];
         passRoute = new byte[2];
@@ -157,8 +157,8 @@ public class BusCardApplet extends Applet implements AppletConstants {
     }
 
     /**
-     * Explicitly clears session security state. The transient arrays are CLEAR_ON_DESELECT already, but a
-     * persisted simulator image (jcardsim + Kryo) may restore them as plain arrays, so do not rely on that.
+     * Xóa tường minh trạng thái bảo mật của phiên. Các mảng tạm thời vốn đã là CLEAR_ON_DESELECT, nhưng
+     * ảnh trình mô phỏng đã lưu (jcardsim + Kryo) có thể khôi phục chúng thành mảng thường, nên không dựa vào điều đó.
      */
     private void clearSession() {
         pin.reset();
@@ -203,11 +203,11 @@ public class BusCardApplet extends Applet implements AppletConstants {
         }
     }
 
-    // ================================================================ shared guards & helpers
+    // ================================================================ kiểm tra & hàm hỗ trợ dùng chung
 
     /**
-     * Requires state >= minState in lifecycle order (INSTALLED < PERSONALIZED < ACTIVE < LOCKED) and not REVOKED.
-     * If {@code allowLocked} is false, LOCKED cards are rejected too.
+     * Yêu cầu state >= minState theo thứ tự vòng đời (INSTALLED < PERSONALIZED < ACTIVE < LOCKED) và không phải REVOKED.
+     * Nếu {@code allowLocked} là false thì thẻ LOCKED cũng bị từ chối.
      */
     void requireState(byte minState, boolean allowLocked) {
         if (state == ST_REVOKED || (!allowLocked && state == ST_LOCKED)) {
@@ -227,7 +227,7 @@ public class BusCardApplet extends Applet implements AppletConstants {
         }
     }
 
-    /** PIN verified in this session and the data key unwrapped. */
+    /** PIN đã được xác minh trong phiên này và khóa dữ liệu đã được mở bọc. */
     void requirePin() {
         requireState(ST_PERSONALIZED, false);
         if (!pin.isValidated() || !flags[1]) {
@@ -241,12 +241,12 @@ public class BusCardApplet extends Applet implements AppletConstants {
         }
     }
 
-    /** The state to return to when a lock is lifted (old images without the field fall back to ACTIVE). */
+    /** Trạng thái quay về khi gỡ khóa (ảnh cũ không có trường này thì dùng ACTIVE). */
     byte restoredState() {
         return stateBeforeLock == ST_PERSONALIZED ? ST_PERSONALIZED : ST_ACTIVE;
     }
 
-    /** Receives the whole command data; data that does not fit in one APDU is refused. */
+    /** Nhận toàn bộ dữ liệu lệnh; dữ liệu không vừa một APDU bị từ chối. */
     static short receive(APDU apdu) {
         short len = apdu.setIncomingAndReceive();
         if (len != apdu.getIncomingLength()) {

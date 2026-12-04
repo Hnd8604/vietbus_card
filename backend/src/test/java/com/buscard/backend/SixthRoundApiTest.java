@@ -20,8 +20,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
 
 /**
- * Reproductions of the sixth verification round (Q9), each written before its fix: a terminal running fast on the
- * last day of a monthly pass (R6-1), and a tap-out past midnight that arrives before its tap-in (R6-2).
+ * Tái hiện các lỗi của vòng kiểm định thứ sáu (Q9), mỗi test viết trước khi sửa: máy chạy nhanh vào
+ * ngày cuối của vé tháng (R6-1), và lần quẹt xuống quá nửa đêm đến trước lần quẹt lên (R6-2).
  */
 @Import(SpecClockConfig.class)
 class SixthRoundApiTest extends ApiTestSupport {
@@ -36,9 +36,9 @@ class SixthRoundApiTest extends ApiTestSupport {
         clock.reset();
     }
 
-    // ------------------------------------------------------------------ helpers
+    // ------------------------------------------------------------------ hàm hỗ trợ
 
-    /** Logs in at the current (possibly frozen) clock, so the token is valid at that time. */
+    /** Đăng nhập theo đồng hồ hiện tại (có thể đang đóng băng), để token hợp lệ tại thời điểm đó. */
     private String fresh(String user) throws Exception {
         return login(user, user + "123").expect(200).text("token");
     }
@@ -74,8 +74,8 @@ class SixthRoundApiTest extends ApiTestSupport {
     }
 
     /**
-     * A card topped up with 500 000 an hour before {@code bought}, then an interline pass (280 000, issuer signed)
-     * bought at {@code bought} valid until {@code expiry}: balance 220 000 after counter 2.
+     * Thẻ được nạp 500 000 một giờ trước {@code bought}, rồi mua vé liên tuyến (280 000, có chữ ký bên phát hành)
+     * lúc {@code bought} có hạn đến {@code expiry}: số dư 220 000 sau bộ đếm 2.
      */
     private Card passCard(LocalDateTime bought, LocalDate expiry) throws Exception {
         Card c = activeCard();
@@ -86,7 +86,7 @@ class SixthRoundApiTest extends ApiTestSupport {
         return c;
     }
 
-    /** The last day of a pass bought 25 days ago: five days back. */
+    /** Ngày cuối của vé tháng mua 25 ngày trước: lùi năm ngày. */
     private static LocalDate lastDay() {
         return LocalDate.now().minusDays(5);
     }
@@ -95,11 +95,11 @@ class SixthRoundApiTest extends ApiTestSupport {
         return lastDay.minusDays(20).atTime(10, 0);
     }
 
-    // ------------------------------------------------------------------ R6-1: fast terminal at pass expiry
+    // ------------------------------------------------------------------ R6-1: máy chạy nhanh lúc vé hết hạn
 
     /**
-     * Terminal A runs 20 minutes fast and is offline: at 23:50 on the last day it writes 00:10 the next day and
-     * charges the fare (honest by its clock). At 23:55 terminal B, on time, lets the pass ride.
+     * Máy A chạy nhanh 20 phút và ngoại tuyến: lúc 23:50 ngày cuối nó ghi 00:10 ngày hôm sau và
+     * trừ tiền vé (trung thực theo đồng hồ của nó). Lúc 23:55 máy B, đúng giờ, cho đi bằng vé tháng.
      */
     @Test
     void fastTerminalOnThePassLastDayIsNotFraud() throws Exception {
@@ -114,7 +114,7 @@ class SixthRoundApiTest extends ApiTestSupport {
         assertNull(banSource(c));
     }
 
-    /** The same, with B's record first (gap) and A's filling the gap afterwards. */
+    /** Tương tự, với bản ghi của B đến trước (khoảng trống) và bản ghi của A lấp khoảng trống sau đó. */
     @Test
     void fastTerminalArrivingOutOfOrderIsNotFraud() throws Exception {
         LocalDate e = lastDay();
@@ -130,7 +130,7 @@ class SixthRoundApiTest extends ApiTestSupport {
         assertNull(banSource(c));
     }
 
-    /** With the server clock running: B posts at 23:56 on the last day, A uploads at 08:00 the next morning. */
+    /** Với đồng hồ server đang chạy: B gửi lúc 23:56 ngày cuối, A tải lên lúc 08:00 sáng hôm sau. */
     @Test
     void fastTerminalWithTheServerClockRunningIsNotFraud() throws Exception {
         LocalDate e = LocalDate.now().plusDays(3);
@@ -147,8 +147,8 @@ class SixthRoundApiTest extends ApiTestSupport {
     }
 
     /**
-     * A distance trip on the fast terminal: boards 23:40 on the last day (pass), alights at 00:05 the next day
-     * (free by the boarding day); then B on time at 23:55.
+     * Chuyến theo chặng trên máy chạy nhanh: lên lúc 23:40 ngày cuối (vé tháng), xuống lúc 00:05 hôm sau
+     * (miễn phí theo ngày lên xe); rồi B đúng giờ lúc 23:55.
      */
     @Test
     void fastTerminalDistanceTripThenOnTimeRideIsNotFraud() throws Exception {
@@ -164,7 +164,7 @@ class SixthRoundApiTest extends ApiTestSupport {
         assertNull(banSource(c));
     }
 
-    /** A terminal 7 hours ahead (wrong time zone), offline: ride at 18:00 shows 01:00 the next day. */
+    /** Máy nhanh 7 giờ (sai múi giờ), ngoại tuyến: chuyến đi lúc 18:00 hiện là 01:00 hôm sau. */
     @Test
     void terminalSevenHoursAheadIsNotFraud() throws Exception {
         LocalDate e = lastDay();
@@ -177,8 +177,8 @@ class SixthRoundApiTest extends ApiTestSupport {
     }
 
     /**
-     * The fast terminal makes the distance boarding look late, and its free tap-out is withheld: the tap-out may
-     * have been free by the boarding day, so the money across the gap is not short.
+     * Máy chạy nhanh khiến lần lên xe theo chặng trông muộn, và lần quẹt xuống miễn phí của nó bị giữ lại: lần quẹt xuống có thể
+     * đã miễn phí theo ngày lên xe, nên tiền qua khoảng trống không bị thiếu.
      */
     @Test
     void fastTerminalBeforeAFreeTapOutInAGapIsNotFraud() throws Exception {
@@ -186,14 +186,14 @@ class SixthRoundApiTest extends ApiTestSupport {
         Card c = passCard(boughtFor(e), e);
         tx(c, 3, TxType.TAP_IN, 7_000, 213_000, 1, 101, e.plusDays(1).atTime(0, 10), 0).expect(200);
         tx(c, 4, TxType.TAP_IN, 0, 213_000, 86, 8601, e.atTime(23, 55), PASS).expect(200);
-        // #5: tap-out on route 86 at 00:20, free by the boarding day, not uploaded yet
+        // #5: quẹt xuống trên tuyến 86 lúc 00:20, miễn phí theo ngày lên xe, chưa tải lên
         String a6 = tx(c, 6, TxType.TAP_IN, 7_000, 206_000, 1, 101, e.plusDays(1).atTime(0, 40), 0).expect(200)
                 .text("anomaly");
         assertFalse(has(a6, "FARE_MISMATCH"), "#6 " + a6);
         assertNull(banSource(c));
     }
 
-    /** Control: a pass ride dated more than 24 hours before a record the card made earlier is still fraud. */
+    /** Đối chứng: chuyến đi bằng vé tháng ghi ngày sớm hơn quá 24 giờ so với bản ghi thẻ tạo trước đó vẫn là gian lận. */
     @Test
     void passRideDatedBackMoreThanADayIsStillFraud() throws Exception {
         LocalDate e = lastDay();
@@ -206,7 +206,7 @@ class SixthRoundApiTest extends ApiTestSupport {
         assertEquals("FRAUD", banSource(c));
     }
 
-    /** Control: a ride the pass never covered stays fraud, however little the clocks disagree. */
+    /** Đối chứng: chuyến đi vé tháng chưa từng bao phủ vẫn là gian lận, dù đồng hồ lệch nhau ít đến đâu. */
     @Test
     void passRideAfterTheLastDayIsStillFraud() throws Exception {
         LocalDate e = lastDay();
@@ -218,11 +218,11 @@ class SixthRoundApiTest extends ApiTestSupport {
         assertEquals("FRAUD", banSource(c));
     }
 
-    // ------------------------------------------------------------------ R6-2: midnight tap-out before its tap-in
+    // ------------------------------------------------------------------ R6-2: quẹt xuống lúc nửa đêm đến trước lần quẹt lên
 
     /**
-     * Boards route 86 at 23:50 on the pass's last day, alights at 00:10 the next day (free by the boarding day); the
-     * tap-out reaches the backend first.
+     * Lên tuyến 86 lúc 23:50 ngày cuối của vé tháng, xuống lúc 00:10 hôm sau (miễn phí theo ngày lên xe);
+     * lần quẹt xuống đến backend trước.
      */
     @Test
     void midnightTapOutBeforeItsTapInIsNotFraud() throws Exception {
@@ -238,7 +238,7 @@ class SixthRoundApiTest extends ApiTestSupport {
         assertNull(banSource(c));
     }
 
-    /** Control: the tap-in arrives later and shows the trip began after the pass ran out: judged again, caught. */
+    /** Đối chứng: lần quẹt lên đến sau và cho thấy chuyến bắt đầu sau khi vé hết hạn: được xét lại, bị bắt. */
     @Test
     void midnightTapOutWhoseTapInWasAfterExpiryIsFraudOnceItArrives() throws Exception {
         LocalDate e = lastDay();
@@ -253,7 +253,7 @@ class SixthRoundApiTest extends ApiTestSupport {
         assertEquals("FRAUD", banSource(c));
     }
 
-    /** Control: a lone tap-out more than 24 hours after the pass's last day has no boarding the pass could cover. */
+    /** Đối chứng: lần quẹt xuống đơn lẻ hơn 24 giờ sau ngày cuối của vé không có lần lên xe nào vé có thể bao phủ. */
     @Test
     void loneTapOutMoreThanADayAfterExpiryIsFraud() throws Exception {
         LocalDate e = lastDay();

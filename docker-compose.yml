@@ -1,4 +1,4 @@
-# Local development database. Credentials are for local use only.
+# CSDL cho phát triển cục bộ. Thông tin đăng nhập chỉ dùng cục bộ.
 services:
   postgres:
     image: postgres:16

@@ -5,7 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** Passenger JPEG, kept in its own table so listings never load it. */
+/** Ảnh JPEG của hành khách, lưu ở bảng riêng để các danh sách không bao giờ tải nó. */
 @Entity
 @Table(name = "passenger_photos")
 public class PassengerPhotoEntity {

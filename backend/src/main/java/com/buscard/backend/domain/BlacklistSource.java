@@ -1,8 +1,8 @@
 package com.buscard.backend.domain;
 
 /**
- * Why a card is blacklisted, in increasing precedence: a card has one entry, and a weaker reason never
- * overwrites a stronger one (so cancelling a loss report cannot lift a fraud or manual ban).
+ * Lý do thẻ bị đưa vào danh sách đen, theo thứ tự ưu tiên tăng dần: mỗi thẻ có một mục, và lý do yếu hơn không bao giờ
+ * ghi đè lý do mạnh hơn (nên hủy báo mất không thể gỡ lệnh cấm do gian lận hoặc do admin đặt).
  */
 public enum BlacklistSource {
     LOST, MANUAL, FRAUD, REPLACED, REVOKED

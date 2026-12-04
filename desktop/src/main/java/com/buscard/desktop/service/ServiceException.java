@@ -1,6 +1,6 @@
 package com.buscard.desktop.service;
 
-/** A business rule refused the operation. The Vietnamese message is meant for the operator. */
+/** Một quy tắc nghiệp vụ đã từ chối thao tác. Thông báo tiếng Việt dành cho người vận hành. */
 public class ServiceException extends RuntimeException {
 
     public ServiceException(String message) {

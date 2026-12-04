@@ -5,8 +5,8 @@ import com.buscard.common.PassengerProfile;
 import com.buscard.desktop.card.CardSlotManager;
 
 /**
- * Passenger data decrypted from, or prepared for, the card in the slot. It is bound to that card and is dropped
- * whenever a card is inserted or removed, so nothing can be written to another person's card.
+ * Dữ liệu hành khách đã giải mã từ, hoặc chuẩn bị cho, thẻ trong khe. Nó gắn với thẻ đó và bị bỏ
+ * mỗi khi có thẻ được cắm hoặc rút, nên không gì có thể bị ghi vào thẻ của người khác.
  */
 public class CardWorkspace implements CardSlotManager.CardSlotListener {
 
@@ -20,7 +20,7 @@ public class CardWorkspace implements CardSlotManager.CardSlotListener {
         this(() -> { });
     }
 
-    /** {@code onSlotChange}: also drop what the backend granted for the previous card (cardholder session). */
+    /** {@code onSlotChange}: cũng bỏ những gì backend đã cấp cho thẻ trước (phiên chủ thẻ). */
     public CardWorkspace(Runnable onSlotChange) {
         this.onSlotChange = onSlotChange;
     }
@@ -44,7 +44,7 @@ public class CardWorkspace implements CardSlotManager.CardSlotListener {
         return profile;
     }
 
-    /** Photo to show: the one chosen but not saved yet, else the one on the card. */
+    /** Ảnh để hiển thị: ảnh đã chọn nhưng chưa lưu, nếu không thì ảnh trên thẻ. */
     public synchronized byte[] photo() {
         return pendingPhoto != null ? pendingPhoto : photo;
     }

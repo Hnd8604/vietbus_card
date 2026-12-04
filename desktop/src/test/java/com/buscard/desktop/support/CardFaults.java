@@ -8,10 +8,10 @@ import java.util.function.Function;
 import javax.smartcardio.CommandAPDU;
 import javax.smartcardio.ResponseAPDU;
 
-/** Clients over the transport of a real simulated card that lose the card at a chosen APDU. */
+/** Client trên transport của thẻ mô phỏng thật, làm mất thẻ tại một APDU đã chọn. */
 public final class CardFaults {
 
-    /** Thrown where a reader would report that the card left the field. */
+    /** Ném ra ở chỗ đầu đọc sẽ báo thẻ đã rời vùng đọc. */
     public static final class CardRemoved extends RuntimeException {
         public CardRemoved(String message) {
             super(message);
@@ -31,7 +31,7 @@ public final class CardFaults {
         }
     }
 
-    /** Counts exchanges and loses the card at one of them. */
+    /** Đếm số lần trao đổi và làm mất thẻ ở một trong số đó. */
     public static final class Faulty {
         public final BusCardClient client;
         private final AtomicInteger seen = new AtomicInteger();
@@ -66,14 +66,14 @@ public final class CardFaults {
     }
 
     /**
-     * The {@code failAt}-th exchange (1-based) of the returned client loses the card: before the chip executes it, or
-     * after (the chip changed but the answer never arrived). Every later exchange fails too.
+     * Lần trao đổi thứ {@code failAt} (đếm từ 1) của client trả về làm mất thẻ: trước khi chip thực hiện, hoặc
+     * sau đó (chip đã thay đổi nhưng câu trả lời không bao giờ đến). Mọi lần trao đổi sau đó cũng thất bại.
      */
     public static Faulty losing(BusCardClient card, int failAt, boolean afterExecute) {
         return new Faulty(transportOf(card), failAt, afterExecute);
     }
 
-    /** A client whose exchanges are routed by {@code route}, which picks the transport per command. */
+    /** Client có các lần trao đổi được định tuyến bởi {@code route}, hàm chọn transport cho từng lệnh. */
     public static BusCardClient routed(Function<CommandAPDU, ApduTransport> route) {
         return new BusCardClient(cmd -> route.apply(cmd).transmit(cmd));
     }

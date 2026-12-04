@@ -1,6 +1,6 @@
 package com.buscard.backend.domain;
 
-/** OPEN: on board; UNCLOSED: the passenger boarded again without tapping out. */
+/** OPEN: đang trên xe; UNCLOSED: hành khách lên xe lần nữa mà không quẹt xuống. */
 public enum TripStatus {
     COMPLETED, OPEN, UNCLOSED
 }

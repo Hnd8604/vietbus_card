@@ -29,7 +29,7 @@ public class AuthController {
 
         @Override
         public String toString() {
-            return "LoginRequest[" + username + "]"; // keep the password out of any debug log
+            return "LoginRequest[" + username + "]"; // không để mật khẩu lọt vào bất kỳ log debug nào
         }
     }
 

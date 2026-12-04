@@ -35,15 +35,15 @@ import javax.smartcardio.ResponseAPDU;
 import javax.smartcardio.TerminalFactory;
 
 /**
- * Manages smart card insertion/removal: supports persistent JCardSim virtual cards (stored in ./cards/slot_X)
- * and physical PC/SC card readers.
+ * Quản lý cắm/rút thẻ: hỗ trợ thẻ ảo JCardSim lưu bền (lưu trong ./cards/slot_X)
+ * và đầu đọc thẻ PC/SC vật lý.
  */
 public class CardSlotManager {
 
     public static final AID AID_BUSCARD = AIDUtil.create(CardConstants.AID_HEX);
     public static final String TRANSIENT_SLOT = "transient";
 
-    /** Default data directory; tests pass their own. */
+    /** Thư mục dữ liệu mặc định; test truyền thư mục riêng. */
     public static Path defaultCardsDir() {
         if (Files.exists(Paths.get("backend")) && Files.exists(Paths.get("desktop"))) {
             return Paths.get("cards");
@@ -73,7 +73,7 @@ public class CardSlotManager {
         }
     }
 
-    /** Commands after which the simulated EEPROM image on disk must be refreshed. */
+    /** Các lệnh mà sau đó ảnh EEPROM mô phỏng trên đĩa phải được làm mới. */
     private static final Set<Integer> CHANGES_EEPROM = Set.of(CardConstants.INS_VERIFY_PIN,
             CardConstants.INS_CHANGE_PIN, CardConstants.INS_UNBLOCK_PIN, CardConstants.INS_UPDATE_PROFILE,
             CardConstants.INS_WRITE_PHOTO, CardConstants.INS_TOP_UP, CardConstants.INS_TAP_IN,
@@ -81,8 +81,8 @@ public class CardSlotManager {
             CardConstants.INS_UPDATE_PARAMS, CardConstants.INS_PERSONALIZE, CardConstants.INS_ACTIVATE);
 
     /**
-     * jcardsim writes the card image only on reset. A real EEPROM keeps every commit, so save after each changing
-     * command: otherwise a killed app would roll the card back and reuse transaction counters.
+     * jcardsim chỉ ghi ảnh thẻ khi reset. EEPROM thật giữ mọi lần commit, nên lưu sau mỗi lệnh có thay đổi:
+     * nếu không, ứng dụng bị kill sẽ làm thẻ quay lui và dùng lại bộ đếm giao dịch.
      */
     private static final class SavingRuntime extends PersistentSimulatorRuntime {
 
@@ -97,7 +97,7 @@ public class CardSlotManager {
         }
     }
 
-    /** The saved virtual card cannot be used (e.g. written by an older applet); the slot can only be reset. */
+    /** Thẻ ảo đã lưu không dùng được (ví dụ do applet cũ hơn ghi); khe chỉ có thể được đặt lại. */
     public static final class UnreadableCardImageException extends RuntimeException {
         private final String slotId;
 
@@ -143,7 +143,7 @@ public class CardSlotManager {
         listeners.add(listener);
     }
 
-    /** Drops all listeners (the screens of another role are about to be built). */
+    /** Bỏ mọi listener (màn hình của vai trò khác sắp được dựng). */
     public void clearListeners() {
         listeners.clear();
     }
@@ -152,7 +152,7 @@ public class CardSlotManager {
         this.apduLogger = logger;
     }
 
-    /** The only way APDU traffic leaves this class: secrets are masked here. */
+    /** Con đường duy nhất để lưu lượng APDU rời lớp này: bí mật được che ở đây. */
     private void log(String entry) {
         apduLogger.accept(ApduLogMasker.mask(entry));
     }
@@ -173,17 +173,17 @@ public class CardSlotManager {
         return activeSlotId != null ? activeSlotId : "Chưa cắm thẻ";
     }
 
-    /** Lists all selectable slots (persistent slots, extra saved slots, RAM slot, physical readers). */
+    /** Liệt kê mọi khe có thể chọn (khe lưu bền, khe lưu thêm, khe RAM, đầu đọc vật lý). */
     public List<CardSlotInfo> listAvailableSlots() {
         List<CardSlotInfo> list = new ArrayList<>();
 
-        // 1. Standard persistent slots (slot_1, slot_2, slot_3)
+        // 1. Các khe lưu bền chuẩn (slot_1, slot_2, slot_3)
         for (int i = 1; i <= 3; i++) {
             String slotId = "slot_" + i;
             list.add(buildSlotInfo(slotId, "Thẻ ảo Slot " + i));
         }
 
-        // 2. Any additional custom folders in ./cards
+        // 2. Mọi thư mục tùy chỉnh thêm trong ./cards
         File dir = cardsDir.toFile();
         if (dir.exists() && dir.isDirectory()) {
             File[] files = dir.listFiles(File::isDirectory);
@@ -196,10 +196,10 @@ public class CardSlotManager {
             }
         }
 
-        // 3. Transient in-RAM slot (does not save to disk)
+        // 3. Khe tạm thời trong RAM (không lưu xuống đĩa)
         list.add(new CardSlotInfo("transient", "Thẻ ảo trong RAM (Dùng tạm - không lưu file)", false, true));
 
-        // 4. Physical PC/SC readers
+        // 4. Đầu đọc PC/SC vật lý
         for (String terminal : listPhysicalTerminals()) {
             list.add(new CardSlotInfo(terminal, "Đầu đọc cứng: " + terminal, true, false));
         }
@@ -232,7 +232,7 @@ public class CardSlotManager {
         }
     }
 
-    /** Connects to a specific slot (persistent slot, transient, or physical). */
+    /** Kết nối tới một khe cụ thể (khe lưu bền, tạm thời, hoặc vật lý). */
     public CardInfo insertSlot(CardSlotInfo slot) throws Exception {
         if (slot.isPhysical) {
             return insertPhysicalCard(slot.slotId);
@@ -243,7 +243,7 @@ public class CardSlotManager {
         }
     }
 
-    /** Inserts a persistent simulated card saved under ./cards/{slotId}. */
+    /** Cắm một thẻ mô phỏng lưu bền đã lưu trong ./cards/{slotId}. */
     public CardInfo insertSavedSimulatedCard(String slotId) {
         eject();
         Path slotDir = cardsDir.resolve(slotId);
@@ -256,7 +256,7 @@ public class CardSlotManager {
         SavingRuntime runtime = new SavingRuntime();
         CardSimulator sim = new CardSimulator(runtime);
 
-        // Check if applet image already exists in this folder
+        // Kiểm tra ảnh applet đã có trong thư mục này chưa
         File appletImg = slotDir.resolve(simulatorAtr()).resolve(AIDUtil.toString(AID_BUSCARD)).toFile();
         boolean saved = appletImg.exists();
         try {
@@ -275,7 +275,7 @@ public class CardSlotManager {
                 try {
                     runtime.save();
                 } catch (RuntimeException e) {
-                    // The command did execute: its response must still reach the caller.
+                    // Lệnh đã thực sự chạy: phản hồi của nó vẫn phải đến được bên gọi.
                     apduLogger.accept("LỖI LƯU THẺ    !! " + e.getMessage());
                 }
             }
@@ -290,7 +290,7 @@ public class CardSlotManager {
             if (!saved) {
                 throw e;
             }
-            // An image written by an older applet version may load but not answer as this one expects.
+            // Ảnh do phiên bản applet cũ hơn ghi có thể tải được nhưng không trả lời như phiên bản này mong đợi.
             throw new UnreadableCardImageException(slotId, e);
         }
 
@@ -304,7 +304,7 @@ public class CardSlotManager {
         return info;
     }
 
-    /** Inserts a volatile simulated card in memory. */
+    /** Cắm một thẻ mô phỏng tạm thời trong bộ nhớ. */
     public CardInfo insertBlankSimulatedCard() {
         eject();
         CardSimulator sim = new CardSimulator();
@@ -323,7 +323,7 @@ public class CardSlotManager {
         return info;
     }
 
-    /** Saves metadata for a slot so it can be previewed in UI before insertion. */
+    /** Lưu metadata của khe để có thể xem trước trên UI trước khi cắm. */
     public void saveSlotMetadata(String slotId, CardInfo info) {
         if (slotId == null || "transient".equals(slotId)) return;
         Path slotDir = cardsDir.resolve(slotId);
@@ -343,7 +343,7 @@ public class CardSlotManager {
         }
     }
 
-    /** Wipes a persistent slot back to a fresh blank card. */
+    /** Xóa một khe lưu bền về thẻ trắng mới. */
     public void resetCardSlot(String slotId) {
         if (slotId == null || "transient".equals(slotId)) return;
         if (slotId.equals(activeSlotId)) {
@@ -362,7 +362,7 @@ public class CardSlotManager {
         }
     }
 
-    /** Checks for physical PC/SC smart card readers and connects if present. */
+    /** Kiểm tra đầu đọc thẻ PC/SC vật lý và kết nối nếu có. */
     public CardInfo insertPhysicalCard(String terminalName) throws Exception {
         eject();
         TerminalFactory factory = TerminalFactory.getDefault();

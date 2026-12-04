@@ -34,12 +34,12 @@ import java.util.Set;
 import javax.smartcardio.ResponseAPDU;
 import org.junit.jupiter.api.Test;
 
-/** Spec 8: the card's own RSA key, anti-clone challenge and signed transaction records. */
+/** Đặc tả 8: khóa RSA riêng của thẻ, chuỗi thử thách chống sao chép và bản ghi giao dịch có chữ ký. */
 class SignatureAndKeyTest {
 
     private static final byte[] NONE = new byte[0];
 
-    /** One transaction of each type, in order. */
+    /** Mỗi loại giao dịch một lần, theo thứ tự. */
     private static List<TxRecord> fullDay(CardFixture f) {
         List<TxRecord> txs = new ArrayList<>();
         f.client.verifyPin(PIN);
@@ -52,7 +52,7 @@ class SignatureAndKeyTest {
         return txs;
     }
 
-    // ------------------------------------------------------------------ records
+    // ------------------------------------------------------------------ bản ghi
 
     @Test
     void everyRecordVerifiesAndChainsCounterAndBalance() {
@@ -83,7 +83,7 @@ class SignatureAndKeyTest {
         TxRecord pass = f.client.buyPass(ISSUER, PassType.INTERLINE, 0, TODAY.plusDays(30), 200_000, NOW);
         assertLast(f, pass);
 
-        // Unchanged by refusals, reselect, reset and locking.
+        // Không đổi khi bị từ chối, chọn lại applet, reset và khóa thẻ.
         assertThrows(CardStatusException.class, () -> f.client.tapOut(DISTANCE_ROUTE, 9, NOW, 1));
         assertThrows(CardStatusException.class, () -> f.client.topUp(ISSUER, 0, NOW));
         assertLast(f, pass);
@@ -175,7 +175,7 @@ class SignatureAndKeyTest {
         assertFalse(interline.penaltyApplied(), "INTERLINE purchase read as a penalty");
     }
 
-    // ------------------------------------------------------------------ RSA key
+    // ------------------------------------------------------------------ khóa RSA
 
     @Test
     void everyCardGeneratesItsOwn1024BitKey() {
@@ -277,8 +277,8 @@ class SignatureAndKeyTest {
 
     @Test
     void theAuthenticationOracleCannotForgeATransactionRecord() {
-        // challenge(20) || cardId(16) || counter(4) is also 40 bytes long, like a transaction record. The attacker
-        // picks the first 20 bytes (cardId, counter) and gets a genuine card signature without any PIN.
+        // challenge(20) || cardId(16) || counter(4) cũng dài 40 byte, giống bản ghi giao dịch. Kẻ tấn công
+        // chọn 20 byte đầu (cardId, counter) và có được chữ ký thật của thẻ mà không cần PIN.
         CardFixture f = CardFixture.activeWithBalance(20_000);
         byte[] prefix = CardCodec.concat(CardIds.toBytes(f.cardId), CardCodec.amount(99));
         byte[] sig = f.raw(CardConstants.INS_INTERNAL_AUTH, prefix).getData();
@@ -293,7 +293,7 @@ class SignatureAndKeyTest {
         assertFalse(accepted);
     }
 
-    // ------------------------------------------------------------------ private key stays inside
+    // ------------------------------------------------------------------ khóa riêng nằm yên trong thẻ
 
     @Test
     void noApduReturnsPrivateKeyMaterial() throws Exception {
@@ -319,7 +319,7 @@ class SignatureAndKeyTest {
                     }
                 }
             }
-            f.client.select(); // second pass: whatever state the first pass left the card in
+            f.client.select(); // lượt thứ hai: bất kể lượt đầu để thẻ ở trạng thái nào
         }
     }
 

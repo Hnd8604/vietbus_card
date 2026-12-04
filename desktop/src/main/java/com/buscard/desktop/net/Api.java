@@ -10,7 +10,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** JSON shapes of {@code docs/API.md}. Display-only timestamps stay strings. */
+/** Các dạng JSON trong {@code docs/API.md}. Mốc thời gian chỉ để hiển thị thì giữ dạng chuỗi. */
 public final class Api {
 
     private Api() {
@@ -62,7 +62,7 @@ public final class Api {
                     replacedBy, replaces, pendingTransfer, transferPass, issuedAt, updatedAt, categoryPendingOnChip);
         }
 
-        /** Copy kept on terminals: no passenger data. */
+        /** Bản sao giữ trên máy quẹt: không có dữ liệu hành khách. */
         public Card withoutPassenger() {
             return new Card(cardId, null, null, publicKeyX509, state, lockReason, adminStatus, status, statusReason,
                     category, cardExpiry, balance, passType, passRoute, passExpiry, lastTxCounter, blacklisted,
@@ -124,7 +124,7 @@ public final class Api {
             return name;
         }
 
-        /** The station on this route, or null. */
+        /** Trạm trên tuyến này, hoặc null. */
         public Station station(int stationId) {
             return stations == null ? null
                     : stations.stream().filter(s -> s.stationId() == stationId).findFirst().orElse(null);
@@ -135,7 +135,7 @@ public final class Api {
     public record PassQuote(PassType type, Integer routeId, Category category, long price) {
     }
 
-    /** Cached blacklist together with the moment it was downloaded. */
+    /** Danh sách đen lưu đệm cùng thời điểm tải về. */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record BlacklistSnapshot(LocalDateTime downloadedAt, List<BlacklistEntry> entries) {
     }

@@ -13,8 +13,8 @@
     <name>Bus Card - end-to-end tests (real backend + JCardSim)</name>
 
     <!--
-      The tests need a running backend. They are compiled in every build but only run when -Dbackend.url is set
-      (scripts/e2e.sh starts a throw-away backend and does that), so a normal `mvn install` stays fast.
+      Các test cần backend đang chạy. Chúng được biên dịch ở mọi lần build nhưng chỉ chạy khi có -Dbackend.url
+      (scripts/e2e.sh khởi động một backend dùng xong bỏ và đặt tham số đó), nên `mvn install` thông thường vẫn nhanh.
     -->
     <properties>
         <skipE2e>true</skipE2e>
@@ -77,7 +77,7 @@
                         <java.awt.headless>true</java.awt.headless>
                         <backend.url>${backend.url}</backend.url>
                     </systemPropertyVariables>
-                    <!-- jcardsim's Kryo persistence reflects into JDK internals (e.g. SecureRandom) on Java 21. -->
+                    <!-- Cơ chế lưu bền Kryo của jcardsim dùng reflection vào phần nội bộ JDK (ví dụ SecureRandom) trên Java 21. -->
                     <argLine>--add-opens java.base/java.security=ALL-UNNAMED --add-opens java.base/java.math=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.nio=ALL-UNNAMED</argLine>
                     <trimStackTrace>false</trimStackTrace>
                 </configuration>
@@ -87,7 +87,7 @@
 
     <profiles>
         <profile>
-            <!-- Activated by -Dbackend.url=http://host:port -->
+            <!-- Bật bằng -Dbackend.url=http://host:port -->
             <id>e2e</id>
             <activation>
                 <property>

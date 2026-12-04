@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** BUY_PASS is issuer-signed like TOP_UP; INTERNAL_AUTH P1=01 attests a PIN verified in this session. */
+/** BUY_PASS có chữ ký bên phát hành giống TOP_UP; INTERNAL_AUTH P1=01 chứng thực PIN đã xác minh trong phiên này. */
 class BuyPassAndPinAttestationTest {
 
     private static final int BUY = CardConstants.INS_BUY_PASS;
@@ -41,7 +41,7 @@ class BuyPassAndPinAttestationTest {
         return CardFixture.buyPassData(PassType.SINGLE_ROUTE.code, TODAY.plusDays(30), PRICE);
     }
 
-    /** Active card with a balance and a live PIN session. */
+    /** Thẻ đang hoạt động có số dư và một phiên PIN còn hiệu lực. */
     private static CardFixture card() {
         CardFixture f = CardFixture.activeWithBalance(BALANCE);
         f.client.verifyPin(PIN);
@@ -55,7 +55,7 @@ class BuyPassAndPinAttestationTest {
         assertEquals(PassType.NONE, f.client.getInfo().passType());
     }
 
-    // ------------------------------------------------------------------ BUY_PASS: the accepted path
+    // ------------------------------------------------------------------ BUY_PASS: luồng được chấp nhận
 
     @Test
     void aSignedPurchaseDebitsAndSetsThePass() {
@@ -85,11 +85,11 @@ class BuyPassAndPinAttestationTest {
                 BusCardClient.buyPassPayload(PassType.INTERLINE, 0, TODAY.plusDays(30), PRICE, NOW));
     }
 
-    // ------------------------------------------------------------------ BUY_PASS: refusals
+    // ------------------------------------------------------------------ BUY_PASS: các lần từ chối
 
     @Test
     void withoutThePinAValidSignatureIsNotEnough() {
-        CardFixture f = CardFixture.activeWithBalance(BALANCE); // ends with a reselect: no PIN session
+        CardFixture f = CardFixture.activeWithBalance(BALANCE); // kết thúc bằng chọn lại applet: không có phiên PIN
         refused(f, SECURITY, f.signed(BUY, payload()));
         expectSw(SECURITY, () -> f.client.buyPass(ISSUER, PassType.INTERLINE, 0, TODAY.plusDays(30), PRICE, NOW));
     }
@@ -254,7 +254,7 @@ class BuyPassAndPinAttestationTest {
 
     @Test
     void pinAttestationNeedsThePin() {
-        CardFixture f = CardFixture.active(); // ends with a reselect
+        CardFixture f = CardFixture.active(); // kết thúc bằng chọn lại applet
         assertEquals(hex(SECURITY), hex(f.raw(0x80, CardConstants.INS_INTERNAL_AUTH, 1, 0, challenge16()).getSW()));
         assertEquals(0, f.raw(0x80, CardConstants.INS_INTERNAL_AUTH, 1, 0, challenge16()).getData().length);
         expectSw(SECURITY, () -> f.client.attestPin(challenge16()));

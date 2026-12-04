@@ -13,12 +13,12 @@
     <name>Bus Card - Java Card applet</name>
 
     <properties>
-        <!-- Applet code must stay inside the Java Card subset; target the oldest release JDK 21 can emit. -->
+        <!-- Mã applet phải nằm trong tập con Java Card; nhắm bản phát hành cũ nhất mà JDK 21 còn sinh được. -->
         <maven.compiler.release>8</maven.compiler.release>
     </properties>
 
     <dependencies>
-        <!-- Java Card 3.0.5 classic API (Oracle SDK, copied into lib/). Compile only: jcardsim provides the runtime. -->
+        <!-- Java Card 3.0.5 classic API (Oracle SDK, chép vào lib/). Chỉ dùng khi biên dịch: jcardsim cung cấp runtime. -->
         <dependency>
             <groupId>oracle.javacard</groupId>
             <artifactId>api_classic</artifactId>
@@ -51,7 +51,7 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <executions>
-                    <!-- Tests are host-side code (javax.smartcardio, records): compile them with Java 21. -->
+                    <!-- Test là mã phía host (javax.smartcardio, record): biên dịch bằng Java 21. -->
                     <execution>
                         <id>default-testCompile</id>
                         <configuration>
@@ -64,11 +64,11 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <!-- Oracle's stub API classes must not shadow jcardsim's simulated javacard.* classes. -->
+                    <!-- Các lớp API rỗng của Oracle không được che các lớp javacard.* mô phỏng của jcardsim. -->
                     <classpathDependencyExcludes>
                         <classpathDependencyExclude>oracle.javacard:api_classic</classpathDependencyExclude>
                     </classpathDependencyExcludes>
-                    <!-- jcardsim's Kryo persistence reflects into JDK internals (e.g. SecureRandom) on Java 21. -->
+                    <!-- Cơ chế lưu bền Kryo của jcardsim dùng reflection vào phần nội bộ JDK (ví dụ SecureRandom) trên Java 21. -->
                     <argLine>--add-opens java.base/java.security=ALL-UNNAMED --add-opens java.base/java.math=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.nio=ALL-UNNAMED</argLine>
                 </configuration>
             </plugin>

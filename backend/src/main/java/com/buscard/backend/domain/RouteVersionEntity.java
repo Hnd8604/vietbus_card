@@ -22,14 +22,14 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * One configuration of a route's fares and stops, in force from {@code effectiveFrom} until the next version of the
- * same route, or until {@code deletedAt} when the route was deleted while this version was current.
+ * Một cấu hình giá vé và trạm dừng của tuyến, có hiệu lực từ {@code effectiveFrom} đến phiên bản kế tiếp của
+ * cùng tuyến, hoặc đến {@code deletedAt} khi tuyến bị xóa lúc phiên bản này đang hiện hành.
  */
 @Entity
 @Table(name = "route_versions", indexes = @Index(name = "ix_route_version_route", columnList = "route_id"))
 public class RouteVersionEntity {
 
-    /** A stop and its position along the route. */
+    /** Một trạm dừng và vị trí của nó trên tuyến. */
     @Embeddable
     public static class Stop {
 
@@ -69,7 +69,7 @@ public class RouteVersionEntity {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
-    /** The route code of this version; null for versions stored before codes were kept. */
+    /** Mã tuyến của phiên bản này; null với các phiên bản lưu trước khi bắt đầu lưu mã. */
     @Column(length = 16)
     private String code;
 

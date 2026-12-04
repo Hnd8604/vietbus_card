@@ -14,7 +14,7 @@ import java.security.spec.X509EncodedKeySpec;
 import java.util.Arrays;
 import java.util.Base64;
 
-/** RSA helpers shared by terminals and backend. */
+/** Hàm hỗ trợ RSA dùng chung cho máy quẹt và backend. */
 public final class RsaKeys {
 
     private RsaKeys() {
@@ -31,8 +31,8 @@ public final class RsaKeys {
     }
 
     /**
-     * Parses the card's public key format: modLen(2) modulus expLen(2) exponent. The lengths must account for
-     * every byte exactly; a truncated or padded blob is rejected rather than read as another key.
+     * Phân tích định dạng khóa công khai của thẻ: modLen(2) modulus expLen(2) exponent. Độ dài phải khớp chính xác
+     * từng byte; khối bị cắt cụt hoặc bị đệm thêm sẽ bị từ chối thay vì bị đọc thành một khóa khác.
      */
     public static PublicKey fromCardFormat(byte[] b) {
         if (b.length < 4) {
@@ -60,7 +60,7 @@ public final class RsaKeys {
         }
     }
 
-    /** Fixed-length (128-byte) unsigned modulus, as the card expects. */
+    /** Modulus không dấu độ dài cố định (128 byte), đúng như thẻ mong đợi. */
     public static byte[] modulus(RSAPublicKey key) {
         return unsigned(key.getModulus(), CardConstants.RSA_LEN);
     }

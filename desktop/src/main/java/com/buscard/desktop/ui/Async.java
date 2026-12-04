@@ -14,8 +14,8 @@ import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
 
 /**
- * Runs card and network work off the EDT. Everything touching the card goes through one thread, so operations on a
- * card never interleave.
+ * Chạy việc thẻ và mạng ngoài EDT. Mọi thứ chạm đến thẻ đi qua một luồng, nên các thao tác trên
+ * thẻ không bao giờ xen kẽ.
  */
 public final class Async {
 
@@ -36,7 +36,7 @@ public final class Async {
         };
     }
 
-    /** Invoked on the EDT when work failed because the operator has to log in. */
+    /** Gọi trên EDT khi công việc thất bại vì người vận hành phải đăng nhập. */
     public static void setLoginPrompt(Runnable prompt) {
         loginPrompt = prompt;
     }
@@ -58,7 +58,7 @@ public final class Async {
     }
 
     private static void report(Component owner, Throwable t) {
-        if (!(t instanceof AuthRequiredException)) { // the login form tells what is needed
+        if (!(t instanceof AuthRequiredException)) { // form đăng nhập cho biết cần gì
             Dialogs.error(owner, Errors.describe(t));
         }
     }
@@ -93,12 +93,12 @@ public final class Async {
         });
     }
 
-    /** True while any work is queued or running (used by the screenshot tool). */
+    /** True khi có công việc đang chờ hoặc đang chạy (dùng bởi công cụ chụp màn hình). */
     public static boolean isBusy() {
         return RUNNING.get() > 0;
     }
 
-    /** Delivers card events on the EDT. */
+    /** Phát sự kiện thẻ trên EDT. */
     public static CardSlotListener onEdt(CardSlotListener target) {
         return new CardSlotListener() {
             @Override

@@ -73,7 +73,7 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <!-- Oracle's stub API classes must not shadow jcardsim's simulated javacard.* classes. -->
+                    <!-- Các lớp API rỗng của Oracle không được che các lớp javacard.* mô phỏng của jcardsim. -->
                     <classpathDependencyExcludes>
                         <classpathDependencyExclude>oracle.javacard:api_classic</classpathDependencyExclude>
                     </classpathDependencyExcludes>
@@ -81,7 +81,7 @@
                         <java.awt.headless>true</java.awt.headless>
                         <sun.net.httpserver.nodelay>true</sun.net.httpserver.nodelay>
                     </systemPropertyVariables>
-                    <!-- jcardsim's Kryo persistence reflects into JDK internals (e.g. SecureRandom) on Java 21. -->
+                    <!-- Cơ chế lưu bền Kryo của jcardsim dùng reflection vào phần nội bộ JDK (ví dụ SecureRandom) trên Java 21. -->
                     <argLine>--add-opens java.base/java.security=ALL-UNNAMED --add-opens java.base/java.math=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.nio=ALL-UNNAMED</argLine>
                 </configuration>
             </plugin>

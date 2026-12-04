@@ -15,7 +15,7 @@ import com.buscard.desktop.support.SampleData;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** Calls behind the report, trip, audit, anomaly, blacklist and route screens. */
+/** Các lời gọi đứng sau màn hình báo cáo, chuyến đi, kiểm toán, bất thường, danh sách đen và tuyến. */
 class ReportsContractTest extends DesktopTest {
 
     @Test

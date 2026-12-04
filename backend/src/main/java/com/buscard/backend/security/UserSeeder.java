@@ -12,7 +12,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Creates the three operator accounts in an empty database, before the web server accepts requests. */
+/** Tạo ba tài khoản người vận hành trong cơ sở dữ liệu trống, trước khi web server nhận yêu cầu. */
 @Component
 public class UserSeeder implements SmartInitializingSingleton {
 

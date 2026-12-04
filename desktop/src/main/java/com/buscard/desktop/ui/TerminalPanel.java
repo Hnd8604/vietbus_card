@@ -32,7 +32,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingConstants;
 
-/** On-bus validator screen. */
+/** Màn hình máy quẹt trên xe. */
 public final class TerminalPanel extends CardPanel {
 
     private final JComboBox<Route> routeBox = new JComboBox<>();
@@ -48,11 +48,11 @@ public final class TerminalPanel extends CardPanel {
     private final JLabel warning = line(Font.BOLD, 16);
     private final JLabel notes = line(Font.PLAIN, 14);
     private final JButton payWallet = UiTheme.primary("Trả bằng số dư", this::onPayWallet);
-    /** The refusal the passenger may override; null when there is nothing to choose. */
+    /** Lần từ chối mà hành khách có thể bỏ qua; null khi không có gì để chọn. */
     private Choice choice;
     private boolean busy;
 
-    /** A refused tap, frozen: the choice is only valid for this card at this place. */
+    /** Một lần quẹt bị từ chối, được giữ cố định: lựa chọn chỉ hợp lệ cho thẻ này tại nơi này. */
     private record Choice(String cardId, Route route, Station station) {
     }
 
@@ -146,7 +146,7 @@ public final class TerminalPanel extends CardPanel {
         updateButtons();
     }
 
-    /** Selects what the next tap uses; package-private for the screenshot tool. */
+    /** Chọn thứ mà lần quẹt kế tiếp dùng; phạm vi package cho công cụ chụp màn hình. */
     void choose(int routeIndex, int stationIndex) {
         routeBox.setSelectedIndex(routeIndex);
         stationBox.setSelectedIndex(stationIndex);
@@ -243,7 +243,7 @@ public final class TerminalPanel extends CardPanel {
             choose(null);
         }
         if (!newCard) {
-            return; // keep the result of the last tap on screen
+            return; // giữ kết quả của lần quẹt gần nhất trên màn hình
         }
         if (card == null) {
             paint(Color.WHITE, UiTheme.TEXT_MUTED, "MỜI QUẸT THẺ", "Cắm thẻ vào khe để mô phỏng đưa thẻ lại gần",

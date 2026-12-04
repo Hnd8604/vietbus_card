@@ -17,7 +17,7 @@ import java.util.function.LongFunction;
 import javax.swing.JComponent;
 import javax.swing.ToolTipManager;
 
-/** Stacked bars per category (day), with legend, recessive grid and a tooltip per bar. */
+/** Cột chồng theo từng nhóm (ngày), kèm chú thích, lưới mờ và tooltip cho mỗi cột. */
 final class StackedBarChart extends JComponent {
 
     record Bar(String label, long[] values) {
@@ -116,7 +116,7 @@ final class StackedBarChart extends JComponent {
                     continue;
                 }
                 g.setColor(colors[k]);
-                int gap = y == base || h < 4 ? 0 : 2; // surface gap between stacked segments
+                int gap = y == base || h < 4 ? 0 : 2; // khoảng hở bề mặt giữa các đoạn chồng
                 segment(g, x, y - h, width, h - gap, k == lastSeries);
                 y -= h;
             }
@@ -129,7 +129,7 @@ final class StackedBarChart extends JComponent {
         g.dispose();
     }
 
-    /** Only the data end (top of the stack) is rounded. */
+    /** Chỉ đầu dữ liệu (đỉnh cột chồng) được bo tròn. */
     private static void segment(Graphics2D g, int x, int y, int w, int h, boolean rounded) {
         int r = rounded ? Math.min(4, Math.min(w / 2, h)) : 0;
         Path2D p = new Path2D.Double();
@@ -155,7 +155,7 @@ final class StackedBarChart extends JComponent {
         }
     }
 
-    /** Smallest 1/2/2.5/5 x 10^n such that four steps reach {@code max}. */
+    /** Giá trị 1/2/2.5/5 x 10^n nhỏ nhất sao cho bốn bước đạt tới {@code max}. */
     static long niceStep(long max) {
         long pow = 1;
         while (true) {

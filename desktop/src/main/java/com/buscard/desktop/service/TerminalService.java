@@ -22,16 +22,16 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/** On-bus validator: tap in, tap out. */
+/** Máy quẹt trên xe: quẹt lên, quẹt xuống. */
 public class TerminalService {
 
     public static final long LOW_BALANCE = 20_000;
 
     /**
-     * What the validator displays. {@code balance} is null only if the card could not be read at all.
-     * {@code alert} marks cards that must be stopped (cloned, blacklisted, unknown). {@code walletCardId}: the card
-     * was refused only because its monthly pass is for another route, so its holder may choose
-     * {@link #tapInWithWallet}; null otherwise.
+     * Những gì máy quẹt hiển thị. {@code balance} chỉ null nếu hoàn toàn không đọc được thẻ.
+     * {@code alert} đánh dấu thẻ phải bị chặn (sao chép, trong danh sách đen, không xác định). {@code walletCardId}: thẻ
+     * bị từ chối chỉ vì vé tháng của nó thuộc tuyến khác, nên chủ thẻ có thể chọn
+     * {@link #tapInWithWallet}; ngược lại là null.
      */
     public record TapResult(boolean accepted, boolean tapIn, boolean alert, String message, Long balance,
                             long charged, boolean passUsed, boolean penalty, boolean lowBalance, boolean online,
@@ -56,8 +56,8 @@ public class TerminalService {
     }
 
     /**
-     * Boards with the wallet although the card holds a pass for another route, after the passenger chose so for
-     * {@code cardId}. The whole verification runs again; any other card is refused.
+     * Lên xe bằng ví dù thẻ có vé tháng của tuyến khác, sau khi hành khách đã chọn như vậy cho
+     * {@code cardId}. Toàn bộ việc kiểm tra chạy lại; mọi thẻ khác bị từ chối.
      */
     public TapResult tapInWithWallet(BusCardClient client, String cardId, Route route, Station station,
                                      LocalDateTime now) {
@@ -92,7 +92,7 @@ public class TerminalService {
                 }
             }
             Check check = verifier.check(client, info);
-            // An expired card may still close the trip it is on; it cannot start a new one.
+            // Thẻ hết hạn vẫn có thể đóng chuyến đang đi; không thể bắt đầu chuyến mới.
             boolean expiredButClosing = !tapIn && check.verdict() == Verdict.EXPIRED;
             if (!check.ok() && !expiredButClosing) {
                 return refuse(client, info, tapIn, check);
@@ -101,10 +101,10 @@ public class TerminalService {
                 return denied(true, info, false, check.online(), "Thẻ đã hết hạn từ " + info.cardExpiry(), List.of());
             }
             try {
-                // A record the chip made but nobody delivered (app died) goes first, online or not.
+                // Bản ghi chip đã tạo nhưng chưa ai gửi (ứng dụng chết) được gửi trước, dù trực tuyến hay không.
                 transactions.recoverLast(client, info, check.card().lastTxCounter(), check.online());
             } catch (RuntimeException ignored) {
-                // Retried at the next contact; it must not stop the passenger.
+                // Thử lại ở lần tiếp xúc kế tiếp; không được làm chặn hành khách.
             }
             if (tapIn && walletCardId == null && passForOtherRoute(info, route, now)) {
                 return refuseOtherRoute(info, check, route, now);
@@ -118,7 +118,7 @@ public class TerminalService {
         }
     }
 
-    /** The backend's category wins: an admin may have changed it before the chip was updated. */
+    /** Đối tượng ở backend thắng: admin có thể đã đổi nó trước khi chip được cập nhật. */
     private static Category category(CardInfo info, Check check) {
         return check.card() != null && check.card().category() != null ? check.card().category() : info.category();
     }
@@ -128,7 +128,7 @@ public class TerminalService {
                 && info.passRoute() != route.routeId();
     }
 
-    /** Nothing is sent to the chip: the passenger decides first. */
+    /** Không gửi gì xuống chip: hành khách quyết định trước. */
     private static TapResult refuseOtherRoute(CardInfo info, Check check, Route route, LocalDateTime now) {
         TapResult r = denied(true, info, false, check.online(), "Vé tháng không áp dụng cho tuyến này", List.of(
                 "Vé tháng của thẻ: " + Labels.pass(info.passType(), info.passRoute(), info.passExpiry()),
@@ -214,8 +214,8 @@ public class TerminalService {
     }
 
     /**
-     * The record returned for a tap must be the one this card was asked to make, signed by its registered key
-     * (offline too: the key is cached). Otherwise something between reader and card answered. Null when genuine.
+     * Bản ghi trả về cho một lần quẹt phải đúng là bản ghi thẻ này được yêu cầu tạo, ký bằng khóa đã đăng ký của nó
+     * (ngoại tuyến cũng vậy: khóa được lưu đệm). Nếu không thì có thứ gì đó giữa máy đọc và thẻ đã trả lời. Null khi là thật.
      */
     private static String forged(TxRecord tx, CardInfo info, Check check, TxType type, Route route, Station station) {
         boolean signed = tx.verify(RsaKeys.fromBase64(check.card().publicKeyX509()));
@@ -255,13 +255,13 @@ public class TerminalService {
     }
 
     /**
-     * Proves to the backend, with the card's own signature over a fresh backend challenge, that its counter is behind:
-     * the backend blacklists it, and the terminal may then lock the chip.
+     * Chứng minh với backend, bằng chữ ký của chính thẻ trên một chuỗi thử thách mới của backend, rằng bộ đếm của nó đang tụt sau:
+     * backend đưa thẻ vào danh sách đen, và máy quẹt sau đó có thể khóa chip.
      */
     private String reportFraud(BusCardClient client, CardInfo info, Check check) {
         try {
             byte[] challenge = backend.cardChallenge(info.cardId());
-            long counter = client.getInfo().txCounter(); // the counter the card signs with
+            long counter = client.getInfo().txCounter(); // bộ đếm mà thẻ dùng để ký
             byte[] signature = client.internalAuth(challenge);
             backend.fraudReport(info.cardId(), challenge, signature, counter, check.message());
             return "Đã báo gian lận về Backend, thẻ vào danh sách đen";

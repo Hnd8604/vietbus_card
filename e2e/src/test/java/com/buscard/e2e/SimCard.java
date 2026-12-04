@@ -11,9 +11,9 @@ import java.nio.file.Path;
 import java.util.stream.Stream;
 
 /**
- * One physical (simulated) card: a persistent JCardSim image with {@code BusCardApplet}, stored under its own slot
- * directory. Moving the card to a machine re-inserts it there, which starts a new card session (no PIN verified)
- * and clears that machine's open profile, exactly as pulling a real card out of one reader and into another.
+ * Một thẻ vật lý (mô phỏng): ảnh JCardSim lưu bền chứa {@code BusCardApplet}, lưu trong thư mục khe
+ * riêng. Chuyển thẻ sang một máy là cắm lại thẻ ở đó, việc này bắt đầu phiên thẻ mới (chưa xác minh PIN)
+ * và xóa hồ sơ đang mở của máy đó, đúng như rút thẻ thật khỏi một đầu đọc và cắm vào đầu đọc khác.
  */
 final class SimCard {
 
@@ -26,7 +26,7 @@ final class SimCard {
         this.slot = slot;
     }
 
-    /** Puts the card into the reader of {@code machine}; returns the APDU client of the new session. */
+    /** Cắm thẻ vào đầu đọc của {@code machine}; trả về client APDU của phiên mới. */
     BusCardClient insertInto(AppContext machine) {
         eject();
         reader = new CardSlotManager(cardsDir);
@@ -53,7 +53,7 @@ final class SimCard {
         }
     }
 
-    /** Copies the stored chip image as it is now (a dump an attacker could restore later). */
+    /** Chép ảnh chip đã lưu đúng như hiện tại (bản dump mà kẻ tấn công có thể khôi phục sau này). */
     SimCard copyImageAs(String newSlot) {
         Path from = cardsDir.resolve(slot);
         Path to = cardsDir.resolve(newSlot);

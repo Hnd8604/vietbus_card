@@ -9,9 +9,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Computes single-ride fares, penalties, and monthly pass prices by route and passenger category. */
+/** Tính giá vé lượt, tiền phạt và giá vé tháng theo tuyến và đối tượng hành khách. */
 @Service
-// Read-only, so an unknown route must not doom the caller's transaction (see TransactionService.price).
+// Chỉ đọc, để tuyến không tồn tại không làm hỏng giao dịch của bên gọi (xem TransactionService.price).
 @Transactional(readOnly = true, noRollbackFor = ApiException.class)
 public class FareService {
 
@@ -38,10 +38,10 @@ public class FareService {
     }
 
     /**
-     * The single-ride fare on {@code route}: the flat fare, or for a distance route the fare between the two stops
-     * (the boarding fare when either is unknown).
+     * Giá vé lượt trên {@code route}: giá đồng hạng, hoặc với tuyến theo chặng là giá giữa hai trạm
+     * (giá lên xe khi không biết một trong hai trạm).
      *
-     * @throws ApiException 400 if a given stop is not on a distance route
+     * @throws ApiException 400 nếu một trạm đã cho không nằm trên tuyến theo chặng
      */
     static long rideFare(RouteConfig route, Category category, Integer fromStationId, Integer toStationId) {
         int percent = singleRidePercent(category);
@@ -53,7 +53,7 @@ public class FareService {
         return applyPercent(rawFare, percent);
     }
 
-    /** What a forgotten tap-out on {@code route} costs. */
+    /** Mức phí khi quên quẹt xuống trên {@code route}. */
     static long penalty(RouteConfig route, Category category) {
         return applyPercent(route.maxFare(), singleRidePercent(category));
     }

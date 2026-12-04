@@ -24,16 +24,16 @@ import java.util.function.Supplier;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Ticket machine: wallet, monthly pass, PIN and history. */
+/** Máy bán vé: ví, vé tháng, PIN và lịch sử. */
 public class KioskService {
 
     public static final int PASS_DAYS = 30;
 
-    /** A priced pass purchase, valid for the exact card state it was computed from. */
+    /** Một lần mua vé tháng đã tính giá, chỉ hợp lệ với đúng trạng thái thẻ đã dùng để tính. */
     public record PassPlan(String cardId, PassType type, int routeId, long price, LocalDate newExpiry, boolean extension,
                            PassType currentType, int currentRoute, LocalDate currentExpiry) {
 
-        /** A still-valid pass of another type or route would be lost. */
+        /** Vé tháng còn hạn thuộc loại hoặc tuyến khác sẽ bị mất. */
         public boolean needsConfirmation() {
             return !extension && currentExpiry != null;
         }
@@ -49,7 +49,7 @@ public class KioskService {
     private final CardVerifier verifier;
     private final TransactionService transactions;
     private final CardWorkspace workspace;
-    /** Cards whose last top-up ended without an answer, with their counter before it. */
+    /** Các thẻ có lần nạp gần nhất kết thúc mà không có phản hồi, kèm bộ đếm của thẻ trước lần nạp đó. */
     private final Map<String, Long> unknownTopUps = new ConcurrentHashMap<>();
 
     public KioskService(BackendClient backend, CardVerifier verifier, TransactionService transactions,
@@ -64,7 +64,7 @@ public class KioskService {
         return info.state() == CardState.ACTIVE && info.balance() < TerminalService.LOW_BALANCE;
     }
 
-    /** Verifies the PIN; if that blocks the card, the backend is told. */
+    /** Xác minh PIN; nếu việc đó khóa thẻ thì báo cho backend. */
     public void verifyPin(BusCardClient client, String pin) {
         verifier.verifyPin(client, pin);
     }
@@ -86,7 +86,7 @@ public class KioskService {
         try {
             tx = client.topUp(backend.issuer(), amount, now);
         } catch (CardStatusException | BackendException e) {
-            throw e; // refused: nothing was credited
+            throw e; // bị từ chối: chưa cộng tiền
         } catch (RuntimeException e) {
             unknownTopUps.put(info.cardId(), info.txCounter());
             throw new ServiceException("Không rõ thẻ đã được nạp tiền hay chưa (" + Errors.describe(e) + "). Cắm lại "
@@ -95,7 +95,7 @@ public class KioskService {
         return new WalletResult(tx, transactions.submit(tx, true), tx.balanceAfter() < TerminalService.LOW_BALANCE);
     }
 
-    /** Prices a pass at the backend. Only the same type on the same route is extended. */
+    /** Tính giá vé tháng ở backend. Chỉ cùng loại trên cùng tuyến mới được gia hạn. */
     public PassPlan planPass(BusCardClient client, PassType type, Integer routeId, LocalDate today) {
         if (type == PassType.SINGLE_ROUTE && routeId == null) {
             throw new ServiceException("Chưa chọn tuyến cho vé tháng");
@@ -112,7 +112,7 @@ public class KioskService {
                 valid ? info.passExpiry() : null);
     }
 
-    /** {@code confirmed}: the passenger agreed to lose the current pass, if the plan says so. */
+    /** {@code confirmed}: hành khách đã đồng ý mất vé tháng hiện tại, nếu kế hoạch yêu cầu. */
     public WalletResult buyPass(BusCardClient client, PassPlan plan, boolean confirmed, String pin, LocalDateTime now) {
         Inputs.pin(pin);
         if (!planPass(client, plan.type(), plan.routeId(), now.toLocalDate()).equals(plan)) {
@@ -126,7 +126,7 @@ public class KioskService {
             throw new ServiceException("Số dư không đủ, vé tháng giá " + Money.format(plan.price()));
         }
         verifyPin(client, pin);
-        // Signed by the backend, which checks price and expiry: a pass cannot be bought offline.
+        // Được backend ký, backend kiểm tra giá và hạn dùng: không thể mua vé tháng khi ngoại tuyến.
         TxRecord tx = client.buyPass(backend.issuer(), plan.type(), plan.routeId(), plan.newExpiry(), plan.price(),
                 now);
         Outcome outcome = transactions.submit(tx, plan.type(), plan.routeId(), plan.newExpiry(), true);
@@ -139,7 +139,7 @@ public class KioskService {
         client.changePin(newPin);
     }
 
-    /** Transactions and trips of the card whose profile is unlocked with the PIN. */
+    /** Giao dịch và chuyến đi của thẻ có hồ sơ đã được mở khóa bằng PIN. */
     public History history(BusCardClient client) {
         CardInfo info = client.getInfo();
         if (!workspace.isOpenFor(info.cardId())) {
@@ -150,7 +150,7 @@ public class KioskService {
                 transactions.queue().pendingFor(info.cardId())));
     }
 
-    /** Runs a read of the card's personal data in a cardholder session, opening a new one if it expired. */
+    /** Đọc dữ liệu cá nhân của thẻ trong phiên chủ thẻ, mở phiên mới nếu phiên cũ đã hết hạn. */
     <T> T withHolder(BusCardClient client, String cardId, Supplier<T> read) {
         verifier.ensureHolderSession(client, cardId);
         try {
@@ -172,12 +172,12 @@ public class KioskService {
         return requireUsable(client, "Thao tác này cần kết nối Backend").info();
     }
 
-    /** Money operations need the backend and a genuine, active, non-blacklisted card. */
+    /** Thao tác tiền cần backend và một thẻ thật, đang hoạt động, không nằm trong danh sách đen. */
     private Usable requireUsable(BusCardClient client, String offlineMessage) {
         CardInfo info = client.getInfo();
         if (info.state() != CardState.ACTIVE) {
             if (info.state() != CardState.INSTALLED) {
-                verifier.reportState(client); // e.g. a PIN lock that happened while offline
+                verifier.reportState(client); // ví dụ khóa PIN xảy ra khi đang ngoại tuyến
             }
             throw new ServiceException("Thẻ không hoạt động: " + Labels.state(info, LocalDate.now()));
         }
@@ -186,7 +186,7 @@ public class KioskService {
             throw new ServiceException(offlineMessage);
         }
         if (check.verdict() == Verdict.BLOCKED && "NORMAL".equals(check.card().adminStatus())) {
-            // Only the chip state known to the backend is stale (e.g. PIN lock lifted): report the real one.
+            // Chỉ trạng thái chip mà backend biết là cũ (ví dụ khóa PIN đã được gỡ): báo trạng thái thật.
             backend.syncCard(info);
             check = verifier.check(client, info);
         }

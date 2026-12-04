@@ -13,7 +13,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Full service stack against a fake HTTP backend and real simulated cards; data goes to a temp directory. */
+/** Toàn bộ chồng service với backend HTTP giả và thẻ mô phỏng thật; dữ liệu đặt trong thư mục tạm. */
 public abstract class DesktopTest {
 
     protected static final String PIN = "123456";
@@ -44,7 +44,7 @@ public abstract class DesktopTest {
         app.backend.login(user, user + "123");
     }
 
-    /** A new blank card in the slot (the previous one is ejected). */
+    /** Một thẻ trắng mới trong khe (thẻ trước bị rút ra). */
     protected BusCardClient blank(String slot) {
         app.slots.insertSavedSimulatedCard(slot);
         return app.slots.getClient();

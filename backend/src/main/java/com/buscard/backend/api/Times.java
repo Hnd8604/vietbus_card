@@ -5,7 +5,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 
-/** API date-times are local, to the second. */
+/** Ngày giờ trong API là giờ địa phương, chính xác đến giây. */
 final class Times {
 
     private Times() {

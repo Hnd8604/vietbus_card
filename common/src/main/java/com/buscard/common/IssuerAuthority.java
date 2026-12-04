@@ -3,10 +3,10 @@ package com.buscard.common;
 import java.security.PrivateKey;
 
 /**
- * Signs issuer-authorized card commands. In production this is the backend ({@code /api/issuer/sign});
- * tests and offline demos can use {@link #withKey(PrivateKey)}.
+ * Ký các lệnh thẻ cần bên phát hành cho phép. Khi chạy thật đây là backend ({@code /api/issuer/sign});
+ * test và demo ngoại tuyến có thể dùng {@link #withKey(PrivateKey)}.
  *
- * <p>Signed message: challenge(16) || cardId(16) || INS(1) || payload, SHA256withRSA.
+ * <p>Thông điệp được ký: challenge(16) || cardId(16) || INS(1) || payload, SHA256withRSA.
  */
 @FunctionalInterface
 public interface IssuerAuthority {

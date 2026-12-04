@@ -1,6 +1,6 @@
 package com.buscard.desktop.net;
 
-/** The backend understood the request and refused it (4xx). */
+/** Backend đã hiểu yêu cầu và từ chối nó (4xx). */
 public class BackendRejectedException extends BackendException {
 
     private final int status;

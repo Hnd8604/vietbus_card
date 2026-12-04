@@ -15,7 +15,7 @@ import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 
-/** Application window: login, then the screens of the role. */
+/** Cửa sổ ứng dụng: đăng nhập, rồi các màn hình của vai trò. */
 public final class VietBusApp extends JFrame {
 
     private static final long SYNC_PERIOD_MS = 20_000;
@@ -36,7 +36,7 @@ public final class VietBusApp extends JFrame {
             @Override
             public void windowClosing(WindowEvent e) {
                 setVisible(false);
-                // Let a running card operation finish, then eject so the chip image is saved.
+                // Để thao tác thẻ đang chạy hoàn tất, rồi rút thẻ để ảnh chip được lưu.
                 Async.card(VietBusApp.this, () -> {
                     app.close();
                     return null;
@@ -69,11 +69,11 @@ public final class VietBusApp extends JFrame {
     private void open(Role newRole, boolean offlineMode) {
         if (main != null && newRole == role && offlineMode == offline) {
             app.sync.runSoon();
-            return; // same operator continues after the session expired
+            return; // cùng người vận hành tiếp tục sau khi phiên hết hạn
         }
         role = newRole;
         offline = offlineMode;
-        // Screens of another role must not keep listening to card events.
+        // Màn hình của vai trò khác không được tiếp tục lắng nghe sự kiện thẻ.
         app.slots.clearListeners();
         app.slots.addListener(app.workspace);
         Async.card(this, () -> {
@@ -94,7 +94,7 @@ public final class VietBusApp extends JFrame {
         }, done -> showLogin(" "));
     }
 
-    /** Session expired: log in again on top of the current screen; queued transactions are untouched. */
+    /** Phiên hết hạn: đăng nhập lại chồng lên màn hình hiện tại; giao dịch trong hàng đợi không bị đụng đến. */
     private void promptLogin() {
         if (main == null || loginDialog != null) {
             return;
@@ -106,7 +106,7 @@ public final class VietBusApp extends JFrame {
         }, null));
         loginDialog.setSize(560, 400);
         loginDialog.setLocationRelativeTo(this);
-        loginDialog.setVisible(true); // blocks until closed
+        loginDialog.setVisible(true); // chặn cho đến khi đóng
         loginDialog = null;
     }
 

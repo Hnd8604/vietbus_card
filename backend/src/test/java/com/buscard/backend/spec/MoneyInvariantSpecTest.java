@@ -17,9 +17,9 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * CLAUDE.md: balance and txCounter in the backend only follow card-signed records. docs/API.md "Giao dịch & đối
- * soát": resend 200, same counter different content 409 + FRAUD, bad signature 403, unknown card 404, late records
- * accepted without lowering balance/counter, anomaly codes, pass price checks.
+ * CLAUDE.md: số dư và txCounter ở backend chỉ đi theo bản ghi có chữ ký thẻ. docs/API.md "Giao dịch & đối
+ * soát": gửi lại 200, cùng bộ đếm khác nội dung 409 + FRAUD, sai chữ ký 403, thẻ không tồn tại 404, bản ghi muộn
+ * được chấp nhận mà không hạ số dư/bộ đếm, mã bất thường, kiểm tra giá vé tháng.
  */
 class MoneyInvariantSpecTest extends SpecSupport {
 
@@ -29,7 +29,7 @@ class MoneyInvariantSpecTest extends SpecSupport {
         assertEquals(counter, j.path("lastTxCounter").asLong(), "counter of " + c.id);
     }
 
-    /** Top-up 100,000 then two flat rides on route 1: counters 1..3. */
+    /** Nạp 100.000 rồi hai chuyến đồng hạng trên tuyến 1: bộ đếm 1..3. */
     private List<Rec> threeRecords(SimCard c, LocalDateTime t) {
         signTopUp(KIOSK, c.id, 100_000, t).expect(200);
         return List.of(c.next(TOP_UP, 100_000, 0, 0, t, 0),
@@ -37,12 +37,12 @@ class MoneyInvariantSpecTest extends SpecSupport {
                 c.next(TAP_IN, 7_000, FLAT_ROUTE, 103, t.plusMinutes(40), 0));
     }
 
-    // ------------------------------------------------------------------ signatures
+    // ------------------------------------------------------------------ chữ ký
 
     @Test
     void recordSignedByAnotherKeyIs403AndLeavesNoTrace() {
         SimCard victim = activeCard();
-        SimCard impostor = new SimCard(victim.id); // same id, its own key
+        SimCard impostor = new SimCard(victim.id); // cùng id, khóa riêng của nó
         long before = maxAuditId();
         Rec forged = impostor.next(TOP_UP, 500_000, 0, 0, now().minusMinutes(3), 0);
         postRec(TERMINAL, forged).expect(403);
@@ -102,7 +102,7 @@ class MoneyInvariantSpecTest extends SpecSupport {
         for (Map<String, Object> body : bad) {
             post(TERMINAL, "/api/transactions", body).expect(400);
         }
-        // validly signed but impossible content: type 9, month 13, counter 0, no date
+        // ký hợp lệ nhưng nội dung không thể có: loại 9, tháng 13, bộ đếm 0, không có ngày
         Rec[] impossible = {
                 signRaw(c, encode(c.id, 1, 9, 1_000, 1_000, 0, 0, now(), 0)),
                 signRaw(c, patch(encode(c.id, 1, TOP_UP, 1_000, 1_000, 0, 0, now(), 0), 35, 13)),
@@ -131,7 +131,7 @@ class MoneyInvariantSpecTest extends SpecSupport {
         return raw;
     }
 
-    // ------------------------------------------------------------------ replay, conflict, order
+    // ------------------------------------------------------------------ phát lại, mâu thuẫn, thứ tự
 
     @Test
     void exactResendReturnsTheStoredRecordAndChangesNothing() {
@@ -163,13 +163,13 @@ class MoneyInvariantSpecTest extends SpecSupport {
         LocalDateTime t = now().minusHours(3);
         List<Rec> recs = threeRecords(c, t);
         recs.forEach(r -> postRec(TERMINAL, r).expect(200));
-        // a cloned chip spends the same counter differently
+        // chip sao chép tiêu cùng một bộ đếm theo cách khác
         Rec clone = c.signedRec(3, TAP_IN, 1_000, 92_000, FLAT_ROUTE, 104, t.plusMinutes(41), 0);
         postRec(TERMINAL, clone).expect(409);
         assertEquals("FRAUD", blacklistSource(c.id));
         assertMoney(c, 86_000, 3);
         assertEquals(7_000, txAt(c.id, 3).path("amount").asLong());
-        // the original may still be resent safely
+        // bản gốc vẫn có thể gửi lại an toàn
         postRec(TERMINAL, recs.get(2)).expect(200);
         assertEquals(3, txOf(c.id).size());
     }
@@ -229,7 +229,7 @@ class MoneyInvariantSpecTest extends SpecSupport {
         postRec(TERMINAL, recs.get(2)).expect(200);
         assertMoney(c, 86_000, 3);
         assertTrue(hasAnomaly(txAt(c.id, 3), "COUNTER_GAP"));
-        // record 1 has a higher balance than record 3: the card must keep record 3's
+        // bản ghi 1 có số dư cao hơn bản ghi 3: thẻ phải giữ số dư của bản ghi 3
         postRec(TERMINAL, recs.get(0)).expect(200);
         assertMoney(c, 86_000, 3);
         assertTrue(hasAnomaly(txAt(c.id, 3), "COUNTER_GAP"), "2 still missing");
@@ -240,7 +240,7 @@ class MoneyInvariantSpecTest extends SpecSupport {
 
     @Test
     void balanceThatDoesNotFollowItsNeighboursIsFraudInEitherArrivalOrder() {
-        // forward: record 2 claims money from nowhere
+        // chiều tiến: bản ghi 2 khai tiền từ hư không
         SimCard a = activeCard();
         LocalDateTime t = now().minusHours(5);
         signTopUp(KIOSK, a.id, 10_000, t).expect(200);
@@ -250,13 +250,13 @@ class MoneyInvariantSpecTest extends SpecSupport {
         assertTrue(hasAnomaly(tx, "BALANCE_MISMATCH"), tx.toString());
         assertEquals("FRAUD", blacklistSource(a.id));
 
-        // backward: the contradicting earlier record arrives last
+        // chiều lùi: bản ghi trước mâu thuẫn đến sau cùng
         SimCard b = activeCard();
         signTopUp(KIOSK, b.id, 10_000, t).expect(200);
         Rec second = b.signedRec(2, TAP_IN, 7_000, 3_000, FLAT_ROUTE, 101, t.plusMinutes(1), 0);
         postRec(TERMINAL, second).expect(200);
         assertNull(blacklistEntry(b.id));
-        // a first record that does not start from zero
+        // bản ghi đầu tiên không bắt đầu từ 0
         Rec fromNowhere = b.signedRec(1, TOP_UP, 10_000, 60_000, 0, 0, t, 0);
         JsonNode late = postRec(TERMINAL, fromNowhere).expect(200).body();
         assertTrue(hasAnomaly(late, "BALANCE_MISMATCH"), late.toString());
@@ -292,7 +292,7 @@ class MoneyInvariantSpecTest extends SpecSupport {
         }
     }
 
-    // ------------------------------------------------------------------ monthly pass
+    // ------------------------------------------------------------------ vé tháng
 
     private long passPrice(String type, Integer route, String category) {
         return get(KIOSK, "/api/passes/pricing?type=" + type + (route == null ? "" : "&routeId=" + route)
@@ -311,7 +311,7 @@ class MoneyInvariantSpecTest extends SpecSupport {
         long price = passPrice("SINGLE_ROUTE", FLAT_ROUTE, "STUDENT");
         SimCard c = fundedCard("STUDENT", 500_000);
         LocalDateTime t = now().minusHours(5);
-        // Q2: the issuer refuses to sign a wrong price, so the purchase is unauthorized (and the card banned)
+        // Q2: bên phát hành từ chối ký giá sai, nên lần mua là trái phép (và thẻ bị cấm)
         signPass(KIOSK, c.id, PASS_SINGLE, FLAT_ROUTE, t.toLocalDate().plusDays(30), price - 1, t, null).expect(409);
         JsonNode tx = postPass(KIOSK, c.next(BUY_PASS, price - 1, FLAT_ROUTE, 0, t, PASS_SINGLE),
                 "SINGLE_ROUTE", FLAT_ROUTE, t.toLocalDate().plusDays(30)).expect(200).body();
@@ -320,10 +320,10 @@ class MoneyInvariantSpecTest extends SpecSupport {
         JsonNode j = card(c.id);
         assertTrue(j.path("passExpiry").isNull(), "underpaid pass not recorded: " + j);
         assertEquals("NONE", j.path("passType").asText());
-        // the money did leave the chip: balance follows the signed record
+        // tiền thực sự đã rời chip: số dư theo bản ghi đã ký
         assertEquals(500_000 - price + 1, j.path("balance").asLong());
 
-        // a correctly paid pass, on a card that is not banned (Q2: the banned one gets no more signatures)
+        // vé tháng trả đúng giá, trên thẻ không bị cấm (Q2: thẻ bị cấm không nhận thêm chữ ký nào)
         SimCard d = fundedCard("STUDENT", 500_000);
         signPass(KIOSK, d.id, PASS_SINGLE, FLAT_ROUTE, t.toLocalDate().plusDays(30), price, t.plusMinutes(1), null)
                 .expect(200);
@@ -354,7 +354,7 @@ class MoneyInvariantSpecTest extends SpecSupport {
         SimCard c = fundedCard("NORMAL", 500_000);
         LocalDateTime t = now().minusHours(5);
         LocalDate claimed = t.toLocalDate().plusDays(365);
-        // Q2: the issuer signs at most 30 days, so a year-long purchase is unauthorized and not recognised
+        // Q2: bên phát hành ký tối đa 30 ngày, nên lần mua cả năm là trái phép và không được công nhận
         signPass(KIOSK, c.id, PASS_INTERLINE, 0, claimed, price, t, null).expect(409);
         JsonNode tx = postPass(KIOSK, c.next(BUY_PASS, price, 0, 0, t, PASS_INTERLINE), "INTERLINE", 0, claimed)
                 .expect(200).body();
@@ -381,8 +381,8 @@ class MoneyInvariantSpecTest extends SpecSupport {
         assertNull(anomaly(r), "a renewal adds to the remaining time: " + r);
         assertEquals(renewed.toString(), card(c.id).path("passExpiry").asText());
 
-        // switching to interline does not inherit the 60 days left: Q2, the issuer refuses to sign that, and
-        // the expiry it does sign wins over what the terminal claims
+        // chuyển sang liên tuyến không thừa hưởng 60 ngày còn lại: Q2, bên phát hành từ chối ký như vậy, và
+        // hạn dùng nó ký thắng hạn dùng máy khai
         signPass(KIOSK, c.id, PASS_INTERLINE, 0, renewed.plusDays(30), interline, t.plusMinutes(2), null).expect(409);
         signPass(KIOSK, c.id, PASS_INTERLINE, 0, t.toLocalDate().plusDays(30), interline, t.plusMinutes(2), null)
                 .expect(200);
@@ -397,23 +397,23 @@ class MoneyInvariantSpecTest extends SpecSupport {
     @Test
     void withheldEarlierRecordDoesNotLetAClientClaimAYearsLongPass() {
         long price = passPrice("INTERLINE", null, "NORMAL");
-        SimCard c = fundedCard("NORMAL", 500_000);                                        // counter 1
+        SimCard c = fundedCard("NORMAL", 500_000);                                        // bộ đếm 1
         LocalDateTime t = now().minusHours(5);
-        Rec withheld = c.next(TAP_IN, 7_000, FLAT_ROUTE, 101, t, 0);                     // counter 2, held back
-        Rec pass = c.next(BUY_PASS, price, 0, 0, t.plusMinutes(5), PASS_INTERLINE);       // counter 3
+        Rec withheld = c.next(TAP_IN, 7_000, FLAT_ROUTE, 101, t, 0);                     // bộ đếm 2, bị giữ lại
+        Rec pass = c.next(BUY_PASS, price, 0, 0, t.plusMinutes(5), PASS_INTERLINE);       // bộ đếm 3
         LocalDate claimed = t.toLocalDate().plusYears(10);
         signPass(KIOSK, c.id, PASS_INTERLINE, 0, claimed, price, t.plusMinutes(5), null).expect(409); // Q2
         postPass(KIOSK, pass, "INTERLINE", 0, claimed).expect(200);
         postRec(TERMINAL, withheld).expect(200);
-        // the gap is filled and shows no earlier pass: one paid month cannot be a ten-year pass
+        // khoảng trống được lấp và không có vé tháng nào trước đó: một tháng đã trả không thể là vé mười năm
         JsonNode tx = txAt(c.id, 3);
         JsonNode expiry = card(c.id).path("passExpiry");
         LocalDate recorded = expiry.isNull() ? null : LocalDate.parse(expiry.asText());
-        // Q2: nobody signed it, so it is unauthorized and not recognised at all
+        // Q2: không ai ký nó, nên nó trái phép và hoàn toàn không được công nhận
         boolean flagged = hasAnomaly(tx, "UNAUTHORIZED_PASS");
         boolean capped = recorded == null || !recorded.isAfter(t.toLocalDate().plusDays(31));
-        // what the over-long pass is worth: a reissue hands it over for free
-        // Q2: the unsigned purchase put the card under FRAUD, so a reissue is refused until that is cleared
+        // giá trị của vé tháng quá dài: cấp lại thẻ chuyển nó miễn phí
+        // Q2: lần mua không ký đã đưa thẻ vào FRAUD, nên cấp lại bị từ chối cho đến khi xử lý xong
         post(ADMIN, "/api/cards/" + c.id + "/reissue", Map.of("newCardId", newCardId(),
                 "publicKeyBase64", new SimCard("X").publicKeyBase64(), "cardExpiry", today().plusYears(3).toString(),
                 "reason", "kiểm thử")).expect(409);
@@ -430,7 +430,7 @@ class MoneyInvariantSpecTest extends SpecSupport {
         SimCard c = fundedCard("NORMAL", 500_000);
         JsonNode tx = postPass(KIOSK, c.next(BUY_PASS, 280_000, 0, 0, now().minusHours(5), 0x07), "INTERLINE", 0,
                 null).expect(200).body();
-        assertTrue(hasAnomaly(tx, "UNAUTHORIZED_PASS"), tx.toString()); // Q2: no voucher can match it
+        assertTrue(hasAnomaly(tx, "UNAUTHORIZED_PASS"), tx.toString()); // Q2: không phiếu nào khớp được
         assertEquals("NONE", card(c.id).path("passType").asText());
     }
 

@@ -19,9 +19,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * HTTP proxy between the desktop and a backend that can lose a request before it reaches the backend, lose the answer
- * after the backend processed it, delay or hang. Also turns the empty answers of commands without data into 204,
- * as docs/API.md requires.
+ * Proxy HTTP giữa desktop và backend, có thể làm mất yêu cầu trước khi đến backend, làm mất câu trả lời
+ * sau khi backend đã xử lý, làm trễ hoặc treo. Cũng biến câu trả lời rỗng của lệnh không có dữ liệu thành 204,
+ * đúng như docs/API.md yêu cầu.
  */
 public final class FlakyProxy implements AutoCloseable {
 
@@ -31,7 +31,7 @@ public final class FlakyProxy implements AutoCloseable {
     private final HttpServer server;
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(2)).build();
-    /** "METHOD path" of every request that reached the proxy, in order. */
+    /** "METHOD path" của mọi yêu cầu đã đến proxy, theo thứ tự. */
     public final List<String> calls = Collections.synchronizedList(new ArrayList<>());
     private final AtomicInteger counter = new AtomicInteger();
 
@@ -43,7 +43,7 @@ public final class FlakyProxy implements AutoCloseable {
     private volatile long delayMillis;
     private volatile String delayPrefix = "";
     private volatile CountDownLatch hang;
-    /** Threads that were serving a request while it ran. */
+    /** Các luồng đang phục vụ một yêu cầu trong lúc nó chạy. */
     public final Set<String> servingThreads = Collections.synchronizedSet(new java.util.HashSet<>());
 
     public FlakyProxy(String target) {
@@ -66,7 +66,7 @@ public final class FlakyProxy implements AutoCloseable {
         return "http://127.0.0.1:" + server.getAddress().getPort();
     }
 
-    /** The {@code n}-th request from now (1-based) whose "METHOD path" starts with {@code prefix} fails. */
+    /** Yêu cầu thứ {@code n} kể từ bây giờ (đếm từ 1) có "METHOD path" bắt đầu bằng {@code prefix} sẽ thất bại. */
     public void failAt(int n, Fault how, String prefix) {
         faultFired = false;
         faultPrefix = prefix;
@@ -88,7 +88,7 @@ public final class FlakyProxy implements AutoCloseable {
         faultAt = -1;
     }
 
-    /** While down every connection is dropped. */
+    /** Khi đang sập, mọi kết nối đều bị ngắt. */
     public void setDown(boolean down) {
         this.down = down;
     }
@@ -98,7 +98,7 @@ public final class FlakyProxy implements AutoCloseable {
         delayMillis = millis;
     }
 
-    /** Every request waits until {@link #release()}. */
+    /** Mọi yêu cầu chờ cho đến {@link #release()}. */
     public void hang() {
         hang = new CountDownLatch(1);
     }
@@ -151,7 +151,7 @@ public final class FlakyProxy implements AutoCloseable {
             }
             HttpResponse<byte[]> resp = http.send(req.build(), HttpResponse.BodyHandlers.ofByteArray());
             if (now == Fault.DROP_AFTER) {
-                return; // processed by the backend, answer lost
+                return; // backend đã xử lý, câu trả lời bị mất
             }
             int status = resp.statusCode();
             byte[] out = resp.body();
@@ -167,7 +167,7 @@ public final class FlakyProxy implements AutoCloseable {
                 ex.getResponseBody().write(out);
             }
         } catch (IOException ignored) {
-            // the client went away
+            // client đã bỏ đi
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

@@ -36,9 +36,9 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Issue, reissue and PIN reset interrupted at every backend request (lost before the backend saw it, or after it
- * acted) and at every APDU (card removed before the chip executed it, or after), then continued the way the screen
- * tells the operator to. Spec 1, 3, 4: the card ends up complete, and no money is created or lost across the reissue.
+ * Phát hành, cấp lại và đặt lại PIN bị gián đoạn tại mọi yêu cầu backend (mất trước khi backend thấy, hoặc sau khi
+ * backend đã xử lý) và tại mọi APDU (thẻ bị rút trước khi chip thực hiện, hoặc sau), rồi được tiếp tục theo cách màn hình
+ * hướng dẫn người vận hành. Đặc tả 1, 3, 4: thẻ cuối cùng hoàn chỉnh, và không có tiền nào được tạo ra hay mất đi qua lần cấp lại.
  */
 class SpecIssueInterruptionTest {
 
@@ -54,14 +54,14 @@ class SpecIssueInterruptionTest {
     private int stacks;
 
     private static byte[] photo() {
-        byte[] b = new byte[600]; // three chunks on the chip
+        byte[] b = new byte[600]; // ba khối trên chip
         for (int i = 0; i < b.length; i++) {
             b[i] = (byte) (i * 7 + 3);
         }
         return b;
     }
 
-    /** A fresh backend, proxy and desktop in their own directory. */
+    /** Backend, proxy và desktop mới trong thư mục riêng. */
     private final class Stack implements AutoCloseable {
         final FakeBackend server = new FakeBackend();
         final FlakyProxy proxy = new FlakyProxy(server.url());
@@ -82,7 +82,7 @@ class SpecIssueInterruptionTest {
             return app.slots.getClient().getInfo();
         }
 
-        /** Old card BC01 with 340.000 and a pass on route 32, a blank card in slot_2. */
+        /** Thẻ cũ BC01 có 340.000 và vé tháng tuyến 32, một thẻ trắng ở slot_2. */
         Stack withOldCard() {
             passenger = server.addPassenger("Nguyễn Cấp Lại", Category.STUDENT, PHOTO);
             BusCardClient old = insert("BC01");
@@ -102,7 +102,7 @@ class SpecIssueInterruptionTest {
         }
     }
 
-    // ------------------------------------------------------------------ the operator after a failure
+    // ------------------------------------------------------------------ người vận hành sau một lỗi
 
     private IssueResultOrError reissueOnce(Stack s, BusCardClient client) {
         try {
@@ -117,8 +117,8 @@ class SpecIssueInterruptionTest {
     }
 
     /**
-     * What the screen allows: a still blank card can only be reissued again with the same form; otherwise
-     * "Tiếp tục phát hành dở dang" (resume) with the PIN. Up to four tries.
+     * Những gì màn hình cho phép: thẻ còn trắng chỉ có thể cấp lại lần nữa với cùng form; nếu không thì
+     * "Tiếp tục phát hành dở dang" (tiếp tục) với PIN. Tối đa bốn lần thử.
      */
     private void continueReissue(Stack s) {
         RuntimeException last = null;
@@ -164,7 +164,7 @@ class SpecIssueInterruptionTest {
         assertTrue(s.server.anomalies.isEmpty(), s.server.anomalies.toString());
     }
 
-    /** Ledger replay as in SpecSupport; returns the sum of top-ups. */
+    /** Phát lại sổ cái như trong SpecSupport; trả về tổng các lần nạp. */
     private static long ledger(Stack s, String cardId, CardInfo chip) {
         s.app.transactions.syncAll();
         Map<Long, TxRecord> byCounter = new TreeMap<>();
@@ -186,7 +186,7 @@ class SpecIssueInterruptionTest {
         return topUps;
     }
 
-    /** Runs {@code attempt} for n = 1, 2, ... until the fault is no longer reached; collects every failure. */
+    /** Chạy {@code attempt} với n = 1, 2, ... cho đến khi không còn chạm tới lỗi; thu thập mọi lần thất bại. */
     private void everyStep(String what, Function<Integer, Boolean> attempt) {
         List<String> failures = new ArrayList<>();
         int n = 1;
@@ -204,7 +204,7 @@ class SpecIssueInterruptionTest {
                 + String.join("\n", failures));
     }
 
-    // ------------------------------------------------------------------ reissue
+    // ------------------------------------------------------------------ cấp lại
 
     @ParameterizedTest
     @EnumSource(value = Fault.class, names = {"DROP_BEFORE", "DROP_AFTER"})
@@ -243,17 +243,17 @@ class SpecIssueInterruptionTest {
     @Test
     void abandonedHalfIssuedReplacementNeverReceivesMoney() {
         try (Stack s = new Stack().withOldCard()) {
-            // The operator gives up after the chip was personalized but before the backend knew the new card.
+            // Người vận hành bỏ dở sau khi chip đã được cá nhân hóa nhưng trước khi backend biết thẻ mới.
             s.proxy.failAt(1, Fault.DROP_BEFORE, "POST /api/cards/BC01/reissue");
             assertThrows(RuntimeException.class, () -> s.app.admin.reissue(s.app.slots.getClient(), "BC01", "BC02",
                     EXPIRY, "Thẻ hỏng", NEW_PIN, AT));
             assertEquals(CardState.PERSONALIZED, s.info().state());
             s.proxy.clearFault();
-            // ... and reissues onto another blank card.
+            // ... và cấp lại sang một thẻ trắng khác.
             BusCardClient other = s.insert("slot_3");
             s.app.admin.reissue(other, "BC01", "BC03", EXPIRY, "Thẻ hỏng", NEW_PIN, AT);
             assertEquals(340_000, s.info().balance());
-            // Later somebody inserts the abandoned card and presses "continue".
+            // Sau đó có người cắm thẻ bị bỏ dở và nhấn "tiếp tục".
             BusCardClient abandoned = s.insert("slot_2");
             assertThrows(RuntimeException.class, () -> s.app.admin.resume(abandoned, NEW_PIN, AT));
             CardInfo info = s.info();
@@ -264,7 +264,7 @@ class SpecIssueInterruptionTest {
         }
     }
 
-    // ------------------------------------------------------------------ first issue
+    // ------------------------------------------------------------------ phát hành lần đầu
 
     private void continueIssue(Stack s) {
         RuntimeException last = null;
@@ -315,7 +315,7 @@ class SpecIssueInterruptionTest {
                 try {
                     s.app.admin.issue(s.app.slots.getClient(), "BC07", EXPIRY, s.passenger, PIN);
                 } catch (RuntimeException e) {
-                    // shown to the operator
+                    // hiển thị cho người vận hành
                 }
                 boolean fired = s.proxy.faultFired();
                 s.proxy.clearFault();
@@ -337,7 +337,7 @@ class SpecIssueInterruptionTest {
                 try {
                     s.app.admin.issue(f.client, "BC07", EXPIRY, s.passenger, PIN);
                 } catch (RuntimeException e) {
-                    // shown to the operator
+                    // hiển thị cho người vận hành
                 }
                 if (f.fired()) {
                     continueIssue(s);
@@ -348,7 +348,7 @@ class SpecIssueInterruptionTest {
         });
     }
 
-    // ------------------------------------------------------------------ PIN reset
+    // ------------------------------------------------------------------ đặt lại PIN
 
     private Stack pinLockedStack() {
         Stack s = new Stack();
@@ -364,7 +364,7 @@ class SpecIssueInterruptionTest {
         return s;
     }
 
-    /** The error says whether to reset again or to use "Ghi lại hồ sơ từ Backend". */
+    /** Lỗi cho biết nên đặt lại lần nữa hay dùng "Ghi lại hồ sơ từ Backend". */
     private void continueReset(Stack s, RuntimeException error) {
         RuntimeException last = error;
         for (int i = 0; i < 4; i++) {

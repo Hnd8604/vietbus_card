@@ -66,7 +66,7 @@ class ReconciliationApiTest extends ApiTestSupport {
         assertFalse(log.path("success").asBoolean());
         assertEquals(50_000, card(c.id()).num("balance"));
         assertEquals(1, get(ADMIN, "/api/transactions/card/" + c.id()).body().size());
-        // the stored record can still be resent, the conflicting one still not
+        // bản ghi đã lưu vẫn gửi lại được, bản ghi mâu thuẫn thì vẫn không
         assertNull(postTopUp(c, 1, 50_000, 50_000).expect(200).text("anomaly"));
         postTopUp(c, 1, 90_000, 90_000).expect(409);
     }
@@ -81,7 +81,7 @@ class ReconciliationApiTest extends ApiTestSupport {
         assertNull(blacklistEntry(c.id()));
         assertEquals(50_000, card(c.id()).num("balance"));
         assertNotNull(audit("TX_BAD_SIGNATURE", c.id()));
-        // a valid record whose bytes are altered in transit
+        // bản ghi hợp lệ bị sửa byte trên đường truyền
         byte[] raw = raw(c, 2, TxType.TOP_UP, 10_000, 60_000, 0, 0, when, 0);
         Map<String, Object> body = signed(c, raw);
         raw[24] ^= 1;
@@ -199,14 +199,14 @@ class ReconciliationApiTest extends ApiTestSupport {
         assertEquals(1, r.num("passRoute"));
         assertEquals(expiry.toString(), r.text("passExpiry"));
 
-        // renewing the same pass extends it
+        // gia hạn cùng vé tháng thì kéo dài nó
         signPass(KIOSK, c, 1, 1, expiry.plusDays(30), 140_000, when.plusMinutes(1), null).expect(200);
         Map<String, Object> renewal = signed(c, raw(c, 3, TxType.BUY_PASS, 140_000, 220_000, 1, 0,
                 when.plusMinutes(1), 1));
         renewal.put("passExpiry", expiry.plusDays(30).toString());
         assertNull(post(KIOSK, "/api/transactions", renewal).expect(200).text("anomaly"));
         assertEquals(expiry.plusDays(30).toString(), card(c.id()).text("passExpiry"));
-        // claiming a year for one month's price: Q2, the issuer will not sign it, so the record is unauthorized
+        // khai một năm với giá một tháng: Q2, bên phát hành không ký, nên bản ghi là trái phép
         signPass(KIOSK, c, 1, 1, expiry.plusYears(1), 140_000, PASS_TIME, null).expect(409);
         assertEquals("UNAUTHORIZED_PASS",
                 postPass(c, 4, 1, 1, 140_000, 80_000, expiry.plusYears(1)).expect(200).text("anomaly"));
@@ -221,7 +221,7 @@ class ReconciliationApiTest extends ApiTestSupport {
         assertNull(buyPass(student, 2, 2, 0, 140_000, 160_000, expiry).expect(200).text("anomaly"));
         assertEquals("INTERLINE", card(student.id()).text("passType"));
 
-        // Q2: the issuer signs only the backend price, so an underpaid purchase is unauthorized, and banned
+        // Q2: bên phát hành chỉ ký giá backend, nên lần mua trả thiếu là trái phép, và bị cấm
         Card c = activeCard();
         topUp(c, 1, 300_000, 300_000).expect(200);
         signPass(KIOSK, c, 2, 0, expiry, 140_000, PASS_TIME, null).expect(409);
@@ -236,7 +236,7 @@ class ReconciliationApiTest extends ApiTestSupport {
         assertEquals("FRAUD", blacklistEntry(c.id()).path("source").asText());
     }
 
-    /** Q2: pass purchases are issuer-signed, so the signed expiry holds whatever the order of delivery. */
+    /** Q2: lần mua vé tháng có chữ ký bên phát hành, nên hạn dùng đã ký được giữ dù thứ tự gửi lên thế nào. */
     @Test
     void passBoughtWhileAnEarlierRecordIsMissingKeepsTheSignedExpiry() throws Exception {
         Card c = activeCard();
@@ -249,7 +249,7 @@ class ReconciliationApiTest extends ApiTestSupport {
         assertNull(anomaly(c, 3));
         assertEquals(day.plusDays(30).toString(), card(c.id()).text("passExpiry"));
 
-        // a ten-year claim nobody signed behind a withheld tap is never recognised
+        // lời khai mười năm không ai ký đằng sau một lần quẹt bị giữ lại không bao giờ được công nhận
         Card d = activeCard();
         topUp(d, 1, 600_000, 600_000).expect(200);
         assertEquals("COUNTER_GAP,UNAUTHORIZED_PASS", buyPassAt(d, 3, 140_000, 453_000, day.plusYears(10))
@@ -295,7 +295,7 @@ class ReconciliationApiTest extends ApiTestSupport {
         get(ADMIN, q + "&from=xx").expect(400);
     }
 
-    /** Offline terminals flush the same shuffled queue concurrently. */
+    /** Các máy ngoại tuyến đồng thời đẩy lên cùng một hàng đợi đã xáo trộn. */
     @Test
     void concurrentOutOfOrderPostsAndResendsStayConsistent() throws Exception {
         Card c = activeCard();
@@ -336,7 +336,7 @@ class ReconciliationApiTest extends ApiTestSupport {
         assertEquals(n - 1, get(ADMIN, "/api/trips?cardId=" + c.id()).num("total"));
     }
 
-    // ------------------------------------------------------------------ top-up vouchers
+    // ------------------------------------------------------------------ phiếu nạp tiền
 
     private Reply topUpAt(Card c, long counter, long amount, long balanceAfter, LocalDateTime time) throws Exception {
         return tx(c, counter, TxType.TOP_UP, amount, balanceAfter, 0, 0, time, 0);
@@ -356,9 +356,9 @@ class ReconciliationApiTest extends ApiTestSupport {
         assertUnauthorized(c, postTopUp(c, 1, 50_000, 50_000));
         assertEquals(50_000, card(c.id()).num("balance"), "the chip balance is still what the chip says");
         assertEquals(before, get(ADMIN, "/api/reports/summary").num("topUpTotal"), "not money paid in");
-        // resending the flagged record returns it unchanged
+        // gửi lại bản ghi đã gắn cờ trả về nó nguyên vẹn
         assertEquals("UNAUTHORIZED_TOP_UP", postTopUp(c, 1, 50_000, 50_000).expect(200).text("anomaly"));
-        // an old date does not help a card issued after the upgrade
+        // ngày cũ không giúp được thẻ phát hành sau khi nâng cấp
         Card backdated = activeCard();
         assertUnauthorized(backdated, topUpAt(backdated, 1, 50_000, 50_000, LocalDateTime.of(2020, 1, 1, 0, 0)));
     }
@@ -387,7 +387,7 @@ class ReconciliationApiTest extends ApiTestSupport {
         authorizeTopUp(c, 10_000, when);
         assertEquals("COUNTER_GAP", topUpAt(c, 2, 10_000, 20_000, when).expect(200).text("anomaly"));
         assertNull(topUpAt(c, 1, 10_000, 10_000, when).expect(200).text("anomaly"));
-        assertNull(topUpAt(c, 2, 10_000, 20_000, when).expect(200).text("anomaly")); // resend
+        assertNull(topUpAt(c, 2, 10_000, 20_000, when).expect(200).text("anomaly")); // gửi lại
         assertNull(blacklistEntry(c.id()));
         assertUnauthorized(c, topUpAt(c, 3, 10_000, 30_000, when));
     }
@@ -395,7 +395,7 @@ class ReconciliationApiTest extends ApiTestSupport {
     @Test
     void refusedSignaturesLeaveNoVoucher() throws Exception {
         Card c = newCard(Category.NORMAL);
-        signTopUp(KIOSK, c.id(), 50_000).expect(409); // not active
+        signTopUp(KIOSK, c.id(), 50_000).expect(409); // chưa kích hoạt
         signTopUp(TERMINAL, c.id(), 50_000).expect(403);
         byte[] impossibleDate = topUpPayload(50_000);
         impossibleDate[6] = 13;
@@ -407,7 +407,7 @@ class ReconciliationApiTest extends ApiTestSupport {
         assertUnauthorized(c, postTopUp(c, 1, 50_000, 50_000));
     }
 
-    /** Signing, posting and resending race on one card; every record has exactly one voucher. */
+    /** Ký, gửi và gửi lại chạy đua trên cùng một thẻ; mỗi bản ghi có đúng một phiếu. */
     @Test
     void concurrentSigningAndPostingUsesEachVoucherOnce() throws Exception {
         Card c = activeCard();
@@ -419,7 +419,7 @@ class ReconciliationApiTest extends ApiTestSupport {
         for (int i = 1; i <= n; i++) {
             int counter = i;
             results.add(pool.submit(() -> {
-                authorizeTopUp(c, 10_000, when); // identical amount and minute on purpose
+                authorizeTopUp(c, 10_000, when); // cố ý dùng cùng số tiền và cùng phút
                 topUpAt(c, counter, 10_000, 10_000L * counter, when).expect(200);
                 return topUpAt(c, counter, 10_000, 10_000L * counter, when).status();
             }));
@@ -436,7 +436,7 @@ class ReconciliationApiTest extends ApiTestSupport {
         assertUnauthorized(c, topUpAt(c, n + 1, 10_000, 10_000L * (n + 1), when));
     }
 
-    /** One voucher, many records: whatever the interleaving, exactly one is accepted. */
+    /** Một phiếu, nhiều bản ghi: dù xen kẽ thế nào, đúng một bản ghi được chấp nhận. */
     @Test
     void concurrentPostsCannotShareAVoucher() throws Exception {
         Card c = activeCard();

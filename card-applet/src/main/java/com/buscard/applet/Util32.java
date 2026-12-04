@@ -1,15 +1,15 @@
 package com.buscard.applet;
 
 /**
- * Unsigned 32-bit big-endian arithmetic on byte arrays, using only byte/short (Java Card has no mandatory int).
- * Also used to compare 4-byte dates (YYYY MM DD), which order the same way.
+ * Phép tính 32 bit không dấu big-endian trên mảng byte, chỉ dùng byte/short (Java Card không bắt buộc có int).
+ * Cũng dùng để so sánh ngày 4 byte (YYYY MM DD), vì chúng có cùng thứ tự.
  */
 final class Util32 {
 
     private Util32() {
     }
 
-    /** Unsigned compare of a[aOff..+4] and b[bOff..+4]: -1, 0 or 1. */
+    /** So sánh không dấu a[aOff..+4] và b[bOff..+4]: -1, 0 hoặc 1. */
     static short compare(byte[] a, short aOff, byte[] b, short bOff) {
         for (short i = 0; i < 4; i++) {
             short x = (short) (a[(short) (aOff + i)] & 0xFF);
@@ -21,7 +21,7 @@ final class Util32 {
         return 0;
     }
 
-    /** out = a + b. Returns true on overflow. {@code out} may alias {@code a} or {@code b}. */
+    /** out = a + b. Trả về true khi tràn. {@code out} có thể trùng {@code a} hoặc {@code b}. */
     static boolean add(byte[] a, short aOff, byte[] b, short bOff, byte[] out, short oOff) {
         short carry = 0;
         for (short i = 3; i >= 0; i--) {
@@ -32,7 +32,7 @@ final class Util32 {
         return carry != 0;
     }
 
-    /** out = a - b. Returns true on borrow (a < b). {@code out} may alias {@code a} or {@code b}. */
+    /** out = a - b. Trả về true khi phải mượn (a < b). {@code out} có thể trùng {@code a} hoặc {@code b}. */
     static boolean sub(byte[] a, short aOff, byte[] b, short bOff, byte[] out, short oOff) {
         short borrow = 0;
         for (short i = 3; i >= 0; i--) {
@@ -43,7 +43,7 @@ final class Util32 {
         return borrow != 0;
     }
 
-    /** a[aOff..+4] += 1 (wraps). */
+    /** a[aOff..+4] += 1 (quay vòng). */
     static void increment(byte[] a, short aOff) {
         for (short i = 3; i >= 0; i--) {
             short idx = (short) (aOff + i);

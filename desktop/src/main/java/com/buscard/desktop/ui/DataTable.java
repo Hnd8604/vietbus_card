@@ -16,10 +16,10 @@ import javax.swing.SwingConstants;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
-/** Read-only table of domain rows with an optional pager. */
+/** Bảng chỉ đọc các dòng dữ liệu nghiệp vụ, có thể kèm bộ phân trang. */
 final class DataTable<T> extends JPanel {
 
-    /** {@code right}: numbers, aligned right. {@code width}: relative preferred width. */
+    /** {@code right}: số, căn phải. {@code width}: độ rộng ưu tiên tương đối. */
     record Column<T>(String title, int width, boolean right, Function<T, Object> value) {
     }
 
@@ -72,7 +72,7 @@ final class DataTable<T> extends JPanel {
         add(UiTheme.row(previous, next, status), BorderLayout.SOUTH);
     }
 
-    /** Enables paging; {@code loader} must load {@link #page()}. */
+    /** Bật phân trang; {@code loader} phải tải {@link #page()}. */
     DataTable<T> paged(Runnable pageLoader) {
         this.loader = pageLoader;
         previous.setVisible(true);

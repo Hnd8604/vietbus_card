@@ -10,7 +10,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 
-/** From/to date fields; an empty field means unbounded. */
+/** Ô ngày từ/đến; ô trống nghĩa là không giới hạn. */
 final class DateRange extends JPanel {
 
     record Value(LocalDate from, LocalDate to) {
@@ -30,7 +30,7 @@ final class DateRange extends JPanel {
         add(to);
     }
 
-    /** Null (after telling the operator) when the dates are invalid. */
+    /** Null (sau khi đã báo người vận hành) khi ngày không hợp lệ. */
     Value valueOrWarn(Component owner) {
         try {
             LocalDate a = Inputs.optionalDate("Ngày bắt đầu", from.getText());

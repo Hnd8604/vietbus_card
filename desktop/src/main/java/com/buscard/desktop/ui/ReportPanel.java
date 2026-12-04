@@ -20,7 +20,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 
-/** Ridership and revenue by route and day. */
+/** Lượt khách và doanh thu theo tuyến và ngày. */
 public final class ReportPanel extends JPanel {
 
     private record Data(Summary summary, List<Ridership> rides, List<Revenue> revenue) {

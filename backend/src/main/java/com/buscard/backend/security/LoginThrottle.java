@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Component;
 
-/** Locks a username for five minutes after five consecutive failed logins. */
+/** Khóa tên đăng nhập trong năm phút sau năm lần đăng nhập sai liên tiếp. */
 @Component
 public class LoginThrottle {
 
@@ -26,9 +26,9 @@ public class LoginThrottle {
     }
 
     /**
-     * Counts an attempt before the password is checked, so parallel guesses cannot exceed the limit.
+     * Đếm một lần thử trước khi kiểm tra mật khẩu, để các lần đoán song song không vượt quá giới hạn.
      *
-     * @return false if the username is locked
+     * @return false nếu tên đăng nhập đang bị khóa
      */
     public boolean tryAttempt(String username) {
         Instant now = clock.instant();

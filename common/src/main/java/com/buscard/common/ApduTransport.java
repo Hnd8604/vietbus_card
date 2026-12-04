@@ -4,8 +4,8 @@ import javax.smartcardio.CommandAPDU;
 import javax.smartcardio.ResponseAPDU;
 
 /**
- * One APDU exchange with a card. Implemented by the jcardsim adapter in the desktop app; a PC/SC reader
- * ({@code javax.smartcardio.CardChannel}) can be plugged in the same way.
+ * Một lần trao đổi APDU với thẻ. Được cài đặt bởi adapter jcardsim trong ứng dụng desktop; máy đọc PC/SC
+ * ({@code javax.smartcardio.CardChannel}) cũng có thể cắm vào theo cách tương tự.
  */
 @FunctionalInterface
 public interface ApduTransport {

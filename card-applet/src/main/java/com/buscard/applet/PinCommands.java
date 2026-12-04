@@ -8,8 +8,8 @@ import javacard.framework.Util;
 import javacardx.crypto.Cipher;
 
 /**
- * PIN and data key: VERIFY_PIN, CHANGE_PIN, UNBLOCK_PIN. The profile/photo data key (DEK) is random and stored
- * wrapped by KEK = SHA-256(PIN || salt)[0..16]; a correct PIN unwraps it for the session.
+ * PIN và khóa dữ liệu: VERIFY_PIN, CHANGE_PIN, UNBLOCK_PIN. Khóa dữ liệu hồ sơ/ảnh (DEK) là ngẫu nhiên và được lưu
+ * ở dạng bọc bởi KEK = SHA-256(PIN || salt)[0..16]; PIN đúng sẽ mở bọc nó cho phiên.
  */
 final class PinCommands implements AppletConstants {
 
@@ -43,7 +43,7 @@ final class PinCommands implements AppletConstants {
             }
             ISOException.throwIt((short) (SW_PIN_TRIES_BASE | left));
         }
-        // Correct PIN: unwrap DEK with KEK derived from the PIN.
+        // PIN đúng: mở bọc DEK bằng KEK suy ra từ PIN.
         deriveKek(a, buf, ISO7816.OFFSET_CDATA, len);
         a.aesEcb.init(a.kek, Cipher.MODE_DECRYPT);
         a.aesEcb.doFinal(a.wrappedDek, (short) 0, (short) 16, a.scratch, S_KEY);
@@ -52,7 +52,7 @@ final class PinCommands implements AppletConstants {
         a.flags[1] = true;
     }
 
-    /** Requires PIN. Data: newPin. Re-wraps the existing DEK under the new PIN; profile stays readable. */
+    /** Cần PIN. Dữ liệu: newPin. Bọc lại DEK hiện có bằng PIN mới; hồ sơ vẫn đọc được. */
     static void changePin(BusCardApplet a, APDU apdu) {
         a.requirePin();
         byte[] buf = apdu.getBuffer();
@@ -65,13 +65,13 @@ final class PinCommands implements AppletConstants {
         wrapDek(a, buf, ISO7816.OFFSET_CDATA, len);
         JCSystem.commitTransaction();
         Util.arrayFillNonAtomic(a.scratch, S_DIGEST, S_AMOUNT, (byte) 0);
-        // pin.update() clears the validated flag; keep the session unlocked for the cardholder.
+        // pin.update() xóa cờ đã xác thực; giữ phiên ở trạng thái mở cho chủ thẻ.
         a.pin.check(buf, ISO7816.OFFSET_CDATA, (byte) len);
     }
 
     /**
-     * Issuer-signed. Payload: pinLen(1) pin. Sets a new PIN and a new DEK; the old encrypted profile/photo
-     * cannot be recovered without the old PIN, so they are wiped and must be re-written from the backend.
+     * Có chữ ký bên phát hành. Payload: pinLen(1) pin. Đặt PIN mới và DEK mới; hồ sơ/ảnh mã hóa cũ
+     * không thể khôi phục nếu không có PIN cũ, nên chúng bị xóa và phải ghi lại từ backend.
      */
     static void unblockPin(BusCardApplet a, APDU apdu) {
         a.requireState(ST_PERSONALIZED, true);
@@ -85,14 +85,14 @@ final class PinCommands implements AppletConstants {
         JCSystem.beginTransaction();
         resetPinAndDataKey(a, buf, (short) (ISO7816.OFFSET_CDATA + 1), pinLen);
         if (a.state == ST_LOCKED && a.lockReason == LOCK_PIN) {
-            // Back to where the card was before the PIN lock: a card never reaches ACTIVE without ACTIVATE.
+            // Quay về trạng thái của thẻ trước khi khóa PIN: thẻ không bao giờ đến ACTIVE mà không qua ACTIVATE.
             a.state = a.restoredState();
             a.lockReason = LOCK_NONE;
         }
         JCSystem.commitTransaction();
     }
 
-    /** New PIN, new salt, new random DEK; wipes encrypted data. */
+    /** PIN mới, salt mới, DEK ngẫu nhiên mới; xóa dữ liệu đã mã hóa. */
     static void resetPinAndDataKey(BusCardApplet a, byte[] pinBuf, short pinOff, short pinLen) {
         checkPinLength(pinLen);
         a.pin.update(pinBuf, pinOff, (byte) pinLen);

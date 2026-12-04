@@ -9,10 +9,10 @@ import com.buscard.desktop.net.Api.Card;
 import com.buscard.desktop.net.Api.Passenger;
 import com.buscard.desktop.net.BackendClient;
 
-/** Passenger profile and photo, on the card (encrypted) and at the backend. */
+/** Hồ sơ và ảnh hành khách, trên thẻ (mã hóa) và ở backend. */
 public class ProfileService {
 
-    /** Backend copy of everything that belongs in the encrypted area of a card. */
+    /** Bản sao ở backend của mọi thứ thuộc vùng mã hóa trên thẻ. */
     record Snapshot(PassengerProfile profile, byte[] photo) {
     }
 
@@ -30,33 +30,33 @@ public class ProfileService {
         return workspace;
     }
 
-    /** Verifies the PIN and loads the decrypted profile and photo into the workspace. */
+    /** Xác minh PIN và tải hồ sơ cùng ảnh đã giải mã vào workspace. */
     public void unlock(BusCardClient client, String pin) {
         workspace.clear();
         verifier.verifyPin(client, pin);
         reload(client);
     }
 
-    /** Reads the card again; the PIN must already be verified in this session. */
+    /** Đọc lại thẻ; PIN phải đã được xác minh trong phiên này. */
     public void reload(BusCardClient client) {
         CardInfo info = client.getInfo();
         workspace.open(info.cardId(), client.readProfile(), client.readPhoto(info.photoLength()));
     }
 
-    /** Saves edited data and the chosen photo, at the backend first (it validates), then on the card. */
+    /** Lưu dữ liệu đã sửa và ảnh đã chọn, ở backend trước (backend kiểm tra hợp lệ), rồi trên thẻ. */
     public void save(BusCardClient client, PassengerProfile edited) {
         CardInfo info = requireOpen(client);
         if (edited.category() != info.category()) {
             throw new ServiceException("Đối tượng ưu tiên chỉ được đổi bởi quản trị viên");
         }
-        verifier.ensureHolderSession(client, info.cardId()); // a KIOSK sees the passenger only within it
+        verifier.ensureHolderSession(client, info.cardId()); // KIOSK chỉ thấy hành khách bên trong phiên đó
         Card card = backend.card(info.cardId());
         if (card == null) {
             throw new ServiceException("Thẻ chưa được đăng ký trên hệ thống");
         }
         byte[] photo = workspace.pendingPhoto();
         if (card.passengerId() != null) {
-            // The record's own category is kept: it may be ahead of the chip after an admin change.
+            // Giữ đối tượng của chính bản ghi: nó có thể đi trước chip sau khi admin thay đổi.
             backend.updatePassenger(card.passengerId(), edited.fullName(), edited.dateOfBirth(), edited.phone(),
                     backend.passenger(card.passengerId()).category());
             if (photo != null) {
@@ -67,7 +67,7 @@ public class ProfileService {
         reload(client);
     }
 
-    /** Verifies the PIN, then rewrites profile and photo from the passenger record. */
+    /** Xác minh PIN, rồi ghi lại hồ sơ và ảnh từ bản ghi hành khách. */
     public void restore(BusCardClient client, String pin, long passengerId) {
         Snapshot snapshot = snapshot(passengerId);
         verifier.verifyPin(client, pin);
@@ -88,7 +88,7 @@ public class ProfileService {
         }
     }
 
-    /** Writes only what is missing or differs on the card (a photo write may have been cut off). */
+    /** Chỉ ghi những gì còn thiếu hoặc khác trên thẻ (lần ghi ảnh có thể đã bị cắt ngang). */
     boolean complete(BusCardClient client, Snapshot snapshot) {
         boolean changed = false;
         if (!snapshot.profile().equals(client.readProfile())) {
@@ -106,7 +106,7 @@ public class ProfileService {
         try {
             return client.readPhoto(client.getInfo().photoLength());
         } catch (CardStatusException | IllegalArgumentException e) {
-            return null; // unreadable counts as missing
+            return null; // không đọc được thì tính là thiếu
         }
     }
 

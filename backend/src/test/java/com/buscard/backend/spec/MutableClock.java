@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 
-/** A clock the tests can move. Defaults to the system clock; {@link #reset()} goes back to it. */
+/** Đồng hồ mà test có thể dịch chuyển. Mặc định là đồng hồ hệ thống; {@link #reset()} quay về đó. */
 public final class MutableClock extends Clock {
 
     private volatile Instant fixed;

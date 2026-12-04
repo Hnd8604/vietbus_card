@@ -10,7 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface TopUpVoucherRepository extends JpaRepository<TopUpVoucherEntity, Long> {
 
-    /** In any status; transfers first, then oldest first. */
+    /** Ở mọi trạng thái; phiếu chuyển trước, sau đó cũ nhất trước. */
     @Query("""
             select v from TopUpVoucherEntity v
             where v.cardId = :cardId and v.kind = com.buscard.backend.domain.TopUpVoucherEntity.Kind.TOP_UP
@@ -18,7 +18,7 @@ public interface TopUpVoucherRepository extends JpaRepository<TopUpVoucherEntity
             order by v.transfer desc, v.id""")
     List<TopUpVoucherEntity> findMatching(String cardId, long amount, LocalDateTime payloadTime);
 
-    /** BUY_PASS vouchers in any status; transfers first, then oldest first. */
+    /** Phiếu BUY_PASS ở mọi trạng thái; phiếu chuyển trước, sau đó cũ nhất trước. */
     @Query("""
             select v from TopUpVoucherEntity v
             where v.cardId = :cardId and v.kind = com.buscard.backend.domain.TopUpVoucherEntity.Kind.BUY_PASS
@@ -27,14 +27,14 @@ public interface TopUpVoucherRepository extends JpaRepository<TopUpVoucherEntity
     List<TopUpVoucherEntity> findMatchingPass(String cardId, long price, LocalDateTime payloadTime, PassType type,
                                               int route);
 
-    /** Top-ups the issuer signed for this card whose record has not arrived. */
+    /** Các lần nạp tiền bên phát hành đã ký cho thẻ này mà bản ghi chưa về. */
     @Query("""
             select v from TopUpVoucherEntity v
             where v.cardId = :cardId and v.kind = com.buscard.backend.domain.TopUpVoucherEntity.Kind.TOP_UP
               and v.status = com.buscard.backend.domain.TopUpVoucherEntity.Status.UNUSED""")
     List<TopUpVoucherEntity> findUnmatchedTopUps(String cardId);
 
-    /** Pass purchases the issuer signed for this card and did not void. */
+    /** Các lần mua vé tháng bên phát hành đã ký cho thẻ này và chưa hủy. */
     @Query("""
             select v from TopUpVoucherEntity v
             where v.cardId = :cardId and v.kind = com.buscard.backend.domain.TopUpVoucherEntity.Kind.BUY_PASS

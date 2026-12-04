@@ -8,8 +8,8 @@ import javacard.framework.Util;
 import javacardx.crypto.Cipher;
 
 /**
- * Encrypted passenger data: READ_PROFILE, UPDATE_PROFILE, READ_PHOTO, WRITE_PHOTO. All require the PIN; data is
- * AES-CBC encrypted with the DEK unwrapped by {@link PinCommands#verifyPin}.
+ * Dữ liệu hành khách được mã hóa: READ_PROFILE, UPDATE_PROFILE, READ_PHOTO, WRITE_PHOTO. Tất cả đều cần PIN; dữ liệu được
+ * mã hóa AES-CBC bằng DEK đã mở bọc bởi {@link PinCommands#verifyPin}.
  */
 final class ProfileCommands implements AppletConstants {
 
@@ -32,7 +32,7 @@ final class ProfileCommands implements AppletConstants {
         apdu.setOutgoingAndSend((short) 0, profileLen);
     }
 
-    /** Data: opaque profile blob (host-defined TLV), 1..192 bytes. */
+    /** Dữ liệu: khối hồ sơ mờ (TLV do host định nghĩa), 1..192 byte. */
     static void updateProfile(BusCardApplet a, APDU apdu) {
         a.requirePin();
         byte[] buf = apdu.getBuffer();
@@ -54,7 +54,7 @@ final class ProfileCommands implements AppletConstants {
         JCSystem.commitTransaction();
     }
 
-    /** P1P2 = chunk index. Returns up to 224 decrypted bytes. */
+    /** P1P2 = chỉ số khối. Trả về tối đa 224 byte đã giải mã. */
     static void readPhoto(BusCardApplet a, APDU apdu) {
         a.requirePin();
         byte[] buf = apdu.getBuffer();
@@ -77,8 +77,8 @@ final class ProfileCommands implements AppletConstants {
     }
 
     /**
-     * P1P2 = chunk index (must be sequential; index 0 starts a new photo). Data: 16..224 bytes, multiple of 16
-     * (host pads the last chunk).
+     * P1P2 = chỉ số khối (phải tuần tự; chỉ số 0 bắt đầu ảnh mới). Dữ liệu: 16..224 byte, bội số của 16
+     * (host đệm khối cuối).
      */
     static void writePhoto(BusCardApplet a, APDU apdu) {
         a.requirePin();
@@ -107,7 +107,7 @@ final class ProfileCommands implements AppletConstants {
         JCSystem.commitTransaction();
     }
 
-    /** Per-chunk IV = photoIv with the last two bytes XOR chunk index, written to scratch[S_KEY]. */
+    /** IV của mỗi khối = photoIv với hai byte cuối XOR chỉ số khối, ghi vào scratch[S_KEY]. */
     private static void chunkIv(BusCardApplet a, short index) {
         byte[] scratch = a.scratch;
         Util.arrayCopyNonAtomic(a.photoIv, (short) 0, scratch, S_KEY, (short) 16);

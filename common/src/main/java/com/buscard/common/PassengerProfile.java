@@ -7,9 +7,9 @@ import java.time.LocalDate;
 import java.util.Arrays;
 
 /**
- * Passenger profile stored AES-encrypted on the card, as TLV: tag(1) len(1) value.
- * Tags: 01 full name (UTF-8), 02 date of birth (4-byte date), 03 phone (ASCII), 04 category (1 byte).
- * The card treats the blob as opaque; max 192 bytes.
+ * Hồ sơ hành khách lưu mã hóa AES trên thẻ, dạng TLV: tag(1) len(1) value.
+ * Tag: 01 họ tên (UTF-8), 02 ngày sinh (ngày 4 byte), 03 số điện thoại (ASCII), 04 đối tượng (1 byte).
+ * Thẻ coi khối dữ liệu là mờ; tối đa 192 byte.
  */
 public record PassengerProfile(String fullName, LocalDate dateOfBirth, String phone, Category category) {
 
@@ -52,7 +52,7 @@ public record PassengerProfile(String fullName, LocalDate dateOfBirth, String ph
                 case T_DOB -> dob = CardCodec.readDate(v, 0);
                 case T_PHONE -> phone = new String(v, StandardCharsets.US_ASCII);
                 case T_CATEGORY -> category = Category.of(v[0]);
-                default -> { /* forward compatible: ignore unknown tags */ }
+                default -> { /* tương thích về sau: bỏ qua tag không biết */ }
             }
             o += 2 + len;
         }

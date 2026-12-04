@@ -28,9 +28,9 @@ import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Reproductions of the fifth verification round (Q7), each written before its fix: records dated back past the
- * reconciliation windows (N1), a trip whose stops only exist in different route configurations (N2), the trip kind
- * on a route that changed its charging mode (N3), and route codes of deleted or re-created routes in reports (N5).
+ * Tái hiện các lỗi của vòng kiểm định thứ năm (Q7), mỗi test viết trước khi sửa: bản ghi lùi ngày quá
+ * cửa sổ đối soát (N1), chuyến đi có trạm chỉ tồn tại ở các cấu hình tuyến khác nhau (N2), loại chuyến đi
+ * trên tuyến đã đổi cách tính tiền (N3), và mã tuyến của tuyến đã xóa hoặc được tạo lại trong báo cáo (N5).
  */
 @Import(SpecClockConfig.class)
 class FifthRoundApiTest extends ApiTestSupport {
@@ -47,7 +47,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         clock.reset();
     }
 
-    // ------------------------------------------------------------------ helpers
+    // ------------------------------------------------------------------ hàm hỗ trợ
 
     private JsonNode txAt(Card c, long counter) throws Exception {
         for (JsonNode t : get(ADMIN, "/api/transactions/card/" + c.id()).expect(200).body()) {
@@ -101,13 +101,13 @@ class FifthRoundApiTest extends ApiTestSupport {
         return route(id, "R" + id, mode, base, perStation, max, stations);
     }
 
-    /** An admin token issued with the clock at {@code when}; the clock stays there until reset. */
+    /** Token admin cấp khi đồng hồ ở {@code when}; đồng hồ giữ nguyên ở đó cho đến khi đặt lại. */
     private String adminAt(LocalDateTime when) throws Exception {
         clock.freezeAt(when);
         return login(ADMIN, ADMIN + "123").expect(200).text("token");
     }
 
-    /** A route created at {@code created} and changed to {@code v2} at {@code changed}. */
+    /** Tuyến tạo lúc {@code created} và đổi thành {@code v2} lúc {@code changed}. */
     private int routeChangedAt(LocalDateTime created, LocalDateTime changed, Map<String, Object> v1,
                                Map<String, Object> v2) throws Exception {
         int id = (Integer) v1.get("routeId");
@@ -126,9 +126,9 @@ class FifthRoundApiTest extends ApiTestSupport {
                 + "&toStationId=" + to).expect(200).num("fare");
     }
 
-    // ------------------------------------------------------------------ N1: backdated record time
+    // ------------------------------------------------------------------ N1: thời gian bản ghi bị lùi
 
-    /** Distance fares raised 40 days ago; the tap-out is dated 45 days back to be priced by the old table. */
+    /** Giá theo chặng tăng 40 ngày trước; lần quẹt xuống ghi lùi 45 ngày để được tính theo bảng cũ. */
     @Test
     void backdatedTapOutAtTheOldFareIsFraud() throws Exception {
         int id = newRouteId();
@@ -146,11 +146,11 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertTrue(has(a3, "TIME_REGRESSION"), "#3 " + a3);
         assertEquals("FRAUD", banSource(c));
         assertNotNull(audit("TIME_REGRESSION", c.id()));
-        // the trip and its revenue still use the time in the record
+        // chuyến đi và doanh thu vẫn dùng thời gian trong bản ghi
         JsonNode trip = trip(c, id);
         assertEquals(now().minusDays(45).toString(), trip.path("alightTime").asText().substring(0, 16));
 
-        // control: the same fare with an honest time
+        // đối chứng: cùng giá vé với thời gian trung thực
         Card d = activeCard();
         topUp(d, 1, 100_000, 100_000).expect(200);
         tx(d, 2, TxType.TAP_IN, 0, 100_000, id, 1, t, 0).expect(200);
@@ -160,7 +160,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertEquals("FRAUD", banSource(d));
     }
 
-    /** A backdated tap-in pays the forgotten trip's penalty at the maximum fare of the old table. */
+    /** Lần quẹt lên bị lùi ngày trả tiền phạt chuyến quên quẹt theo giá tối đa của bảng cũ. */
     @Test
     void backdatedPenaltyAtTheOldMaximumIsFraud() throws Exception {
         int id = newRouteId();
@@ -176,7 +176,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertTrue(has(a3, "FARE_MISMATCH"), "#3 " + a3);
         assertTrue(has(a3, "TIME_REGRESSION"), "#3 " + a3);
         assertEquals("FRAUD", banSource(c));
-        // the penalty is the new maximum when the record is honest
+        // tiền phạt là mức tối đa mới khi bản ghi trung thực
         Card d = activeCard();
         topUp(d, 1, 100_000, 100_000).expect(200);
         tx(d, 2, TxType.TAP_IN, 0, 100_000, id, 1, t, 0).expect(200);
@@ -185,7 +185,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertNull(blacklistEntry(d.id()));
     }
 
-    /** A student downgraded 60 days ago: a tap-out dated 61 days back at the student fare. */
+    /** Học sinh bị hạ đối tượng 60 ngày trước: lần quẹt xuống ghi lùi 61 ngày với giá học sinh. */
     @Test
     void backdatedTapOutDoesNotBringBackAnOldCategory() throws Exception {
         long normal = fare86(Category.NORMAL, 8601, 8607);
@@ -198,7 +198,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertTrue(has(a3, "TIME_REGRESSION"), "#3 " + a3);
         assertEquals("FRAUD", banSource(c));
 
-        // the normal fare with the same backdated time is right: only a flag for the time
+        // giá thường với cùng thời gian bị lùi là đúng: chỉ gắn cờ thời gian
         Card d = downgradedStudent();
         tx(d, 2, TxType.TAP_IN, 0, 100_000, 86, 8601, t, 0).expect(200);
         assertEquals("TIME_REGRESSION", tx(d, 3, TxType.TAP_OUT, normal, 100_000 - normal, 86, 8607,
@@ -217,7 +217,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         return c;
     }
 
-    /** Terminal clocks a little off: a record a few minutes or hours older than the one before it is fine. */
+    /** Đồng hồ máy lệch chút ít: bản ghi cũ hơn bản trước vài phút hoặc vài giờ là bình thường. */
     @Test
     void honestClockSkewIsNotFlagged() throws Exception {
         long fare = fare86(Category.NORMAL, 8601, 8603);
@@ -225,21 +225,21 @@ class FifthRoundApiTest extends ApiTestSupport {
         Card c = activeCard();
         topUp(c, 1, 100_000, 100_000).expect(200);
         assertNull(tx(c, 2, TxType.TAP_IN, 0, 100_000, 86, 8601, t, 0).expect(200).text("anomaly"));
-        // tap-out on a bus whose clock is 5 minutes behind the one at boarding
+        // quẹt xuống trên xe có đồng hồ chậm 5 phút so với xe lúc lên
         assertNull(tx(c, 3, TxType.TAP_OUT, fare, 100_000 - fare, 86, 8603, t.minusMinutes(5), 0).expect(200)
                 .text("anomaly"));
-        // a terminal 23 hours behind
+        // một máy chậm 23 giờ
         assertNull(tx(c, 4, TxType.TAP_IN, 7_000, 93_000 - fare, 1, 101, t.minusHours(23), 0).expect(200)
                 .text("anomaly"));
         assertNull(blacklistEntry(c.id()));
         assertEquals("COMPLETED", trip(c, 86).path("status").asText());
-        // more than 24 hours behind is flagged, but a right fare is not fraud
+        // chậm hơn 24 giờ bị gắn cờ, nhưng giá đúng thì không phải gian lận
         assertEquals("TIME_REGRESSION", tx(c, 5, TxType.TAP_IN, 7_000, 86_000 - fare, 1, 101, t.minusHours(25), 0)
                 .expect(200).text("anomaly"));
         assertNull(blacklistEntry(c.id()));
     }
 
-    /** The same skewed rides arriving out of order end the same way. */
+    /** Cùng các chuyến đi lệch giờ đó đến sai thứ tự vẫn cho cùng kết quả. */
     @Test
     void honestClockSkewArrivingOutOfOrderIsNotFlagged() throws Exception {
         long fare = fare86(Category.NORMAL, 8601, 8603);
@@ -257,8 +257,8 @@ class FifthRoundApiTest extends ApiTestSupport {
     }
 
     /**
-     * A backdated tap-out arriving before the records ahead of it is judged by its own time; once an earlier record
-     * arrives, it is judged again by the later time.
+     * Lần quẹt xuống bị lùi ngày đến trước các bản ghi đi trước nó được xét theo thời gian của chính nó; khi một bản ghi
+     * trước đó đến, nó được xét lại theo thời gian muộn hơn.
      */
     @Test
     void lateEarlierRecordMovesTheReconciliationTime() throws Exception {
@@ -268,12 +268,12 @@ class FifthRoundApiTest extends ApiTestSupport {
                 route(id, "DISTANCE", 6_000, 1_500, 15_000, 1, 2, 3, 4, 5));
         LocalDateTime t = RECENT.plusMinutes(1);
         Card c = activeCard();
-        // #3 first: nothing earlier is known, so its own time decides, and the old table priced it
+        // #3 đến trước: chưa biết gì trước đó, nên thời gian của chính nó quyết định, và bảng cũ đã tính giá nó
         String a3 = tx(c, 3, TxType.TAP_OUT, 9_000, 91_000, id, 5, now().minusDays(45), 0).expect(200)
                 .text("anomaly");
         assertFalse(has(a3, "TIME_REGRESSION"), "#3 " + a3);
         assertNull(blacklistEntry(c.id()));
-        // the tap-in of today arrives: #3 is judged again around today
+        // lần quẹt lên hôm nay đến: #3 được xét lại quanh hôm nay
         tx(c, 2, TxType.TAP_IN, 0, 100_000, id, 1, t, 0).expect(200);
         String again = anomaly(c, 3);
         assertTrue(has(again, "FARE_MISMATCH"), "#3 " + again);
@@ -281,7 +281,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertEquals("FRAUD", banSource(c));
     }
 
-    /** Stop 4 replaced 40 days ago: a tap-out at it dated back to just after the change is still at an unknown stop. */
+    /** Trạm 4 bị thay 40 ngày trước: lần quẹt xuống tại đó ghi lùi đến ngay sau khi thay vẫn là trạm không xác định. */
     @Test
     void backdatingDoesNotBringBackARetiredStop() throws Exception {
         int id = newRouteId();
@@ -300,7 +300,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertTrue(!"COMPLETED".equals(trip(c, id).path("status").asText()));
     }
 
-    /** A pass that expired 10 days ago: a ride dated back into its validity after a ride of today. */
+    /** Vé tháng hết hạn 10 ngày trước: chuyến đi ghi lùi vào thời hạn vé sau một chuyến đi hôm nay. */
     @Test
     void backdatingDoesNotRideOnAnExpiredPass() throws Exception {
         LocalDateTime bought = now().minusDays(40);
@@ -317,7 +317,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertTrue(has(a4, "TIME_REGRESSION"), "#4 " + a4);
         assertEquals("FRAUD", banSource(c));
 
-        // control: the same ride dated honestly within the pass, with nothing later before it
+        // đối chứng: cùng chuyến đi ghi ngày trung thực trong thời hạn vé, trước nó không có gì muộn hơn
         Card d = activeCard();
         authorizeTopUp(d, 500_000, bought.minusHours(1));
         tx(d, 1, TxType.TOP_UP, 500_000, 500_000, 0, 0, bought.minusHours(1), 0).expect(200);
@@ -329,8 +329,8 @@ class FifthRoundApiTest extends ApiTestSupport {
     }
 
     /**
-     * A record dated in the future counts only up to when it was received, so the honest records after it are not
-     * flagged {@code TIME_REGRESSION} nor judged around the future date.
+     * Bản ghi ghi ngày ở tương lai chỉ được tính đến lúc nhận, nên các bản ghi trung thực sau nó không bị
+     * gắn cờ {@code TIME_REGRESSION} cũng không bị xét quanh ngày tương lai.
      */
     @Test
     void aFutureDatedRecordDoesNotDragTheRecordsAfterIt() throws Exception {
@@ -344,9 +344,9 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertNull(blacklistEntry(c.id()));
     }
 
-    // ------------------------------------------------------------------ N2: stops in different configurations
+    // ------------------------------------------------------------------ N2: trạm ở các cấu hình khác nhau
 
-    /** Stop 4 was replaced by stop 5: boarding at the new stop and leaving at the old one, for nothing. */
+    /** Trạm 4 được thay bằng trạm 5: lên ở trạm mới và xuống ở trạm cũ, không mất tiền. */
     @Test
     void tripAcrossTwoConfigurationsForFreeIsFraud() throws Exception {
         int id = newRouteId();
@@ -365,7 +365,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertEquals("COMPLETED", trip.path("status").asText(), "the trip is closed: " + trip);
         assertEquals(4, trip.path("alightStation").asInt());
 
-        // old stop to new stop
+        // trạm cũ đến trạm mới
         Card d = activeCard();
         topUp(d, 1, 100_000, 100_000).expect(200);
         tx(d, 2, TxType.TAP_IN, 0, 100_000, id, 4, t, 0).expect(200);
@@ -373,7 +373,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertTrue(has(b3, "FARE_MISMATCH"), "#3 " + b3);
         assertEquals("FRAUD", banSource(d));
 
-        // below the cheapest tap-out (one stop: 6,000) is fraud too
+        // dưới mức quẹt xuống rẻ nhất (một trạm: 6.000) cũng là gian lận
         Card e = activeCard();
         topUp(e, 1, 100_000, 100_000).expect(200);
         tx(e, 2, TxType.TAP_IN, 0, 100_000, id, 5, t, 0).expect(200);
@@ -381,7 +381,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertEquals("FRAUD", banSource(e));
     }
 
-    /** A fare some configuration could charge for a tap-out is accepted. */
+    /** Giá quẹt xuống mà một cấu hình nào đó có thể tính được chấp nhận. */
     @Test
     void tripAcrossTwoConfigurationsAtAPossibleFareIsAccepted() throws Exception {
         int id = newRouteId();
@@ -397,7 +397,7 @@ class FifthRoundApiTest extends ApiTestSupport {
             assertNull(blacklistEntry(c.id()));
             assertEquals("COMPLETED", trip(c, id).path("status").asText());
         }
-        // a fare no configuration can charge is flagged, but above the cheapest it is not fraud
+        // giá không cấu hình nào tính ra bị gắn cờ, nhưng cao hơn mức rẻ nhất thì không phải gian lận
         Card d = activeCard();
         topUp(d, 1, 100_000, 100_000).expect(200);
         tx(d, 2, TxType.TAP_IN, 0, 100_000, id, 5, t, 0).expect(200);
@@ -406,7 +406,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertNull(blacklistEntry(d.id()));
     }
 
-    /** A route deleted and created again with other stops. */
+    /** Tuyến bị xóa rồi tạo lại với các trạm khác. */
     @Test
     void tripAcrossADeletedAndRecreatedRouteForFreeIsFraud() throws Exception {
         int id = newRouteId();
@@ -423,9 +423,9 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertEquals("FRAUD", banSource(c));
     }
 
-    // ------------------------------------------------------------------ N3: the trip kind across a mode change
+    // ------------------------------------------------------------------ N3: loại chuyến đi khi đổi cách tính tiền
 
-    /** Flat 7,000 changed to distance two hours ago; an offline terminal still sold a flat ride. */
+    /** Đồng hạng 7.000 đổi sang theo chặng hai giờ trước; một máy ngoại tuyến vẫn bán chuyến đồng hạng. */
     @Test
     void flatRideOnACachedTableBeforeAGapIsNotFraud() throws Exception {
         int id = newRouteId();
@@ -436,7 +436,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         topUp(c, 1, 100_000, 100_000).expect(200);
         assertNull(tx(c, 2, TxType.TAP_IN, 7_000, 93_000, id, 1, t, 0).expect(200).text("anomaly"));
         authorizeTopUp(c, 50_000, t.plusMinutes(10));
-        // #3 is the signed top-up, not delivered yet
+        // #3 là lần nạp đã ký, chưa gửi lên
         assertEquals("COUNTER_GAP", tx(c, 4, TxType.TAP_IN, 7_000, 136_000, 1, 101, t.plusMinutes(30), 0)
                 .expect(200).text("anomaly"));
         assertNull(blacklistEntry(c.id()));
@@ -448,7 +448,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertEquals(7_000, trip.path("fare").asLong());
     }
 
-    /** Without a gap: the flat ride is completed, not an unclosed distance trip. */
+    /** Không có khoảng trống: chuyến đồng hạng hoàn tất, không phải chuyến theo chặng chưa đóng. */
     @Test
     void flatRideOnACachedTableIsACompletedTrip() throws Exception {
         int id = newRouteId();
@@ -462,7 +462,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertNull(blacklistEntry(c.id()));
         assertEquals("COMPLETED", trip(c, id).path("status").asText());
 
-        // a terminal that knows the change opens a distance trip with 0 and closes it at a distance fare
+        // máy biết thay đổi mở chuyến theo chặng với 0 và đóng nó bằng giá theo chặng
         Card d = activeCard();
         topUp(d, 1, 100_000, 100_000).expect(200);
         assertNull(tx(d, 2, TxType.TAP_IN, 0, 100_000, id, 1, t, 0).expect(200).text("anomaly"));
@@ -474,7 +474,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertNull(blacklistEntry(d.id()));
     }
 
-    /** Distance changed to flat two hours ago; the card forgot to tap out of a distance trip on the old table. */
+    /** Theo chặng đổi sang đồng hạng hai giờ trước; thẻ quên quẹt xuống khỏi chuyến theo chặng ở bảng cũ. */
     @Test
     void forgottenTapOutOnTheOldDistanceTableIsPenalisedOnThatRoute() throws Exception {
         int id = newRouteId();
@@ -500,7 +500,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertEquals(0, rev.get(0).path("fareRevenue").asLong());
     }
 
-    // ------------------------------------------------------------------ N5: codes of deleted routes
+    // ------------------------------------------------------------------ N5: mã của tuyến đã xóa
 
     @Test
     void reportsShowTheCodeInForceAtTheRide() throws Exception {
@@ -510,7 +510,7 @@ class FifthRoundApiTest extends ApiTestSupport {
                 route(id, "OLD" + id, "FLAT", 7_000, 0, 7_000, 1, 2)).expect(200);
         callWithToken(adminAt(created.plusHours(1)), HttpMethod.DELETE, "/api/routes/" + id, null).expect(204);
         clock.reset();
-        // a ride sold offline before the deletion arrives afterwards
+        // chuyến đi bán ngoại tuyến trước khi xóa đến nơi sau đó
         LocalDateTime ride = created.plusMinutes(30);
         Card c = activeCard();
         authorizeTopUp(c, 100_000, ride.minusMinutes(5));
@@ -521,7 +521,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertEquals("OLD" + id, trip(c, id).path("routeCode").asText(null));
         assertCodes(day, id, "OLD" + id);
 
-        // the route id is used again for another route: old data keep their code
+        // id tuyến được dùng lại cho tuyến khác: dữ liệu cũ giữ mã của nó
         LocalDateTime recreated = now().minusMinutes(30);
         callWithToken(adminAt(recreated), HttpMethod.POST, "/api/routes",
                 route(id, "NEW" + id, "FLAT", 9_000, 0, 9_000, 1, 2)).expect(200);
@@ -533,7 +533,7 @@ class FifthRoundApiTest extends ApiTestSupport {
         assertNull(tx(d, 2, TxType.TAP_IN, 9_000, 91_000, id, 1, later, 0).expect(200).text("anomaly"));
         assertEquals("NEW" + id, trip(d, id).path("routeCode").asText(null));
         if (later.toLocalDate().equals(ride.toLocalDate())) {
-            // both on one day: one row per code
+            // cả hai trong một ngày: mỗi mã một dòng
             assertRows(get(ADMIN, "/api/reports/ridership?from=" + day + "&to=" + day + "&routeId=" + id).expect(200)
                     .body(), "rides", Map.of("OLD" + id, 1L, "NEW" + id, 1L));
             assertRows(get(ADMIN, "/api/reports/revenue?from=" + day + "&to=" + day + "&routeId=" + id).expect(200)

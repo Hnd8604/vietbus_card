@@ -24,7 +24,7 @@ import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 
-/** Top header toolbar managing card insertion, ejection, reset, and compact live telemetry pills. */
+/** Thanh công cụ trên cùng quản lý cắm, rút, đặt lại thẻ và các nhãn thông số trực tiếp gọn nhẹ. */
 public class CardSlotPanel extends JPanel implements CardSlotManager.CardSlotListener {
 
     private final CardSlotManager slotManager;
@@ -50,7 +50,7 @@ public class CardSlotPanel extends JPanel implements CardSlotManager.CardSlotLis
                 BorderFactory.createEmptyBorder(10, 16, 10, 16)
         ));
 
-        // Left control: Card slot selection and insert/eject/reset buttons
+        // Điều khiển bên trái: chọn khe thẻ và các nút cắm/rút/đặt lại
         JPanel leftPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         leftPanel.setOpaque(false);
 
@@ -87,7 +87,7 @@ public class CardSlotPanel extends JPanel implements CardSlotManager.CardSlotLis
 
         add(leftPanel, BorderLayout.WEST);
 
-        // Right info telemetry pills
+        // Các nhãn thông số bên phải
         JPanel rightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 2));
         rightPanel.setOpaque(false);
 

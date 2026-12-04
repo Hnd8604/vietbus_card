@@ -13,7 +13,7 @@ import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
 
-/** Login form, used as the first screen and again when the session expires. */
+/** Form đăng nhập, dùng làm màn hình đầu tiên và dùng lại khi phiên hết hạn. */
 public final class LoginPanel extends JPanel {
 
     private final AppContext app;
@@ -24,7 +24,7 @@ public final class LoginPanel extends JPanel {
     private final JLabel message = new JLabel(" ");
     private final JButton login = UiTheme.primary("Đăng nhập", this::onSubmit);
 
-    /** {@code onOffline} null hides the offline option. */
+    /** {@code onOffline} null thì ẩn tùy chọn ngoại tuyến. */
     public LoginPanel(AppContext app, String notice, Consumer<Login> onLogin, Runnable onOffline) {
         super(new GridBagLayout());
         this.app = app;
@@ -59,7 +59,7 @@ public final class LoginPanel extends JPanel {
         user.addActionListener(e -> password.requestFocusInWindow());
     }
 
-    /** Package-private for the screenshot tool. */
+    /** Phạm vi package cho công cụ chụp màn hình. */
     void submit(String name, String secret) {
         user.setText(name);
         password.setText(secret);

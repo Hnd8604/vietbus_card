@@ -26,7 +26,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 
-/** Routes, stations and prices. */
+/** Tuyến, trạm và giá. */
 public final class RoutePanel extends JPanel {
 
     private final AppContext app;
@@ -52,7 +52,7 @@ public final class RoutePanel extends JPanel {
     private final JButton save = UiTheme.primary("Thêm tuyến", this::onSave);
     private Route editing;
 
-    /** {@code onChanged}: other screens must reload their route lists. */
+    /** {@code onChanged}: các màn hình khác phải tải lại danh sách tuyến. */
     public RoutePanel(AppContext app, Runnable onChanged) {
         this.app = app;
         this.onChanged = onChanged;
@@ -148,7 +148,7 @@ public final class RoutePanel extends JPanel {
         return text.trim();
     }
 
-    /** Ids travel as 2 bytes on the card; 0 means none. */
+    /** Id được truyền dạng 2 byte trên thẻ; 0 nghĩa là không có. */
     private static long id(String field, String text) {
         long v = Inputs.nonNegativeNumber(field, text);
         if (v < 1 || v > 65_535) {

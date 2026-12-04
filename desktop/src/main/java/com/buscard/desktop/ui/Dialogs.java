@@ -7,7 +7,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.event.AncestorEvent;
 import javax.swing.event.AncestorListener;
 
-/** Vietnamese message boxes. Each returns null / false when cancelled. */
+/** Hộp thoại thông báo tiếng Việt. Mỗi hàm trả về null / false khi bị hủy. */
 final class Dialogs {
 
     private Dialogs() {
