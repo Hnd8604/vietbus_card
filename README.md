@@ -91,6 +91,7 @@ Màn hình đăng nhập có nút "Chạy máy quẹt ngoại tuyến": máy qu�
 
 ```bash
 scripts/seed-demo.sh       # hoặc ./run-all.sh --seed (seed rồi chạy luôn)
+scripts\seed-demo.bat      # Windows (cmd/PowerShell, không cần Git Bash); thêm -SkipBuild để dùng jar đã build
 ```
 
 Tắt Backend và Desktop trước khi seed. Script chuyển `data/` và `cards/` hiện có sang `backups/<thời điểm>/`, bật một Backend tạm, rồi `DemoSeeder` (module desktop) chạy đúng luồng thật: Admin phát hành thẻ, máy bán vé nạp tiền/bán vé tháng, máy quẹt ghi các chuyến đi của 7 ngày gần nhất. Mọi giao dịch đều do thẻ JCardSim ký, và script dừng với lỗi nếu đối soát có bất thường. Bộ sinh ngẫu nhiên có seed cố định; số chuyến của hôm nay phụ thuộc giờ chạy seed (không tạo chuyến trong tương lai).

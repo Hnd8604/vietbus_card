@@ -14,7 +14,7 @@ Kịch bản này khác [KICH-BAN-TEST.md](KICH-BAN-TEST.md): kịch bản kia c
 
 ```bash
 cd VietBusCard
-scripts/seed-demo.sh                  # dữ liệu cũ được chuyển sang backups/<thời điểm>/
+scripts/seed-demo.sh                  # dữ liệu cũ được chuyển sang backups/<thời điểm>/ (Windows: scripts\seed-demo.bat)
 mkdir -p cards/slot_4                 # thẻ trắng, dùng để cấp lại thẻ ở phần 10
 cp -r cards/demo-05 cards/ban_sao_05  # bản sao thẻ VB26000005, dùng ở phần 8
 ```
