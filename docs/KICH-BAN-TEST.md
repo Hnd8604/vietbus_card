@@ -82,7 +82,7 @@ Vé tháng liên tuyến: 280.000 đ. Cảnh báo số dư thấp: dưới 20.00
 | TC-2.3 | Thêm hành khách bỏ trống họ tên hoặc số điện thoại sai định dạng | Báo lỗi bằng tiếng Việt, không lưu | [ ] | |
 | TC-2.4 | **Quản trị thẻ** → cắm *Thẻ ảo Slot 1 (Thẻ trắng mới)* → *Phát hành thẻ mới*: tìm "An", chọn hành khách, Mã thẻ `VB0001`, Mã PIN ban đầu `1234`, thời hạn 5 năm → **Phát hành và kích hoạt** | Báo thẻ VB0001 đã sẵn sàng. Ô thẻ đang cắm: trạng thái Hoạt động, số dư 0 đ. Nhãn khe đổi thành `Thẻ ảo Slot 1 [VB0001 | 0 đ | ...]` | [ ] | |
 | TC-2.5 | Rút thẻ. Phát hành B (`VB0002`, Slot 2, PIN `2468`) và C (`VB0003`, Slot 3, PIN `1357`) | Cả hai phát hành thành công | [ ] | |
-| TC-2.6 | Cắm Slot 1 (thẻ A đã phát hành) → thử phát hành lại với mã `VB0099` | Bị từ chối: thẻ đã được cá nhân hóa, mã thẻ trên chip giữ nguyên `VB0001` | [ ] | |
+| TC-2.6 | Cắm Slot 1 (thẻ A đã phát hành) → thử phát hành lại với mã `VB0099` | Nút **Phát hành và kích hoạt** bị mờ, không bấm được vì thẻ không phải thẻ trắng; mã thẻ trên chip giữ nguyên `VB0001` | [ ] | |
 | TC-2.7 | Cắm *slot_4* (thẻ trắng) → phát hành với mã `VB0001` (trùng) | Bị từ chối vì mã thẻ đã tồn tại; **rút thẻ, kiểm tra slot_4 vẫn là thẻ trắng** (để dùng ở TC-10.2) | [ ] | |
 | TC-2.8 | **Hành khách và thẻ** → *Thẻ đã phát hành* | Có VB0001, VB0002, VB0003, trạng thái Hoạt động, gắn đúng hành khách, số dư 0 đ | [ ] | |
 | TC-2.9 | Tab **Hàng đợi và APDU** → *Nhật ký APDU* | Thấy các lệnh APDU của quá trình phát hành; **PIN, hồ sơ, ảnh được che** (không thấy `1234` hay họ tên dạng rõ) | [ ] | |

@@ -1,6 +1,6 @@
 package com.buscard.common;
 
-/** Host-side mirror of the applet constants. Must stay in sync with {@code BusCardApplet}. */
+/** Host-side mirror of the applet constants. Must stay in sync with the applet's {@code AppletConstants}. */
 public final class CardConstants {
 
     private CardConstants() {

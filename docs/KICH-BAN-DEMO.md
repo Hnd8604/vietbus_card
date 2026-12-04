@@ -88,7 +88,7 @@ Vé tháng liên tuyến 280.000 đ. HSSV giảm 50 % cả vé lượt và vé t
 |---|---|---|---|
 | D-2.1 | **Quản trị thẻ** → cắm *Thẻ ảo Slot 3 (Thẻ trắng mới)* → *Phát hành thẻ mới*: tìm "Hà", chọn **Lê Thu Hà**, Mã thẻ `VB26000003`, Mã PIN ban đầu `111111`, thời hạn 5 năm → **Phát hành và kích hoạt** | Báo thẻ VB26000003 đã sẵn sàng; trạng thái Hoạt động, số dư 0 đ, đối tượng HSSV | [ ] |
 | D-2.2 | **Hàng đợi và APDU** → *Nhật ký APDU* | Thấy chuỗi lệnh phát hành: thẻ tự sinh cặp khóa RSA, gửi khóa công khai cho Backend; **PIN, hồ sơ, ảnh bị che**, không đọc được dạng rõ | [ ] |
-| D-2.3 | Quay lại **Quản trị thẻ**, cắm *Slot 1* (thẻ đã phát hành) → thử phát hành lại với mã `VB99` | Bị từ chối: thẻ đã cá nhân hóa, mã trên chip giữ nguyên | [ ] |
+| D-2.3 | Quay lại **Quản trị thẻ**, cắm *Slot 1* (thẻ đã phát hành) → thử phát hành lại với mã `VB99` | Nút **Phát hành và kích hoạt** (và nút cấp lại) bị mờ, không bấm được vì thẻ không phải thẻ trắng; khung *Thẻ đang cắm* vẫn hiện mã VB26000001 | [ ] |
 
 *Ý cần nói:* khóa riêng RSA sinh ngay trên chip và không bao giờ rời thẻ. Backend chỉ giữ khóa công khai để kiểm chữ ký.
 

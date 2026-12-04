@@ -1,6 +1,21 @@
 # Luồng hoạt động của applet `BusCardApplet`
 
-Mã nguồn: [card-applet/src/main/java/com/buscard/applet/BusCardApplet.java](../card-applet/src/main/java/com/buscard/applet/BusCardApplet.java). Phía host gọi applet qua `BusCardClient` trong module `common`; hằng số ở `CardConstants` phải khớp với applet.
+Mã nguồn: thư mục [card-applet/src/main/java/com/buscard/applet/](../card-applet/src/main/java/com/buscard/applet/). Phía host gọi applet qua `BusCardClient` trong module `common`; hằng số ở `CardConstants` phải khớp với `AppletConstants`.
+
+| Tệp | Nội dung |
+|---|---|
+| [BusCardApplet.java](../card-applet/src/main/java/com/buscard/applet/BusCardApplet.java) | Toàn bộ trạng thái thẻ, khởi tạo, xóa phiên khi select/deselect, phân phối APDU, các kiểm tra dùng chung (trạng thái, PIN, hạn thẻ) |
+| [AppletConstants.java](../card-applet/src/main/java/com/buscard/applet/AppletConstants.java) | Hằng số: INS, status word, trạng thái thẻ, mã nghiệp vụ, kích thước, bố cục bản ghi và bộ nhớ tạm |
+| [IdentityCommands.java](../card-applet/src/main/java/com/buscard/applet/IdentityCommands.java) | `GET_INFO`, `GET_PUBLIC_KEY`, `INTERNAL_AUTH` |
+| [IssuerAuth.java](../card-applet/src/main/java/com/buscard/applet/IssuerAuth.java) | `GET_CHALLENGE` và kiểm tra chữ ký Backend cho lệnh cần ủy quyền |
+| [LifecycleCommands.java](../card-applet/src/main/java/com/buscard/applet/LifecycleCommands.java) | `PERSONALIZE`, `ACTIVATE`, `SET_STATUS`, `UPDATE_PARAMS` |
+| [PinCommands.java](../card-applet/src/main/java/com/buscard/applet/PinCommands.java) | `VERIFY_PIN`, `CHANGE_PIN`, `UNBLOCK_PIN`, bọc/mở khóa dữ liệu (DEK) bằng khóa từ PIN |
+| [ProfileCommands.java](../card-applet/src/main/java/com/buscard/applet/ProfileCommands.java) | `READ/UPDATE_PROFILE`, `READ/WRITE_PHOTO` (mã hóa AES) |
+| [WalletCommands.java](../card-applet/src/main/java/com/buscard/applet/WalletCommands.java) | `TOP_UP`, `BUY_PASS`, `GET_LAST_TX`, ghi và ký bản ghi giao dịch |
+| [TripCommands.java](../card-applet/src/main/java/com/buscard/applet/TripCommands.java) | `TAP_IN`, `TAP_OUT`, kiểm tra vé tháng |
+| [Util32.java](../card-applet/src/main/java/com/buscard/applet/Util32.java) | Số học 32-bit không dấu bằng byte/short |
+
+Các lớp `*Commands` không giữ trạng thái: trường dữ liệu nằm hết trong `BusCardApplet` để ảnh thẻ JCardSim đã lưu (`cards/`) vẫn nạp được.
 
 - Java Card 3.0.5 classic: chỉ dùng `byte`/`short`, số tiền 32 bit xử lý bằng `Util32` (mảng 4 byte big-endian).
 - Mọi bộ nhớ cấp phát trong constructor (lúc `install`), không cấp phát thêm khi chạy.
