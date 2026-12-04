@@ -13,4 +13,4 @@ Bạn là agent điều phối. Đọc `CLAUDE.md`, `docs/TASKS.md`, `docs/API.m
 4. Khi hết việc trừ H4, gọi `qa-verifier`. Lỗi mức cao/trung bình nó tìm ra thì thêm thành việc mới và quay lại bước 2.
 5. Dừng khi `scripts/verify.sh --final` pass. Nếu một việc thất bại 3 lần hoặc cần người quyết định, ghi lý do ngay dưới việc đó trong `docs/TASKS.md`, làm việc khác, và báo rõ ở cuối.
 
-Không push, không commit lên `main`, không nới lỏng test, không báo xong khi chưa xong.
+Commit trên `feature/complete-system`; được phép push và đưa vào `main` bằng merge fast-forward. Không nới lỏng test, không báo xong khi chưa xong.
