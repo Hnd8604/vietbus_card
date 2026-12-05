@@ -16,7 +16,7 @@
 ## Cấu trúc
 - `card-applet`: `BusCardApplet`, Java Card 3.0.5 classic (chỉ byte/short, không cấp phát sau install).
 - `common`: giao thức phía host (APDU, bản ghi giao dịch, RSA). Hằng số phải khớp với applet.
-- `backend`: Spring Boot 3 / Java 21 / JPA. H2 file mặc định, PostgreSQL qua profile `postgres`.
+- `backend`: Spring Boot 3 / Java 21 / JPA. CSDL PostgreSQL (`scripts/db.sh up` bật bằng docker compose); H2 trong RAM chỉ dùng cho test tự động.
 - `desktop`: Swing + FlatLaf + jcardsim. Nghiệp vụ nằm trong lớp service không phụ thuộc Swing để test được.
 
 ## Lệnh

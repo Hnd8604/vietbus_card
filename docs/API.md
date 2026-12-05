@@ -92,7 +92,7 @@ Tài khoản dev được tạo khi CSDL trống: `admin`, `kiosk`, `terminal`; 
 - KIOSK được ký `UPDATE_PARAMS` chỉ khi `categoryPendingOnChip=true`, category trong payload bằng category Backend của thẻ và hạn thẻ không đổi; ngoài ra 403.
 
 ### Khác
-- H2 không dùng `AUTO_SERVER` (không mở cổng TCP).
+- PostgreSQL trong docker compose chỉ mở cổng 5432 trên `127.0.0.1`, không mở CSDL ra mạng.
 - Giới hạn đã biết: hai lượt quẹt khác nhau cùng tuyến, trạm, số tiền, phút và bộ đếm cho bản ghi giống hệt; Backend coi là gửi lại.
 
 ### Bổ sung sau kiểm định lại (Q4)

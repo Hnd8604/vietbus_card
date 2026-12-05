@@ -18,6 +18,7 @@ Kịch bản cần CSDL và thẻ ảo trống để số liệu khớp. **Khôn
 
 ```bash
 cd VietBusCard
+scripts/db.sh reset           # sao lưu database ra backups/<thời điểm>/buscard.sql rồi làm trống
 [ -d data ]  && mv data  "data.bak-$(date +%Y%m%d-%H%M)"
 [ -d cards ] && mv cards "cards.bak-$(date +%Y%m%d-%H%M)"
 mkdir -p cards/slot_4          # khe thứ tư, dùng cho thẻ cấp lại (TC-10.2)
@@ -246,6 +247,7 @@ Làm **cuối cùng**: khi máy quẹt online bắt được bản sao, nó báo
 
 ```bash
 # Đóng Desktop và tắt Backend trước
+scripts/db.sh reset && scripts/db.sh psql < backups/<thời điểm>/buscard.sql > /dev/null   # nạp lại bản sao lưu
 mv data  data.test-$(date +%Y%m%d)  && mv data.bak-<thời điểm>  data
 mv cards cards.test-$(date +%Y%m%d) && mv cards.bak-<thời điểm> cards
 ```

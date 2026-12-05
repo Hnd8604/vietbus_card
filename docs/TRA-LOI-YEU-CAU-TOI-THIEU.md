@@ -68,7 +68,7 @@ Thẻ xe buýt điện tử thay vé giấy: hành khách quẹt thẻ lên xe t
 ```mermaid
 flowchart LR
     C["Thẻ thông minh<br/>(applet Java Card trên JCardSim)"] <-- APDU --> D["Ứng dụng Desktop<br/>Admin / Máy bán vé / Máy quẹt"]
-    D <-- REST/JSON --> B["Backend Spring Boot<br/>CSDL H2 / PostgreSQL"]
+    D <-- REST/JSON --> B["Backend Spring Boot<br/>CSDL PostgreSQL"]
 ```
 
 | Thành phần | Vai trò |

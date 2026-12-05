@@ -2,10 +2,11 @@
 # Chạy toàn bộ hệ thống bằng một lệnh: cài jcardsim (nếu thiếu) → build → Backend (nền) → Desktop.
 # Đóng Desktop hoặc Ctrl+C thì Backend cũng tắt.
 #
-# Dùng: ./run-all.sh               build lại rồi chạy (H2, cổng 8080)
+# CSDL: PostgreSQL qua docker compose (scripts/db.sh up); đặt BUSCARD_DB_URL để dùng một PostgreSQL có sẵn.
+#
+# Dùng: ./run-all.sh               build lại rồi chạy (cổng 8080)
 #       ./run-all.sh --skip-build  dùng jar đã build sẵn
-#       ./run-all.sh --postgres    dùng PostgreSQL qua docker compose thay H2
-#       ./run-all.sh --seed        làm mới data/ và cards/ bằng dữ liệu demo (scripts/seed-demo.sh) rồi chạy
+#       ./run-all.sh --seed        làm mới CSDL và cards/ bằng dữ liệu demo (scripts/seed-demo.sh) rồi chạy
 #       PORT=9090 ./run-all.sh     đổi cổng Backend
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -13,14 +14,12 @@ cd "$(dirname "$0")"
 port="${PORT:-8080}"
 url="http://localhost:$port"
 skip_build=0
-postgres=0
 seed=0
 for arg in "$@"; do
   case "$arg" in
     --skip-build) skip_build=1 ;;
-    --postgres) postgres=1 ;;
     --seed) seed=1 ;;
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
     *) echo "Tham số không hợp lệ: $arg (xem --help)"; exit 2 ;;
   esac
 done
@@ -55,17 +54,13 @@ if [ "$skip_build" = 0 ] || [ ! -f "$backend_jar" ] || [ ! -f "$desktop_jar" ]; 
 fi
 
 if [ "$seed" = 1 ]; then
-  if [ "$postgres" = 1 ]; then
-    echo "--seed chỉ dùng với H2 (data/), không dùng cùng --postgres"; exit 2
-  fi
   PORT="$port" scripts/seed-demo.sh --skip-build
 fi
 
 spring_args=(--server.port="$port")
-if [ "$postgres" = 1 ]; then
+if [ -z "${BUSCARD_DB_URL:-}" ]; then
   echo "== Khởi động PostgreSQL (docker compose) =="
-  docker compose up -d
-  spring_args+=(--spring.profiles.active=postgres)
+  scripts/db.sh up
 fi
 
 if healthy; then

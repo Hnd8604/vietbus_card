@@ -105,7 +105,7 @@ Trạng thái: **Có** = có test tự động khẳng định đúng yêu cầu
 
 ## Kịch bản E2E (`scripts/e2e.sh`)
 
-Script build `common, card-applet, backend, desktop`, chạy jar Backend trên cổng trống với H2 và khóa chủ tạm trong thư mục tạm, chờ `/api/health`, chạy `mvn -pl e2e test -Dbackend.url=...`, luôn dừng Backend và xóa dữ liệu tạm (trap). Module `e2e` chỉ chạy khi có `-Dbackend.url` (profile `e2e`), nên `mvn install` và `scripts/verify.sh` không chạy nó.
+Script build `common, card-applet, backend, desktop`, tạo một database PostgreSQL tạm (docker compose), chạy jar Backend trên cổng trống với database đó và khóa chủ tạm trong thư mục tạm, chờ `/api/health`, chạy `mvn -pl e2e test -Dbackend.url=...`, luôn dừng Backend, xóa database và dữ liệu tạm (trap). Module `e2e` chỉ chạy khi có `-Dbackend.url` (profile `e2e`), nên `mvn install` và `scripts/verify.sh` không chạy nó.
 
 Các bước theo thứ tự: f1 đăng ký + phát hành + kích hoạt; f8 khóa riêng mỗi thẻ; f2 đổi PIN, sai 5 lần, đặt lại PIN; f3 xem/sửa hồ sơ; f4 nạp tiền + số dư + lịch sử; f5 quẹt đồng giá HSSV, theo chặng, quên quẹt xuống; f6 vé một tuyến (mua, gia hạn, đi miễn phí, sai tuyến rồi trả bằng ví), vé liên tuyến; f7 thiếu 1 đồng + cảnh báo số dư thấp, thẻ hết hạn / hết hạn hôm nay, khóa quản trị; f1 báo mất + danh sách đen, cấp lại chuyển số dư và vé; f8 ảnh quay lui, thẻ khóa lạ, bản ghi sửa đổi và gửi lại; f10 máy quẹt mất mạng rồi đồng bộ; f9 chuyến đi, báo cáo, nhật ký; f10 chip chỉ giữ bản ghi cuối; f8 ảnh quay lui ở máy quẹt ngoại tuyến.
 
@@ -117,4 +117,4 @@ Các bước theo thứ tự: f1 đăng ký + phát hành + kích hoạt; f8 kh�
 
 - 4: mất điện giữa giao dịch trên chip (xé thẻ trong một APDU) chưa test được với JCardSim.
 - 10: khởi động ứng dụng Swing thật và chụp màn hình (H2) chưa có test tự động.
-- Toàn bộ test desktop dùng `FakeBackend`; chỉ module e2e chạy desktop với Backend thật, và chỉ trên H2 (profile `postgres` không có test tự động).
+- Toàn bộ test desktop dùng `FakeBackend`; chỉ module e2e chạy desktop với Backend thật (trên PostgreSQL). Test của module backend chạy trên H2 trong RAM, không phải PostgreSQL.

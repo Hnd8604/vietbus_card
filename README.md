@@ -1,6 +1,6 @@
 # VietBus Card – Hệ thống thẻ xe buýt thông minh dùng Java Card
 
-Applet Java Card (chạy trên JCardSim) + ứng dụng Desktop Swing (Quản trị, máy bán vé, máy quẹt trên xe) + Backend Spring Boot (H2 hoặc PostgreSQL). Đặc tả 10 tính năng nằm trong `CLAUDE.md`, hợp đồng REST trong `docs/API.md`.
+Applet Java Card (chạy trên JCardSim) + ứng dụng Desktop Swing (Quản trị, máy bán vé, máy quẹt trên xe) + Backend Spring Boot (PostgreSQL). Đặc tả 10 tính năng nằm trong `CLAUDE.md`, hợp đồng REST trong `docs/API.md`.
 
 ## Cấu trúc
 
@@ -16,7 +16,7 @@ Applet Java Card (chạy trên JCardSim) + ứng dụng Desktop Swing (Quản tr
 
 - JDK 21, Maven 3.9+, Git (trên Windows dùng Git Bash cho các script `.sh`).
 - Python 3 và `curl` (chỉ cho `scripts/e2e.sh`).
-- Docker (tùy chọn, khi muốn dùng PostgreSQL thay H2).
+- Docker, để chạy PostgreSQL 16 (`docker-compose.yml`); hoặc một PostgreSQL có sẵn, trỏ tới bằng `BUSCARD_DB_URL`.
 - Màn hình đồ họa cho ứng dụng Desktop.
 
 ## Cài đặt một lần: jcardsim đã vá
@@ -33,7 +33,7 @@ Script tải mã nguồn jcardsim (commit cố định) và bộ Oracle Java Car
 
 ```bash
 scripts/verify.sh            # build sạch + toàn bộ test các module
-scripts/e2e.sh               # Backend thật (H2 tạm, khóa chủ tạm, cổng trống) + desktop + thẻ, 22 bước
+scripts/e2e.sh               # Backend thật (database PostgreSQL tạm, khóa chủ tạm, cổng trống) + desktop + thẻ, 22 bước
 E2E_SKIP_BUILD=1 scripts/e2e.sh   # dùng artifact đã build
 mvn -o -q -pl desktop test   # một module (sau khi đã install common, card-applet)
 ```
@@ -42,7 +42,7 @@ Bảng truy vết test theo 10 tính năng: `docs/TEST_MATRIX.md`.
 
 ## Chạy Backend
 
-Mặc định dùng H2 dạng tệp (`./data/`, tính từ thư mục chạy), cổng 8080:
+CSDL là PostgreSQL 16 chạy bằng docker compose; `run-backend.sh`/`.bat` tự bật nó trước khi chạy Backend ở cổng 8080. Thư mục `./data/` (tính từ thư mục chạy) chỉ còn chứa `master.key` và log.
 
 ```bash
 export BUSCARD_MASTER_KEY="$(head -c 32 /dev/urandom | base64)"   # giữ lại giá trị này!
@@ -51,11 +51,12 @@ export BUSCARD_ADMIN_PASSWORD=... BUSCARD_KIOSK_PASSWORD=... BUSCARD_TERMINAL_PA
 ./run-backend.sh --server.port=9090    # tham số thêm chuyển cho Spring
 ```
 
-PostgreSQL (profile `postgres`, đọc `BUSCARD_DB_URL`, `BUSCARD_DB_USER`, `BUSCARD_DB_PASSWORD`; mặc định `jdbc:postgresql://localhost:5432/buscard`, `buscard` / `buscard_dev`):
+Kết nối đọc `BUSCARD_DB_URL`, `BUSCARD_DB_USER`, `BUSCARD_DB_PASSWORD` (mặc định `jdbc:postgresql://localhost:5432/buscard`, `buscard` / `buscard_dev`). Đặt `BUSCARD_DB_URL` thì script không bật Docker. Xem và quản lý CSDL:
 
 ```bash
-docker compose up -d                   # Postgres 16, mật khẩu lấy từ BUSCARD_DB_PASSWORD (mặc định buscard_dev)
-./run-backend.sh --spring.profiles.active=postgres
+scripts/db.sh psql      # psql vào database buscard, dùng được cả khi Backend đang chạy
+scripts/db.sh backup    # sao lưu ra backups/<thời điểm>/buscard.sql
+scripts/db.sh reset     # sao lưu rồi làm trống database (tắt Backend trước)
 ```
 
 **Khóa chủ `BUSCARD_MASTER_KEY`** (base64 của 32 byte) mã hóa AES-256-GCM khóa riêng của nhà phát hành trong CSDL. Không đặt biến này thì Backend tạo và dùng tệp `./data/master.key`. Mất khóa chủ thì không giải mã được khóa issuer: mọi thẻ đã phát hành không nhận được lệnh issuer nữa. Hãy sao lưu nó tách khỏi CSDL.
@@ -94,7 +95,7 @@ scripts/seed-demo.sh       # hoặc ./run-all.sh --seed (seed rồi chạy luôn
 scripts\seed-demo.bat      # Windows (cmd/PowerShell, không cần Git Bash); thêm -SkipBuild để dùng jar đã build
 ```
 
-Tắt Backend và Desktop trước khi seed. Script chuyển `data/` và `cards/` hiện có sang `backups/<thời điểm>/`, bật một Backend tạm, rồi `DemoSeeder` (module desktop) chạy đúng luồng thật: Admin phát hành thẻ, máy bán vé nạp tiền/bán vé tháng, máy quẹt ghi các chuyến đi của 7 ngày gần nhất. Mọi giao dịch đều do thẻ JCardSim ký, và script dừng với lỗi nếu đối soát có bất thường. Bộ sinh ngẫu nhiên có seed cố định; số chuyến của hôm nay phụ thuộc giờ chạy seed (không tạo chuyến trong tương lai).
+Tắt Backend và Desktop trước khi seed. Script sao lưu database `buscard` và chuyển `data/`, `cards/` hiện có sang `backups/<thời điểm>/`, làm trống database, bật một Backend tạm, rồi `DemoSeeder` (module desktop) chạy đúng luồng thật: Admin phát hành thẻ, máy bán vé nạp tiền/bán vé tháng, máy quẹt ghi các chuyến đi của 7 ngày gần nhất. Mọi giao dịch đều do thẻ JCardSim ký, và script dừng với lỗi nếu đối soát có bất thường. Bộ sinh ngẫu nhiên có seed cố định; số chuyến của hôm nay phụ thuộc giờ chạy seed (không tạo chuyến trong tương lai).
 
 | Khe | Thẻ | Dùng để demo |
 |---|---|---|

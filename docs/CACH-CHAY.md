@@ -5,7 +5,7 @@ Hệ thống gồm 3 phần chạy riêng: **thẻ** (applet `BusCardApplet` ch�
 ```
  Desktop (Swing)  ──APDU──▶  Thẻ ảo JCardSim (BusCardApplet)
        │
-       └──REST/JSON──▶  Backend (Spring Boot) ──JPA──▶ H2 (mặc định) / PostgreSQL
+       └──REST/JSON──▶  Backend (Spring Boot) ──JPA──▶ PostgreSQL (docker compose)
 ```
 
 ## 1. Yêu cầu
@@ -16,7 +16,7 @@ Hệ thống gồm 3 phần chạy riêng: **thẻ** (applet `BusCardApplet` ch�
 | Maven 3.9+ | `mvn -v` |
 | Git | Trên Windows dùng Git Bash để chạy các script `.sh` |
 | Python 3, `curl` | Chỉ cần cho `scripts/e2e.sh` |
-| Docker | Tùy chọn, khi muốn dùng PostgreSQL thay H2 |
+| Docker | Bắt buộc: chạy PostgreSQL 16 (`docker-compose.yml`), trừ khi bạn tự có một PostgreSQL và đặt `BUSCARD_DB_URL` |
 | Màn hình đồ họa | Cho ứng dụng Desktop |
 
 ## 2. Cài đặt một lần: jcardsim đã vá
@@ -34,7 +34,7 @@ Script tải mã nguồn jcardsim và Oracle Java Card SDK, chép `api_classic.j
 ```bash
 scripts/verify.sh                 # build sạch + toàn bộ test các module
 scripts/verify.sh --final         # thêm E2E và kiểm tra docs/TASKS.md không còn việc mở
-scripts/e2e.sh                    # E2E: Backend thật (H2 tạm, cổng trống) + dịch vụ desktop + thẻ JCardSim
+scripts/e2e.sh                    # E2E: Backend thật (database PostgreSQL tạm, cổng trống) + dịch vụ desktop + thẻ JCardSim
 E2E_SKIP_BUILD=1 scripts/e2e.sh   # E2E dùng artifact đã build
 ```
 
@@ -51,9 +51,9 @@ Kịch bản kiểm thử thủ công qua giao diện (CSDL trống): [KICH-BAN-
 
 ## 4. Chạy Backend
 
-### 4.1. H2 (mặc định)
+### 4.1. Khởi động
 
-Dữ liệu lưu trong `./data/` (tính từ thư mục chạy), cổng 8080.
+Dữ liệu lưu trong PostgreSQL 16 chạy bằng docker compose (container `buscard-db`, volume `buscard-pgdata`, cổng 5432 chỉ trên `127.0.0.1`). Thư mục `./data/` (tính từ thư mục chạy) chỉ còn chứa `master.key` và log. Backend chạy cổng 8080.
 
 ```bash
 export BUSCARD_MASTER_KEY="$(head -c 32 /dev/urandom | base64)"   # lưu giá trị này lại!
@@ -62,16 +62,18 @@ export BUSCARD_ADMIN_PASSWORD=...  BUSCARD_KIOSK_PASSWORD=...  BUSCARD_TERMINAL_
 ./run-backend.sh --server.port=9090    # tham số thêm được chuyển cho Spring
 ```
 
-`run-backend.sh` tự build `backend/target/backend-1.0.0-SNAPSHOT.jar` nếu chưa có. Kiểm tra: `curl http://localhost:8080/api/health` → `{"status":"UP"}`.
+`run-backend.sh` (và `run-backend.bat`) tự bật PostgreSQL bằng docker compose, chờ sẵn sàng, rồi build `backend/target/backend-1.0.0-SNAPSHOT.jar` nếu chưa có. Đã đặt `BUSCARD_DB_URL` thì script không đụng đến Docker. Kiểm tra: `curl http://localhost:8080/api/health` → `{"status":"UP"}`.
 
-### 4.2. PostgreSQL
+### 4.2. Xem và quản lý CSDL
 
 ```bash
-docker compose up -d                                   # Postgres 16
-./run-backend.sh --spring.profiles.active=postgres
+scripts/db.sh psql                 # mở psql vào database buscard, dùng được cả khi Backend đang chạy
+scripts/db.sh backup               # sao lưu ra backups/<thời điểm>/buscard.sql
+scripts/db.sh reset                # sao lưu rồi làm trống database buscard (tắt Backend trước)
+scripts/db.sh down                 # tắt PostgreSQL, dữ liệu vẫn giữ trong volume
 ```
 
-Profile `postgres` đọc `BUSCARD_DB_URL`, `BUSCARD_DB_USER`, `BUSCARD_DB_PASSWORD` (mặc định `jdbc:postgresql://localhost:5432/buscard`, `buscard` / `buscard_dev`).
+Công cụ đồ họa (DBeaver, IntelliJ Database): host `localhost`, cổng `5432`, database `buscard`, user `buscard`, mật khẩu `buscard_dev` (hoặc giá trị `BUSCARD_DB_PASSWORD`).
 
 ### 4.3. Biến môi trường
 
@@ -81,7 +83,7 @@ Profile `postgres` đọc `BUSCARD_DB_URL`, `BUSCARD_DB_USER`, `BUSCARD_DB_PASSW
 | `BUSCARD_ADMIN_PASSWORD` | Mật khẩu tài khoản `admin` | `admin123` (có cảnh báo) |
 | `BUSCARD_KIOSK_PASSWORD` | Mật khẩu tài khoản `kiosk` | `kiosk123` |
 | `BUSCARD_TERMINAL_PASSWORD` | Mật khẩu tài khoản `terminal` | `terminal123` |
-| `BUSCARD_DB_*` | Kết nối PostgreSQL (profile `postgres`) | xem trên |
+| `BUSCARD_DB_URL`, `BUSCARD_DB_USER`, `BUSCARD_DB_PASSWORD` | Kết nối PostgreSQL | `jdbc:postgresql://localhost:5432/buscard`, `buscard`, `buscard_dev` |
 
 Lưu ý:
 - **Mất khóa chủ thì mọi thẻ đã phát hành không nhận lệnh issuer nữa** (không nạp tiền, không khóa/mở được). Sao lưu khóa chủ tách khỏi CSDL.

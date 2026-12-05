@@ -16,7 +16,7 @@
 - [x] B7. Thống kê lượt khách và doanh thu theo tuyến/ngày (F9)
 - [x] B8. Nhật ký hệ thống cho mọi thao tác quản trị và sự kiện an ninh (F9)
 - [x] B9. Quản lý tuyến, trạm, giá
-- [x] B10. Profile PostgreSQL
+- [x] B10. PostgreSQL (từ 2026-12-05 là CSDL duy nhất khi chạy; E2E chạy trên database PostgreSQL tạm)
 
 ## Desktop
 - [x] D1. Tách nghiệp vụ khỏi Swing (service có test với JCardSim); đăng nhập theo vai trò

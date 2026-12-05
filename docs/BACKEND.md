@@ -2,7 +2,7 @@
 
 Backend (module `backend`) là máy chủ trung tâm: lưu hồ sơ hành khách, sổ thẻ, lịch sử giao dịch và chuyến đi; ký các lệnh cần bên phát hành cho phép; đối soát mọi giao dịch có chữ ký thẻ; cung cấp báo cáo. Ứng dụng Desktop (Admin, máy bán vé, máy quẹt) gọi Backend qua REST/JSON. Hợp đồng chi tiết nằm ở [API.md](API.md).
 
-**Công nghệ.** Spring Boot 3, Java 21, Spring Security, JPA/Hibernate. Mặc định dùng **H2 dạng file** (`./data/buscard_db`, không cần cài gì); profile `postgres` chuyển sang PostgreSQL ([application-postgres.properties](../backend/src/main/resources/application-postgres.properties)).
+**Công nghệ.** Spring Boot 3, Java 21, Spring Security, JPA/Hibernate. CSDL là **PostgreSQL 16** ([application.properties](../backend/src/main/resources/application.properties), đọc `BUSCARD_DB_URL`, `BUSCARD_DB_USER`, `BUSCARD_DB_PASSWORD`); chạy cục bộ bằng docker compose qua `scripts/db.sh`. Hibernate tự tạo và cập nhật bảng (`ddl-auto=update`). Test tự động của module dùng H2 trong RAM (mỗi Spring context một CSDL mới).
 
 ## 1. Cấu trúc mã nguồn
 
