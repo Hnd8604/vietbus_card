@@ -64,6 +64,16 @@ export BUSCARD_ADMIN_PASSWORD=...  BUSCARD_KIOSK_PASSWORD=...  BUSCARD_TERMINAL_
 
 `run-backend.sh` (và `run-backend.bat`) tự bật PostgreSQL bằng docker compose, chờ sẵn sàng, rồi build `backend/target/backend-1.0.0-SNAPSHOT.jar` nếu chưa có. Đã đặt `BUSCARD_DB_URL` thì script không đụng đến Docker. Kiểm tra: `curl http://localhost:8080/api/health` → `{"status":"UP"}`.
 
+Chạy cả hệ thống bằng một lệnh (PostgreSQL → Backend → Desktop):
+
+```bash
+./run-all.sh               # đóng Desktop hoặc Ctrl+C: tắt Backend và PostgreSQL (dữ liệu vẫn giữ trong volume)
+./run-all.sh --keep-db     # khi thoát vẫn để PostgreSQL chạy
+./run-all.sh --stop        # từ terminal khác: tắt mọi Desktop, Backend VietBus và PostgreSQL đang chạy
+```
+
+Nếu cổng 8080 đã có Backend chạy sẵn, `run-all.sh` dùng luôn Backend đó và khi thoát không tắt nó cũng như PostgreSQL.
+
 ### 4.2. Xem và quản lý CSDL
 
 ```bash

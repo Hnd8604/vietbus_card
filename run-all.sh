@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Chạy toàn bộ hệ thống bằng một lệnh: cài jcardsim (nếu thiếu) → build → Backend (nền) → Desktop.
-# Đóng Desktop hoặc Ctrl+C thì Backend cũng tắt.
+# Chạy toàn bộ hệ thống bằng một lệnh: cài jcardsim (nếu thiếu) → build → PostgreSQL → Backend (nền) → Desktop.
+# Đóng Desktop hoặc Ctrl+C thì Backend và PostgreSQL cũng tắt (dữ liệu vẫn giữ trong volume Docker).
 #
 # CSDL: PostgreSQL qua docker compose (scripts/db.sh up); đặt BUSCARD_DB_URL để dùng một PostgreSQL có sẵn.
 #
 # Dùng: ./run-all.sh               build lại rồi chạy (cổng 8080)
 #       ./run-all.sh --skip-build  dùng jar đã build sẵn
 #       ./run-all.sh --seed        làm mới CSDL và cards/ bằng dữ liệu demo (scripts/seed-demo.sh) rồi chạy
+#       ./run-all.sh --keep-db     khi thoát vẫn để PostgreSQL chạy (lần sau khởi động nhanh hơn)
+#       ./run-all.sh --stop        tắt mọi Desktop, Backend VietBus và PostgreSQL đang chạy (từ terminal khác)
 #       PORT=9090 ./run-all.sh     đổi cổng Backend
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -15,11 +17,15 @@ port="${PORT:-8080}"
 url="http://localhost:$port"
 skip_build=0
 seed=0
+keep_db=0
+stop=0
 for arg in "$@"; do
   case "$arg" in
     --skip-build) skip_build=1 ;;
     --seed) seed=1 ;;
-    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+    --keep-db) keep_db=1 ;;
+    --stop) stop=1 ;;
+    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
     *) echo "Tham số không hợp lệ: $arg (xem --help)"; exit 2 ;;
   esac
 done
@@ -29,15 +35,47 @@ desktop_jar=desktop/target/vietbus-desktop.jar
 log_dir=data
 backend_log="$log_dir/backend.log"
 backend_pid=""
+db_started=0      # 1 khi script này bật PostgreSQL của docker compose
+backend_reused=0  # 1 khi dùng lại một Backend đã chạy sẵn: khi đó không tắt CSDL mà Backend đó đang dùng
+
+# stop_pids <pid...>: gửi SIGTERM, chờ tối đa 15 giây rồi mới buộc dừng.
+stop_pids() {
+  [ $# -gt 0 ] || return 0
+  kill "$@" 2>/dev/null || true
+  for _ in $(seq 1 30); do
+    local alive=0
+    for p in "$@"; do kill -0 "$p" 2>/dev/null && alive=1; done
+    [ $alive = 1 ] || return 0
+    sleep 0.5
+  done
+  kill -9 "$@" 2>/dev/null || true
+}
+
+stop_db() {
+  if [ -z "${BUSCARD_DB_URL:-}" ] && command -v docker > /dev/null; then
+    echo "== Tắt PostgreSQL (dữ liệu vẫn giữ trong volume) =="
+    scripts/db.sh down > /dev/null 2>&1 || echo "Không tắt được PostgreSQL: chạy scripts/db.sh down"
+  fi
+}
 
 cleanup() {
   if [ -n "$backend_pid" ] && kill -0 "$backend_pid" 2>/dev/null; then
     echo "== Tắt Backend =="
-    kill "$backend_pid" 2>/dev/null || true
-    for _ in $(seq 1 30); do kill -0 "$backend_pid" 2>/dev/null || break; sleep 0.5; done
-    kill -9 "$backend_pid" 2>/dev/null || true
+    stop_pids "$backend_pid"
   fi
+  if [ $db_started = 1 ] && [ $keep_db = 0 ] && [ $backend_reused = 0 ]; then stop_db; fi
 }
+
+if [ "$stop" = 1 ]; then
+  mapfile -t desktop_pids < <(pgrep -f "vietbus-desktop\\.jar" || true)
+  mapfile -t backend_pids < <(pgrep -f "backend-1\\.0\\.0-SNAPSHOT\\.jar" || true)
+  if [ ${#desktop_pids[@]} -gt 0 ]; then echo "== Tắt Desktop (${desktop_pids[*]}) =="; stop_pids "${desktop_pids[@]}"; fi
+  if [ ${#backend_pids[@]} -gt 0 ]; then echo "== Tắt Backend (${backend_pids[*]}) =="; stop_pids "${backend_pids[@]}"; fi
+  stop_db
+  echo "Đã dừng tất cả."
+  exit 0
+fi
+
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
@@ -61,10 +99,12 @@ spring_args=(--server.port="$port")
 if [ -z "${BUSCARD_DB_URL:-}" ]; then
   echo "== Khởi động PostgreSQL (docker compose) =="
   scripts/db.sh up
+  db_started=1
 fi
 
 if healthy; then
-  echo "== Backend đã chạy sẵn ở $url, dùng luôn =="
+  echo "== Backend đã chạy sẵn ở $url, dùng luôn (khi thoát sẽ không tắt Backend đó và PostgreSQL) =="
+  backend_reused=1
 else
   mkdir -p "$log_dir"
   echo "== Khởi động Backend ở $url (log: $backend_log) =="
