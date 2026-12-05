@@ -1,14 +1,41 @@
 # Hợp đồng REST
 
 JSON, lỗi dạng `{"error":"..."}`. Ngày `yyyy-MM-dd`, ngày giờ `yyyy-MM-ddTHH:mm:ss`. Mọi API trừ mục "Công khai" cần `Authorization: Bearer <token>`; thiếu/sai token: 401, sai vai trò: 403.
-Vai trò: `ADMIN` (toàn quyền), `KIOSK` (máy bán vé), `TERMINAL` (máy quẹt). Danh sách phân trang: `?page=0&size=50` trả `{"items":[...],"total":n}`; `size` tối đa 500, `page` âm, `size` < 1 hoặc page×size vượt 2^31: 400. Thân yêu cầu trên 1 MB: 413.
+Vai trò: `ADMIN` (toàn quyền), `KIOSK` (máy bán vé), `TERMINAL` (máy quẹt), `PASSENGER` (hành khách, chỉ vào được `/api/portal/**`, `/api/auth/me|change-password|logout`). Các mục ghi "mọi vai trò" ở dưới nghĩa là mọi vai trò nhân viên, không gồm `PASSENGER`. Danh sách phân trang: `?page=0&size=50` trả `{"items":[...],"total":n}`; `size` tối đa 500, `page` âm, `size` < 1 hoặc page×size vượt 2^31: 400. Thân yêu cầu trên 1 MB: 413.
 
 ## Công khai
 - `GET /api/health` → `{"status":"UP"}`
-- `POST /api/auth/login` `{username,password}` → `{token,username,role,expiresAt}`; sai: 401 (ghi nhật ký); sai 5 lần liên tiếp: khóa tên đó 5 phút, trả 429
+- `POST /api/auth/login` `{username,password}` → `{token,username,role,expiresAt,fullName,mustChangePassword,routeId,passengerId}`; sai: 401 (ghi nhật ký); sai 5 lần liên tiếp: khóa tên đó 5 phút, trả 429. Tên đăng nhập không phân biệt hoa thường. Đúng mật khẩu nhưng tài khoản bị vô hiệu hóa: 401 "Tài khoản đã bị vô hiệu hóa..." (`LOGIN_DISABLED`)
 - `POST /api/auth/logout` (có token) → 204. Các lệnh không có dữ liệu trả về khác (`DELETE`, `PUT .../photo`) cũng trả 204
 
+## Tài khoản của chính mình (mọi tài khoản đã đăng nhập, kể cả `PASSENGER`)
+- `GET /api/auth/me` → `{username,role,fullName,mustChangePassword,routeId,passengerId}`
+- `POST /api/auth/change-password` `{oldPassword,newPassword}` → 204. Sai mật khẩu cũ: 400 (đếm chung với 5 lần đăng nhập sai, quá thì 429); mật khẩu mới dài 8-200 ký tự, không trùng tên đăng nhập, khác mật khẩu cũ (400). Thành công: tắt `mustChangePassword`, thu hồi mọi phiên khác của tài khoản, giữ phiên đang dùng. Nhật ký `PASSWORD_CHANGE`.
+- `mustChangePassword = true` (tài khoản Admin mới tạo hoặc vừa đặt lại mật khẩu): mọi API khác ngoài mục này và `logout` trả 403 `"Cần đổi mật khẩu trước khi tiếp tục"`.
+
 Tài khoản dev được tạo khi CSDL trống: `admin`, `kiosk`, `terminal`; mật khẩu từ `BUSCARD_ADMIN_PASSWORD`, `BUSCARD_KIOSK_PASSWORD`, `BUSCARD_TERMINAL_PASSWORD`, mặc định `admin123`, `kiosk123`, `terminal123` (chỉ cho demo, log cảnh báo).
+
+## Quản lý tài khoản (ADMIN)
+`User = {username, fullName, role, enabled, mustChangePassword, routeId, passengerId, createdAt, updatedAt}` (không bao giờ trả mật khẩu hay hash)
+- `GET /api/users?q=&role=&enabled=&page=&size=` (`q` khớp tên đăng nhập, họ tên), `GET /api/users/{username}` (không có: 404)
+- `POST /api/users` `{username,fullName,role,password,routeId}` → User với `mustChangePassword=true`. `username` 3-32 ký tự `[a-z0-9._-]` (được đưa về chữ thường), trùng: 409. `role` chỉ `ADMIN|KIOSK|TERMINAL` (`PASSENGER`: 400, tạo tại quầy). `routeId` chỉ cho `TERMINAL` và phải là tuyến có thật (400); null là mọi tuyến. Nhật ký `USER_CREATE`.
+- `PUT /api/users/{username}` `{fullName,role,enabled,routeId}` → User. Đổi vai trò, đổi tuyến hoặc vô hiệu hóa: thu hồi mọi phiên đăng nhập (và phiên chủ thẻ) của tài khoản. Không tự đổi vai trò hay tự vô hiệu hóa (409); không làm mất Admin hoạt động cuối cùng (409); không chuyển giữa `PASSENGER` và vai trò nhân viên (400). Nhật ký `USER_UPDATE` kèm các thay đổi.
+- `POST /api/users/{username}/reset-password` `{password}` → User với `mustChangePassword=true`, thu hồi mọi phiên. Không áp dụng cho chính mình (400, dùng đổi mật khẩu) và cho `PASSENGER` (400, đặt lại tại quầy). Nhật ký `PASSWORD_RESET`.
+- Máy quẹt có `routeId`: bản ghi TAP_IN/TAP_OUT của tuyến khác vẫn được nhận (có chữ ký thẻ, phải đối soát đủ) nhưng ghi nhật ký `TERMINAL_ROUTE_MISMATCH`. Tuyến đang gán cho tài khoản nào: `DELETE /api/routes/{id}` trả 409.
+
+## Tài khoản hành khách tại quầy (ADMIN, KIOSK; luôn cần `X-Card-Session` của chính thẻ đó, kể cả ADMIN: 403)
+`PortalAccount = {username, enabled, createdAt}`. Thẻ phải có hành khách (409) và không ở `LOST|REVOKED|REPLACED` (409).
+- `GET /api/cards/{id}/portal-account` → PortalAccount; hành khách chưa có tài khoản: 404
+- `POST /api/cards/{id}/portal-account` `{username,password}` → PortalAccount. Mỗi hành khách tối đa một tài khoản (409); tên đăng nhập đã dùng: 409; quy tắc tên và mật khẩu như trên; không phải đổi mật khẩu khi đăng nhập (hành khách tự nhập). Nhật ký `PORTAL_ACCOUNT_CREATE`.
+- `POST /api/cards/{id}/portal-account/reset-password` `{password}` → PortalAccount; thu hồi mọi phiên của tài khoản. Chưa có tài khoản: 404. Nhật ký `PORTAL_PASSWORD_RESET`.
+
+## Cổng hành khách (PASSENGER)
+Chỉ thấy các thẻ có `passengerId` của tài khoản; thẻ của người khác hoặc không tồn tại: 404. Không API nào ở đây đổi số dư, vé tháng hay bộ đếm.
+`PortalCard = {cardId, status, statusReason, category, cardExpiry, balance, lowBalance, balanceAsOf, passType, passRoute, passRouteCode, passExpiry, passActive, replacedBy, canReportLost}`. `balance` là số dư đã đối soát tới `balanceAsOf` (thời điểm bản ghi mới nhất, null nếu chưa có); `lowBalance` khi dưới 20.000đ. Thẻ còn hiệu lực mà nằm trong danh sách đen chỉ báo `"Thẻ đang bị chặn, vui lòng liên hệ quầy"`, không lộ lý do đối soát.
+- `GET /api/portal/me` → `{username, fullName, passengerId, category, cards: [PortalCard]}` (mọi thẻ của hành khách, kể cả thẻ cũ đã thay thế; mới nhất trước)
+- `GET /api/portal/cards/{id}/transactions?from=&to=&page=&size=` → trang `{txCounter, txType, amount, balanceAfter, routeId, routeCode, stationId, stationName, txTime}` (mới nhất trước; không có cờ bất thường)
+- `GET /api/portal/trips?cardId=&from=&to=&page=&size=` → trang Trip như `/api/trips`; không có `cardId`: mọi thẻ của hành khách
+- `POST /api/portal/cards/{id}/report-lost` `{password, reason?}` (reason tối đa 150 ký tự) → PortalCard. Xác nhận bằng mật khẩu tài khoản (sai: 400, nhật ký `PORTAL_REPORT_LOST` thất bại; đếm chung giới hạn đăng nhập). Giống `report-lost` của Admin: thẻ `LOST` và vào danh sách đen `LOST`, nhật ký `CARD_REPORT_LOST` mang tên tài khoản hành khách. Đã báo mất: 409. Hủy báo mất chỉ tại quầy (Admin).
 
 ## Hành khách (ADMIN ghi; KIOSK đọc, sửa)
 `Passenger = {id, fullName, dateOfBirth, phone, category, hasPhoto, createdAt, updatedAt}`

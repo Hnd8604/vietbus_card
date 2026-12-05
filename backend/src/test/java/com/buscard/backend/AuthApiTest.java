@@ -118,6 +118,11 @@ class AuthApiTest extends ApiTestSupport {
             "GET,/api/trips?cardId=NOPE,A", "GET,/api/trips,A",
             "GET,/api/reports/ridership,A", "GET,/api/reports/revenue,A", "GET,/api/reports/summary,A",
             "GET,/api/audit-logs,A", "GET,/api/unknown,A",
+            // quản lý tài khoản; /api/auth/me cho mọi tài khoản; cổng hành khách không cho nhân viên nào ("-")
+            "GET,/api/users,A", "POST,/api/users,A", "GET,/api/users/admin,A", "PUT,/api/users/admin,A",
+            "POST,/api/users/admin/reset-password,A", "GET,/api/auth/me,AKT", "POST,/api/auth/change-password,AKT",
+            "GET,/api/portal/me,-", "GET,/api/portal/trips,-", "GET,/api/portal/cards/NOPE/transactions,-",
+            "POST,/api/portal/cards/NOPE/report-lost,-",
     })
     void roleMatrix(String method, String path, String allowed) throws Exception {
         HttpMethod m = HttpMethod.valueOf(method);

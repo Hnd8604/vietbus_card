@@ -10,6 +10,7 @@ import com.buscard.common.TxRecord;
 import com.buscard.desktop.net.Api.Trip;
 import com.buscard.desktop.net.Api.Tx;
 import com.buscard.desktop.net.Api.Card;
+import com.buscard.desktop.net.Api.PortalAccount;
 import com.buscard.desktop.net.BackendClient;
 import com.buscard.desktop.net.BackendRejectedException;
 import com.buscard.desktop.net.BackendException;
@@ -148,6 +149,41 @@ public class KioskService {
         return withHolder(client, info.cardId(), () -> new History(backend.cardTransactions(info.cardId()),
                 backend.trips(info.cardId(), null, null, null, 0, 50).items(),
                 transactions.queue().pendingFor(info.cardId())));
+    }
+
+    // ------------------------------------------------------------------ tài khoản hành khách (đặc tả 11)
+
+    /** Tài khoản hành khách của chủ thẻ đã nhập PIN, hoặc null nếu chưa có. */
+    public PortalAccount portalAccount(BusCardClient client) {
+        String cardId = requireOpenProfile(client, "Nhập PIN để xem tài khoản hành khách");
+        return withHolder(client, cardId, () -> backend.portalAccount(cardId));
+    }
+
+    /** Chủ thẻ đã nhập PIN tự chọn tên đăng nhập và mật khẩu cho cổng hành khách. */
+    public PortalAccount createPortalAccount(BusCardClient client, String username, String password, String again) {
+        String name = AccountService.username(username);
+        String pw = AccountService.newPassword(password, again, name);
+        String cardId = requireOpenProfile(client, "Nhập PIN của thẻ trước khi mở tài khoản");
+        return withHolder(client, cardId, () -> backend.createPortalAccount(cardId, name, pw));
+    }
+
+    /** Hành khách quên mật khẩu: chứng minh bằng thẻ và PIN rồi tự nhập mật khẩu mới. */
+    public PortalAccount resetPortalPassword(BusCardClient client, String password, String again) {
+        String cardId = requireOpenProfile(client, "Nhập PIN của thẻ trước khi đặt lại mật khẩu");
+        PortalAccount account = withHolder(client, cardId, () -> backend.portalAccount(cardId));
+        if (account == null) {
+            throw new ServiceException("Hành khách chưa có tài khoản");
+        }
+        String pw = AccountService.newPassword(password, again, account.username());
+        return withHolder(client, cardId, () -> backend.resetPortalPassword(cardId, pw));
+    }
+
+    private String requireOpenProfile(BusCardClient client, String message) {
+        CardInfo info = client.getInfo();
+        if (!workspace.isOpenFor(info.cardId())) {
+            throw new ServiceException(message);
+        }
+        return info.cardId();
     }
 
     /** Đọc dữ liệu cá nhân của thẻ trong phiên chủ thẻ, mở phiên mới nếu phiên cũ đã hết hạn. */

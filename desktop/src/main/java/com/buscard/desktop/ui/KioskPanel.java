@@ -4,6 +4,7 @@ import com.buscard.common.CardConstants.CardState;
 import com.buscard.common.CardConstants.PassType;
 import com.buscard.common.PassengerProfile;
 import com.buscard.desktop.AppContext;
+import com.buscard.desktop.net.Api.PortalAccount;
 import com.buscard.desktop.net.Api.Route;
 import com.buscard.desktop.net.Api.Trip;
 import com.buscard.desktop.service.Errors;
@@ -33,6 +34,7 @@ import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JPasswordField;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
@@ -77,6 +79,17 @@ public final class KioskPanel extends CardPanel {
     private final DataTable<Trip> trips = new DataTable<>(TripPanel.columns(false));
     private int quoteTicket;
 
+    private final JButton openAccount = UiTheme.primary("Nhập PIN để mở", this::onOpenAccount);
+    private final JLabel accountState = UiTheme.muted("Nhập PIN của thẻ để xem tài khoản hành khách");
+    private final JTextField accountUser = new JTextField(18);
+    private final JPasswordField accountPassword = new JPasswordField(18);
+    private final JPasswordField accountAgain = new JPasswordField(18);
+    private final JButton createAccount = UiTheme.primary("Tạo tài khoản", this::onCreateAccount);
+    private final JButton resetAccount = UiTheme.button("Đặt lại mật khẩu", this::onResetAccount);
+    /** Tài khoản của thẻ đang cắm sau khi đã nhập PIN; null là chưa biết hoặc chưa có. */
+    private PortalAccount account;
+    private boolean accountKnown;
+
     public KioskPanel(AppContext app) {
         super(app);
         UiTheme.screen(this);
@@ -86,6 +99,7 @@ public final class KioskPanel extends CardPanel {
         tabs.addTab("Nạp tiền và vé tháng", walletTab());
         tabs.addTab("Hồ sơ hành khách", profileTab());
         tabs.addTab("Lịch sử giao dịch", historyTab());
+        tabs.addTab("Tài khoản hành khách", accountTab());
         add(tabs, BorderLayout.CENTER);
 
         passType.setRenderer(new DefaultListCellRenderer() {
@@ -183,6 +197,24 @@ public final class KioskPanel extends CardPanel {
         return tab;
     }
 
+    private JPanel accountTab() {
+        JPanel body = new JPanel(new BorderLayout(0, 10));
+        body.add(UiTheme.row(openAccount, accountState), BorderLayout.NORTH);
+        body.add(UiTheme.form("Tên đăng nhập:", accountUser, "Mật khẩu (ít nhất 8 ký tự):", accountPassword,
+                "Nhập lại mật khẩu:", accountAgain), BorderLayout.CENTER);
+        JPanel south = new JPanel(new BorderLayout(0, 6));
+        south.setOpaque(false);
+        south.add(UiTheme.row(createAccount, resetAccount), BorderLayout.NORTH);
+        south.add(UiTheme.muted("<html>Hành khách tự nhập tên đăng nhập và mật khẩu. Với tài khoản này, hành "
+                + "khách xem số dư, lịch sử chuyến đi và tự báo mất thẻ; nạp tiền và mua vé vẫn cần thẻ và PIN."
+                + "</html>"), BorderLayout.CENTER);
+        body.add(south, BorderLayout.SOUTH);
+        JPanel tab = new JPanel(new BorderLayout());
+        tab.setBorder(BorderFactory.createEmptyBorder(12, 4, 4, 4));
+        tab.add(UiTheme.createSectionCard("Tài khoản cổng hành khách", body), BorderLayout.NORTH);
+        return tab;
+    }
+
     // ------------------------------------------------------------------ dữ liệu
 
     public void showRoutes(List<Route> routes) {
@@ -242,7 +274,13 @@ public final class KioskPanel extends CardPanel {
             transactions.show(List.of());
             trips.show(List.of());
             quotePass();
+            account = null;
+            accountKnown = false;
+            accountPassword.setText("");
+            accountAgain.setText("");
         }
+        openAccount.setEnabled(active);
+        showAccount();
         showWorkspace();
         if (card == null) {
             visual.clearCard();
@@ -391,6 +429,73 @@ public final class KioskPanel extends CardPanel {
                     t.verified() ? "Đã đối soát" : "Chữ ký sai")));
             transactions.show(lines);
             trips.show(h.trips());
+        });
+    }
+
+    // ------------------------------------------------------------------ tài khoản hành khách
+
+    private void showAccount() {
+        boolean open = card != null && app.workspace.isOpenFor(card.cardId()) && accountKnown;
+        if (!open) {
+            accountState.setText("Nhập PIN của thẻ để xem tài khoản hành khách");
+        } else if (account == null) {
+            accountState.setText("Hành khách chưa có tài khoản");
+        } else {
+            accountState.setText("Tài khoản: " + account.username() + (account.enabled() ? "" : " (đã bị khóa)"));
+        }
+        accountUser.setEnabled(open && account == null);
+        if (open && account != null) {
+            accountUser.setText(account.username());
+        }
+        accountPassword.setEnabled(open);
+        accountAgain.setEnabled(open);
+        createAccount.setEnabled(open && account == null);
+        resetAccount.setEnabled(open && account != null);
+    }
+
+    private void onOpenAccount() {
+        if (card != null && app.workspace.isOpenFor(card.cardId())) {
+            loadAccount();
+        } else {
+            unlockThen(this::loadAccount);
+        }
+    }
+
+    private void loadAccount() {
+        withCard(app.kiosk::portalAccount, found -> {
+            account = found;
+            accountKnown = true;
+            if (found == null) {
+                accountUser.setText("");
+            }
+            showAccount();
+        });
+    }
+
+    private void onCreateAccount() {
+        String user = accountUser.getText();
+        String pw = new String(accountPassword.getPassword());
+        String again = new String(accountAgain.getPassword());
+        withCard(c -> app.kiosk.createPortalAccount(c, user, pw, again), created -> {
+            account = created;
+            accountPassword.setText("");
+            accountAgain.setText("");
+            showAccount();
+            Dialogs.info(this, "Đã tạo tài khoản " + created.username()
+                    + ". Hành khách đăng nhập ứng dụng bằng tên và mật khẩu vừa nhập.");
+        });
+    }
+
+    private void onResetAccount() {
+        String pw = new String(accountPassword.getPassword());
+        String again = new String(accountAgain.getPassword());
+        withCard(c -> app.kiosk.resetPortalPassword(c, pw, again), updated -> {
+            account = updated;
+            accountPassword.setText("");
+            accountAgain.setText("");
+            showAccount();
+            Dialogs.info(this, "Đã đặt lại mật khẩu cho " + updated.username()
+                    + ". Các phiên đăng nhập cũ của tài khoản đã bị đăng xuất.");
         });
     }
 

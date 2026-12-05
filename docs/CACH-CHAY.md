@@ -102,13 +102,16 @@ Lưu ý:
 
 `run-all` mở Desktop kèm các cờ `--add-opens` mà JCardSim cần trên Java 21. Chỉ mở Desktop tới một Backend khác: `BACKEND_URL=http://may-chu:8080 ./run-all.sh --desktop-only` (Windows: `set BACKEND_URL=...` rồi `run-all.bat -DesktopOnly`). Địa chỉ Backend cũng sửa được ở màn hình đăng nhập.
 
-Đăng nhập bằng một trong ba tài khoản; vai trò quyết định các tab hiện ra:
+Đăng nhập bằng một trong ba tài khoản dev, hoặc tài khoản Admin tạo thêm ở tab **Tài khoản**; vai trò quyết định các tab hiện ra:
 
 | Tài khoản | Vai trò | Màn hình |
 |---|---|---|
-| `admin` | ADMIN | Tất cả các tab |
-| `kiosk` | KIOSK | Máy bán vé |
-| `terminal` | TERMINAL | Máy quẹt trên xe |
+| `admin` | ADMIN | Tất cả các tab, gồm **Tài khoản** |
+| `kiosk` | KIOSK | Máy bán vé (có tab **Tài khoản hành khách**) |
+| `terminal` | TERMINAL | Máy quẹt trên xe (chỉ tuyến được gán, nếu có) |
+| do hành khách tự tạo tại máy bán vé | PASSENGER | **Thẻ của tôi**: số dư, vé tháng, lịch sử, báo mất |
+
+Tài khoản Admin vừa tạo hoặc vừa đặt lại mật khẩu phải đổi mật khẩu ngay sau khi đăng nhập. Nút **Đổi mật khẩu** ở thanh dưới dùng được với mọi tài khoản.
 
 Nút **"Chạy máy quẹt ngoại tuyến"** ở màn hình đăng nhập mở máy quẹt không cần đăng nhập; giao dịch xếp hàng đợi đến khi đăng nhập lại.
 

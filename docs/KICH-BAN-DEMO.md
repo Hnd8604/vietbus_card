@@ -203,6 +203,19 @@ Tab **Hành khách và thẻ** → *Thẻ đã phát hành*.
 | D-11.3 | **Nhật ký hệ thống**, hôm nay | Có phát hành VB26000003, đặt lại PIN, khóa/mở khóa VB26000009, cấp lại VB26000012 → VB26000015; mỗi mục ghi tài khoản thực hiện | [ ] |
 | D-11.4 | Đăng xuất, đăng nhập `kiosk / kiosk123` | Chỉ thấy **Máy bán vé** và **Hàng đợi và APDU** (phân quyền theo vai trò) | [ ] |
 
+## 12. Tài khoản nhân viên và tài khoản hành khách (chức năng 1, 11) · 4 phút *(làm cuối, vì thẻ VB26000008 bị báo mất)*
+
+| ID | Thao tác | Kết quả mong đợi | Đạt |
+|---|---|---|---|
+| D-12.1 | Đăng nhập `admin` → tab **Tài khoản** → **Thêm tài khoản**: `quay.02`, họ tên "Nhân viên quầy 2", vai trò Máy bán vé, mật khẩu `TamThoi#2026` (hai lần) | Dòng mới, trạng thái "Hoạt động, phải đổi mật khẩu"; nhật ký có `USER_CREATE` | [ ] |
+| D-12.2 | Đăng xuất, đăng nhập `quay.02 / TamThoi#2026` | Hộp thoại bắt đổi mật khẩu hiện ngay; bấm Hủy thì quay về màn hình đăng nhập | [ ] |
+| D-12.3 | Đăng nhập lại, đổi mật khẩu thành `QuayMoi#2026` | Vào được **Máy bán vé**; thanh dưới hiện "Máy bán vé (Nhân viên quầy 2)" | [ ] |
+| D-12.4 | Cắm **demo-08** → tab con **Tài khoản hành khách** → **Nhập PIN để mở** (PIN `123456`) | "Hành khách chưa có tài khoản" | [ ] |
+| D-12.5 | Nhập tên `bui.khanh`, mật khẩu `HanhKhach#1` (hai lần) → **Tạo tài khoản**; rút thẻ | Báo đã tạo tài khoản | [ ] |
+| D-12.6 | Đăng xuất, đăng nhập `bui.khanh / HanhKhach#1` | Chỉ có tab **Thẻ của tôi**, không có khe thẻ; thấy VB26000008, số dư, thời điểm đồng bộ, lịch sử giao dịch và chuyến đi | [ ] |
+| D-12.7 | **Báo mất thẻ này** → nhập lý do → nhập sai mật khẩu, rồi nhập đúng | Lần sai bị từ chối, thẻ không đổi; lần đúng: trạng thái "Báo mất", nút báo mất tắt | [ ] |
+| D-12.8 | Đăng nhập `terminal`, cắm demo-08, quẹt lên xe | **THẺ BỊ CHẶN** (báo mất); Admin thấy `CARD_REPORT_LOST` do `bui.khanh` (PASSENGER) trong nhật ký | [ ] |
+
 ---
 
 ## Câu hỏi thường gặp khi bảo vệ
@@ -212,6 +225,7 @@ Tab **Hành khách và thẻ** → *Thẻ đã phát hành*.
 | Vì sao quẹt lên xe không cần PIN? | Để quẹt nhanh. PIN chỉ cần cho thao tác nhạy cảm: xem/sửa hồ sơ, nạp tiền, mua vé tháng | D-4, D-3.2 |
 | Khóa riêng nằm ở đâu? | Sinh trên chip lúc phát hành, không có lệnh APDU nào đọc ra được | D-2.2 |
 | Làm sao biết thẻ không bị sao chép? | Mỗi lần quẹt thẻ ký chuỗi thử thách ngẫu nhiên. Bộ đếm giao dịch đã ký chỉ tăng, bản sao cũ bị lộ ngay | D-8 |
+| Hành khách có tài khoản thì có nạp tiền được không? | Không. Tài khoản chỉ xem và tự báo mất; nạp tiền, mua vé vẫn cần thẻ và PIN vì số dư nằm trên chip và chỉ đổi theo lệnh có chữ ký | D-12.6 |
 | Backend tin số dư từ đâu? | Chỉ từ bản ghi giao dịch có chữ ký thẻ, đối soát theo bộ đếm liên tiếp. Không tin số liệu máy khách tự khai | D-1.2 (bất thường = 0) |
 | Mất mạng thì sao? | Máy quẹt vẫn kiểm chữ ký và danh sách đen đã tải, xếp hàng giao dịch rồi đồng bộ sau. Nạp tiền, mua vé thì bắt buộc online | D-9 |
 

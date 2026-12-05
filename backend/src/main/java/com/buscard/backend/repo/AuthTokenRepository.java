@@ -15,4 +15,13 @@ public interface AuthTokenRepository extends JpaRepository<AuthTokenEntity, Stri
     @Modifying
     @Query("delete from AuthTokenEntity t where t.tokenHash = :hash")
     void deleteByHash(String hash);
+
+    @Modifying
+    @Query("delete from AuthTokenEntity t where t.username = :username")
+    void deleteByUsername(String username);
+
+    /** Thu hồi mọi phiên của tài khoản trừ phiên đang dùng. */
+    @Modifying
+    @Query("delete from AuthTokenEntity t where t.username = :username and t.tokenHash <> :keepHash")
+    void deleteOthers(String username, String keepHash);
 }

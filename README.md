@@ -71,7 +71,7 @@ scripts/db.sh reset     # sao lưu rồi làm trống database (tắt Backend tr
 
 **Khóa chủ `BUSCARD_MASTER_KEY`** (base64 của 32 byte) mã hóa AES-256-GCM khóa riêng của nhà phát hành trong CSDL. Không đặt biến này thì Backend tạo và dùng tệp `./data/master.key`. Mất khóa chủ thì không giải mã được khóa issuer: mọi thẻ đã phát hành không nhận được lệnh issuer nữa. Hãy sao lưu nó tách khỏi CSDL.
 
-**Tài khoản dev** `admin`, `kiosk`, `terminal` được tạo khi CSDL còn trống, mật khẩu lấy từ `BUSCARD_ADMIN_PASSWORD`, `BUSCARD_KIOSK_PASSWORD`, `BUSCARD_TERMINAL_PASSWORD`; không đặt thì là `admin123`, `kiosk123`, `terminal123` và Backend ghi cảnh báo. Mật khẩu mặc định chỉ dùng để demo: đặt biến môi trường trước lần chạy đầu tiên. Đăng nhập sai 5 lần liên tiếp khóa tài khoản đó 5 phút. Phiên đăng nhập có hạn 12 giờ.
+**Tài khoản dev** `admin`, `kiosk`, `terminal` được tạo khi CSDL còn trống, mật khẩu lấy từ `BUSCARD_ADMIN_PASSWORD`, `BUSCARD_KIOSK_PASSWORD`, `BUSCARD_TERMINAL_PASSWORD`; không đặt thì là `admin123`, `kiosk123`, `terminal123` và Backend ghi cảnh báo. Mật khẩu mặc định chỉ dùng để demo: đặt biến môi trường trước lần chạy đầu tiên. Đăng nhập sai 5 lần liên tiếp khóa tài khoản đó 5 phút. Phiên đăng nhập có hạn 12 giờ. Admin tạo thêm tài khoản nhân viên ở tab **Tài khoản** (người dùng mới phải đổi mật khẩu lần đầu); hành khách tự mở tài khoản tại máy bán vé sau khi nhập PIN thẻ, rồi đăng nhập để xem thẻ và tự báo mất.
 
 ## Desktop
 

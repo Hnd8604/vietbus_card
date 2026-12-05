@@ -65,14 +65,14 @@ public class TripController {
     }
 
     /** Mã tuyến là mã có hiệu lực lúc lên xe, kể cả với tuyến đã xóa hoặc được tạo lại. */
-    private static TripDto toDto(TripEntity t, BusRouteEntity route, String code) {
+    static TripDto toDto(TripEntity t, BusRouteEntity route, String code) {
         return new TripDto(t.getId(), t.getCardId(), t.getRouteId(), code,
                 t.getBoardStation(), stationName(route, t.getBoardStation()), t.getBoardTime(),
                 t.getAlightStation(), stationName(route, t.getAlightStation()), t.getAlightTime(),
                 t.getStops(), t.getFare(), t.getPenalty(), t.isPassUsed(), t.getStatus());
     }
 
-    private static String stationName(BusRouteEntity route, Integer stationId) {
+    static String stationName(BusRouteEntity route, Integer stationId) {
         return route == null || stationId == null ? null : route.getStations().stream()
                 .filter(s -> s.getStationId() == stationId)
                 .map(RouteStationEntity::getName)

@@ -362,7 +362,9 @@ class InputValidationSpecTest extends SpecSupport {
         assertEquals(sorted("date, routeId, routeCode, fareRevenue, penaltyRevenue, passRevenue"), fields(rev));
 
         JsonNode login = login(TERMINAL, "terminal123").expect(200).body();
-        assertEquals(sorted("token, username, role, expiresAt"), fields(login));
+        // Tài khoản: thêm họ tên, cờ phải đổi mật khẩu, tuyến của máy quẹt và hành khách của tài khoản hành khách
+        assertEquals(sorted("token, username, role, expiresAt, fullName, mustChangePassword, routeId, passengerId"),
+                fields(login));
         assertTrue(login.path("expiresAt").asText().matches(DATE_TIME), login.toString());
         assertEquals(List.of("status"), fields(callAs(null, "GET", "/api/health", null).body()));
     }

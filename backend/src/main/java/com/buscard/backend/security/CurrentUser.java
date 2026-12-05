@@ -4,10 +4,18 @@ import com.buscard.backend.domain.Role;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-/** Người vận hành đứng sau yêu cầu hiện tại. {@code role} là null với công việc nội bộ (lúc khởi động). */
-public record CurrentUser(String username, Role role) {
+/**
+ * Tài khoản đứng sau yêu cầu hiện tại. {@code role} là null với công việc nội bộ (lúc khởi động).
+ * {@code routeId} chỉ có với máy quẹt được gán tuyến, {@code passengerId} chỉ có với tài khoản hành khách.
+ */
+public record CurrentUser(String username, Role role, boolean mustChangePassword, Integer routeId,
+                          Long passengerId) {
 
     private static final CurrentUser SYSTEM = new CurrentUser("system", null);
+
+    public CurrentUser(String username, Role role) {
+        this(username, role, false, null, null);
+    }
 
     public static CurrentUser get() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();

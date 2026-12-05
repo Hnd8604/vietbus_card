@@ -17,12 +17,22 @@ public final class Api {
     }
 
     public enum Role {
-        ADMIN("Quản trị"), KIOSK("Máy bán vé"), TERMINAL("Máy quẹt");
+        ADMIN("Quản trị"), KIOSK("Máy bán vé"), TERMINAL("Máy quẹt"), PASSENGER("Hành khách");
 
         public final String label;
 
         Role(String label) {
             this.label = label;
+        }
+
+        /** Vai trò nhân viên vận hành (không phải hành khách). */
+        public boolean isStaff() {
+            return this != PASSENGER;
+        }
+
+        @Override
+        public String toString() {
+            return label;
         }
     }
 
@@ -30,8 +40,55 @@ public final class Api {
     public record Page<T>(List<T> items, long total) {
     }
 
+    /** {@code routeId}: tuyến được gán của máy quẹt (null là mọi tuyến); {@code passengerId}: chỉ với hành khách. */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Login(String token, String username, Role role, String expiresAt) {
+    public record Login(String token, String username, Role role, String expiresAt, String fullName,
+                        boolean mustChangePassword, Integer routeId, Long passengerId) {
+
+        public Login(String token, String username, Role role, String expiresAt) {
+            this(token, username, role, expiresAt, null, false, null, null);
+        }
+
+        public Login passwordChanged() {
+            return new Login(token, username, role, expiresAt, fullName, false, routeId, passengerId);
+        }
+
+        /** Tên hiển thị: họ tên nếu có, không thì tên đăng nhập. */
+        public String displayName() {
+            return fullName == null || fullName.isBlank() ? username : fullName;
+        }
+    }
+
+    /** Tài khoản do Admin quản lý; không bao giờ có mật khẩu. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record User(String username, String fullName, Role role, boolean enabled, boolean mustChangePassword,
+                       Integer routeId, Long passengerId, String createdAt, String updatedAt) {
+    }
+
+    /** Tài khoản hành khách của chủ thẻ, xem tại quầy. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record PortalAccount(String username, boolean enabled, String createdAt) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record PortalCard(String cardId, String status, String statusReason, Category category,
+                             LocalDate cardExpiry, long balance, boolean lowBalance, String balanceAsOf,
+                             PassType passType, Integer passRoute, String passRouteCode, LocalDate passExpiry,
+                             boolean passActive, String replacedBy, boolean canReportLost) {
+        @Override
+        public String toString() {
+            return cardId;
+        }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record PortalMe(String username, String fullName, Long passengerId, Category category,
+                           List<PortalCard> cards) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record PortalTx(long txCounter, String txType, long amount, long balanceAfter, int routeId,
+                           String routeCode, int stationId, String stationName, String txTime) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

@@ -53,11 +53,17 @@
 - [x] Q8. Desktop: nhãn tiếng Việt cho mã bất thường `UNKNOWN_STOP`, `TIME_REGRESSION`, `COUNTER_GAP_STALE`; màn hình thống kê chịu được nhiều dòng cùng ngày/tuyến
 - [x] Q9. Backend: lỗi kiểm định vòng 6 (R6-1 máy quẹt chạy nhanh giờ ngày cuối vé tháng làm thẻ trung thực bị FRAUD; R6-2 quẹt xuống qua nửa đêm tới trước lượt quẹt lên làm thẻ trung thực bị FRAUD vĩnh viễn)
 
+## Tài khoản (đặc tả 1 mở rộng và 11, thêm 2026-12-05)
+- [x] A1. Backend: Admin quản lý tài khoản nhân viên (`/api/users`), bắt đổi mật khẩu lần đầu, mọi tài khoản tự đổi mật khẩu, thu hồi phiên khi khóa/đổi vai trò/đổi tuyến, luôn còn một Admin, máy quẹt gắn tuyến (`UserManagementApiTest`)
+- [x] A2. Backend: tài khoản hành khách mở/đặt lại mật khẩu tại quầy bằng phiên chủ thẻ; cổng hành khách chỉ đọc thẻ của mình và tự báo mất; vai trò PASSENGER không vào được API nhân viên (`PortalApiTest`)
+- [x] A3. Desktop: tab Tài khoản (Admin), đổi mật khẩu và bắt buộc đổi sau đăng nhập, máy quẹt khóa tuyến được gán, tab Tài khoản hành khách ở máy bán vé, màn hình Thẻ của tôi (`AccountAndPortalServiceTest`, `SpecPanelsTest#accountScreensFollowTheRole`)
+- [x] A4. E2E `f11StaffAndPassengerAccounts` chạy với Backend thật (2026-12-05: E2E 23/23 PASS)
+
 ## Kiểm thử (agent test-writer, viết theo đặc tả)
 - [x] T1. Applet + common: biên, đường từ chối, tính nguyên tử, an toàn giao thức
 - [x] T2. Backend: ma trận phân quyền, đối soát, vòng đời thẻ, báo cáo
 - [x] T3. Desktop: service với JCardSim, mất mạng, gián đoạn giữa chừng
-- [x] T4. Mọi tính năng 1-10 có test; bảng truy vết ở `docs/TEST_MATRIX.md`
+- [x] T4. Mọi tính năng 1-11 có test; bảng truy vết ở `docs/TEST_MATRIX.md`
 
 ## Hoàn thiện
 - [x] H1. Test E2E: Backend thật + JCardSim chạy kịch bản đầy đủ (`scripts/e2e.sh`)

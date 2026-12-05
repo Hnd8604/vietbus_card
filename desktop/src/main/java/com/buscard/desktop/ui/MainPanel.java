@@ -45,7 +45,9 @@ public final class MainPanel extends JPanel {
         this.role = role;
         this.offline = offline;
         setBackground(UiTheme.BG_CANVAS);
-        add(new CardSlotPanel(app.slots), BorderLayout.NORTH);
+        if (role.isStaff()) {
+            add(new CardSlotPanel(app.slots), BorderLayout.NORTH); // hành khách không dùng đầu đọc thẻ
+        }
 
         tabs.setFont(UiTheme.font(Font.BOLD, 13));
         buildTabs();
@@ -57,7 +59,9 @@ public final class MainPanel extends JPanel {
                     app.sync.runSoon();
                     loadSelected();
                 }),
-                offline ? UiTheme.button("Đăng nhập", onLogin) : UiTheme.button("Đăng xuất", onLogout), problem);
+                offline ? UiTheme.button("Đăng nhập", onLogin) : UiTheme.button("Đổi mật khẩu",
+                        () -> PasswordFlow.run(this, app, null, changed -> { })),
+                offline ? new JLabel() : UiTheme.button("Đăng xuất", onLogout), problem);
         footer.setOpaque(true);
         footer.setBackground(Color.WHITE);
         footer.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, UiTheme.BORDER_SUBTLE));
@@ -67,13 +71,22 @@ public final class MainPanel extends JPanel {
         add(footer, BorderLayout.SOUTH);
 
         app.queue.addListener(() -> SwingUtilities.invokeLater(this::showQueue));
-        app.slots.setApduLogger(monitor::appendLog);
-        showRoutes(app.routes.cached());
-        Async.net(this, app.routes::refreshOrCached, this::showRoutes);
+        if (monitor != null) {
+            app.slots.setApduLogger(monitor::appendLog);
+        }
+        if (role.isStaff()) {
+            showRoutes(app.routes.cached());
+            Async.net(this, app.routes::refreshOrCached, this::showRoutes);
+        }
         loadSelected();
     }
 
     private void buildTabs() {
+        if (role == Role.PASSENGER) {
+            PortalPanel portal = new PortalPanel(app);
+            addTab("Thẻ của tôi", portal, portal::load);
+            return;
+        }
         boolean admin = role == Role.ADMIN;
         if (admin) {
             adminCards = new AdminCardPanel(app);
@@ -95,6 +108,8 @@ public final class MainPanel extends JPanel {
             addTab("Cảnh báo gian lận", anomalies, anomalies::load);
             RoutePanel routes = new RoutePanel(app, () -> showRoutes(app.routes.cached()));
             addTab("Tuyến và giá", routes, routes::load);
+            AccountPanel accounts = new AccountPanel(app);
+            addTab("Tài khoản", accounts, accounts::load);
         }
         if (admin || role == Role.KIOSK) {
             kiosk = new KioskPanel(app);
@@ -144,7 +159,9 @@ public final class MainPanel extends JPanel {
 
     /** Trên EDT, sau mỗi lần đồng bộ nền. */
     public void showState(BackgroundSync.State s) {
-        String who = offline ? "Ngoại tuyến" : role.label;
+        var session = app.backend.getSession();
+        String who = offline ? "Ngoại tuyến"
+                : role.label + (session == null ? "" : " (" + session.displayName() + ")");
         status.setText(who + " - Backend " + (s.online() ? "đang kết nối" : "mất kết nối")
                 + (s.online() && !s.loggedIn() ? ", chưa đăng nhập" : ""));
         status.setForeground(s.online() && s.loggedIn() ? UiTheme.SUCCESS : UiTheme.DANGER);
@@ -153,6 +170,10 @@ public final class MainPanel extends JPanel {
     }
 
     private void showQueue() {
+        if (!role.isStaff()) {
+            queueStatus.setText(" "); // hàng đợi giao dịch là việc của máy bán vé và máy quẹt
+            return;
+        }
         try {
             int pending = app.queue.size();
             int rejected = app.queue.rejected().size();

@@ -168,6 +168,7 @@ public class IssuerService {
             case KIOSK -> (ins == CardConstants.INS_TOP_UP || ins == CardConstants.INS_BUY_PASS
                     || ins == CardConstants.INS_UPDATE_PARAMS) && !transfer;
             case TERMINAL -> ins == CardConstants.INS_SET_STATUS;
+            case PASSENGER -> false;
             case null -> false;
         };
         if (!allowed) {

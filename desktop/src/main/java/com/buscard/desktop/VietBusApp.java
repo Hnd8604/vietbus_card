@@ -6,11 +6,13 @@ import com.buscard.desktop.net.Api.Role;
 import com.buscard.desktop.ui.Async;
 import com.buscard.desktop.ui.LoginPanel;
 import com.buscard.desktop.ui.MainPanel;
+import com.buscard.desktop.ui.PasswordFlow;
 import com.buscard.desktop.ui.UiTheme;
 import com.formdev.flatlaf.FlatLightLaf;
 import java.awt.Dimension;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.Objects;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
@@ -23,6 +25,7 @@ public final class VietBusApp extends JFrame {
     private final AppContext app;
     private MainPanel main;
     private Role role;
+    private String user;
     private boolean offline;
     private JDialog loginDialog;
 
@@ -63,16 +66,34 @@ public final class VietBusApp extends JFrame {
     }
 
     private void loggedIn(Login login) {
-        open(login.role(), false);
+        if (login.mustChangePassword()) {
+            PasswordFlow.run(this, app, "Tài khoản đang dùng mật khẩu do quản trị viên đặt.\n"
+                    + "Hãy đổi mật khẩu trước khi tiếp tục.", changed -> {
+                        if (changed) {
+                            open(login.role(), false, login.username());
+                        } else {
+                            logout();
+                        }
+                    });
+            return;
+        }
+        open(login.role(), false, login.username());
     }
 
     private void open(Role newRole, boolean offlineMode) {
-        if (main != null && newRole == role && offlineMode == offline) {
+        open(newRole, offlineMode, null);
+    }
+
+    private void open(Role newRole, boolean offlineMode, String newUser) {
+        // Hành khách chỉ thấy dữ liệu của chính mình: người khác đăng nhập thì dựng lại màn hình.
+        boolean samePerson = newRole.isStaff() || Objects.equals(newUser, user);
+        if (main != null && newRole == role && offlineMode == offline && samePerson) {
             app.sync.runSoon();
             return; // cùng người vận hành tiếp tục sau khi phiên hết hạn
         }
         role = newRole;
         offline = offlineMode;
+        user = newUser;
         // Màn hình của vai trò khác không được tiếp tục lắng nghe sự kiện thẻ.
         app.slots.clearListeners();
         app.slots.addListener(app.workspace);

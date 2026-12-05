@@ -11,4 +11,8 @@ public interface HolderSessionRepository extends JpaRepository<HolderSessionEnti
     @Modifying
     @Query("delete from HolderSessionEntity s where s.expiresAt < :now")
     void deleteExpired(Instant now);
+
+    @Modifying
+    @Query("delete from HolderSessionEntity s where s.username = :username")
+    void deleteByUsername(String username);
 }

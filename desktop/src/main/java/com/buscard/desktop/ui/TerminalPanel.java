@@ -4,6 +4,8 @@ import com.buscard.common.BusCardClient;
 import com.buscard.common.CardConstants.CardState;
 import com.buscard.common.CardConstants.RouteMode;
 import com.buscard.desktop.AppContext;
+import com.buscard.desktop.net.Api.Login;
+import com.buscard.desktop.net.Api.Role;
 import com.buscard.desktop.net.Api.Route;
 import com.buscard.desktop.net.Api.Station;
 import com.buscard.desktop.service.Errors;
@@ -111,7 +113,13 @@ public final class TerminalPanel extends CardPanel {
         return b;
     }
 
-    public void showRoutes(List<Route> routes) {
+    public void showRoutes(List<Route> all) {
+        // máy quẹt được gán tuyến chỉ chạy tuyến đó (Admin và chế độ ngoại tuyến không bị giới hạn)
+        Login session = app.backend.getSession();
+        Integer assigned = session != null && session.role() == Role.TERMINAL ? session.routeId() : null;
+        List<Route> routes = TerminalService.routesFor(all, assigned);
+        routeBox.setEnabled(assigned == null);
+        routeBox.setToolTipText(assigned == null ? null : "Tài khoản máy quẹt này được gán cho một tuyến");
         Route selected = (Route) routeBox.getSelectedItem();
         Station at = (Station) stationBox.getSelectedItem();
         routeBox.removeAllItems();

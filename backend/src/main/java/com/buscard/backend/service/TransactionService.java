@@ -2,11 +2,13 @@ package com.buscard.backend.service;
 
 import com.buscard.backend.domain.BlacklistSource;
 import com.buscard.backend.domain.CardEntity;
+import com.buscard.backend.domain.Role;
 import com.buscard.backend.domain.TransactionEntity;
 import com.buscard.backend.domain.TopUpVoucherEntity;
 import com.buscard.backend.repo.CardRepository;
 import com.buscard.backend.repo.TopUpVoucherRepository;
 import com.buscard.backend.repo.TransactionRepository;
+import com.buscard.backend.security.CurrentUser;
 import com.buscard.common.CardCodec;
 import com.buscard.common.CardConstants;
 import com.buscard.common.CardConstants.Category;
@@ -102,6 +104,8 @@ public class TransactionService {
             throw new ApiException(HttpStatus.FORBIDDEN, "Chữ ký thẻ không hợp lệ cho giao dịch " + record.counter());
         }
 
+        warnIfOffRoute(record);
+
         // Bản ghi mâu thuẫn phải được commit làm bằng chứng gian lận, nên lỗi được ném sau giao dịch.
         Optional<TransactionEntity> stored = tx.execute(s -> {
             CardEntity card = cards.findForUpdate(record.cardId()).orElseThrow();
@@ -119,6 +123,22 @@ public class TransactionService {
         });
         return stored.orElseThrow(() -> new ApiException(HttpStatus.CONFLICT,
                 "Bộ đếm " + record.counter() + " đã có giao dịch khác nội dung, thẻ bị đưa vào danh sách đen"));
+    }
+
+    /**
+     * Máy quẹt được gán tuyến mà gửi bản ghi quẹt của tuyến khác: chỉ ghi nhật ký cảnh báo. Bản ghi vẫn được nhận,
+     * vì nó có chữ ký thẻ và Backend phải đối soát đủ mọi bản ghi.
+     */
+    private void warnIfOffRoute(TxRecord record) {
+        CurrentUser who = CurrentUser.get();
+        boolean tap = record.type() == TxType.TAP_IN || record.type() == TxType.TAP_OUT;
+        if (who.is(Role.TERMINAL) && who.routeId() != null && tap && record.route() != who.routeId()) {
+            audit.independently(() -> {
+                audit.record("TERMINAL_ROUTE_MISMATCH", record.cardId(), "Máy quẹt gán tuyến " + who.routeId()
+                        + " gửi bản ghi tuyến " + record.route() + " (bộ đếm " + record.counter() + ")", false);
+                return null;
+            });
+        }
     }
 
     private TransactionEntity accept(CardEntity card, TxRecord record, String signatureBase64, LocalDate passExpiry) {

@@ -5,6 +5,7 @@ import com.buscard.backend.domain.RouteStationEntity;
 import com.buscard.backend.repo.BusRouteRepository;
 import com.buscard.backend.repo.CardRepository;
 import com.buscard.backend.repo.TransactionRepository;
+import com.buscard.backend.repo.UserRepository;
 import com.buscard.common.CardConstants.RouteMode;
 import java.util.HashSet;
 import java.util.List;
@@ -29,9 +30,11 @@ public class RouteService {
     private final CardRepository cards;
     private final AuditService audit;
     private final RouteHistoryService history;
+    private final UserRepository users;
 
     public RouteService(BusRouteRepository routes, TransactionRepository transactions, CardRepository cards,
-                        AuditService audit, RouteHistoryService history) {
+                        AuditService audit, RouteHistoryService history, UserRepository users) {
+        this.users = users;
         this.routes = routes;
         this.transactions = transactions;
         this.cards = cards;
@@ -79,6 +82,9 @@ public class RouteService {
             }
             if (cards.existsByPassRoute(routeId) || cards.existsByTransferPassRoute(routeId)) {
                 throw new ApiException(HttpStatus.CONFLICT, "Tuyến đang có vé tháng, không thể xóa");
+            }
+            if (users.existsByRouteId(routeId)) {
+                throw new ApiException(HttpStatus.CONFLICT, "Tuyến đang được gán cho tài khoản máy quẹt, không thể xóa");
             }
             history.ensureHistory(route);
             history.recordDeleted(routeId);

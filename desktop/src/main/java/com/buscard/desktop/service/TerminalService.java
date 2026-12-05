@@ -28,6 +28,15 @@ public class TerminalService {
     public static final long LOW_BALANCE = 20_000;
 
     /**
+     * Tuyến máy quẹt được chạy: mọi tuyến, hoặc chỉ tuyến được gán cho tài khoản (danh sách rỗng khi bản lưu đệm
+     * chưa có tuyến đó, để không quẹt nhầm tuyến khác).
+     */
+    public static List<Route> routesFor(List<Route> all, Integer assignedRouteId) {
+        return assignedRouteId == null ? all
+                : all.stream().filter(r -> r.routeId() == assignedRouteId).toList();
+    }
+
+    /**
      * Những gì máy quẹt hiển thị. {@code balance} chỉ null nếu hoàn toàn không đọc được thẻ.
      * {@code alert} đánh dấu thẻ phải bị chặn (sao chép, trong danh sách đen, không xác định). {@code walletCardId}: thẻ
      * bị từ chối chỉ vì vé tháng của nó thuộc tuyến khác, nên chủ thẻ có thể chọn

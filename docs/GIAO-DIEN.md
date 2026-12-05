@@ -4,7 +4,7 @@
 
 ## 1. Bố cục chung
 
-**Đăng nhập** ([LoginPanel.java](../desktop/src/main/java/com/buscard/desktop/ui/LoginPanel.java), ảnh `01-dang-nhap.png`). Màn hình này nhận địa chỉ máy chủ, tài khoản và mật khẩu. Vai trò của tài khoản (`ADMIN`, `KIOSK`, `TERMINAL`) quyết định những tab được mở. Nút *"Chạy máy quẹt ngoại tuyến"* cho phép quẹt thẻ khi không có mạng: giao dịch được xếp vào hàng đợi và gửi lên sau. Khi phiên hết hạn, form đăng nhập hiện chồng lên màn hình hiện tại và không làm mất giao dịch trong hàng đợi.
+**Đăng nhập** ([LoginPanel.java](../desktop/src/main/java/com/buscard/desktop/ui/LoginPanel.java), ảnh `01-dang-nhap.png`). Màn hình này nhận địa chỉ máy chủ, tài khoản và mật khẩu. Vai trò của tài khoản (`ADMIN`, `KIOSK`, `TERMINAL`, `PASSENGER`) quyết định những tab được mở. Tài khoản đang dùng mật khẩu do Admin đặt phải đổi mật khẩu ngay sau khi đăng nhập (hủy thì quay về màn hình đăng nhập); nút *Đổi mật khẩu* ở thanh dưới dùng được mọi lúc ([PasswordFlow.java](../desktop/src/main/java/com/buscard/desktop/ui/PasswordFlow.java)). Nút *"Chạy máy quẹt ngoại tuyến"* cho phép quẹt thẻ khi không có mạng: giao dịch được xếp vào hàng đợi và gửi lên sau. Khi phiên hết hạn, form đăng nhập hiện chồng lên màn hình hiện tại và không làm mất giao dịch trong hàng đợi.
 
 **Màn hình chính** ([MainPanel.java](../desktop/src/main/java/com/buscard/desktop/ui/MainPanel.java)) có ba vùng:
 
@@ -26,23 +26,26 @@
 | Nhật ký hệ thống | Admin | Nhật ký hoạt động (ai làm gì, lúc nào) | `07-nhat-ky.png` |
 | Cảnh báo gian lận | Admin | Giao dịch bị gắn cờ khi đối soát chữ ký; đưa thẻ vào danh sách đen ngay tại đây | `08-canh-bao-gian-lan.png` |
 | Tuyến và giá | Admin | Thêm/sửa tuyến, trạm, kiểu giá (đồng giá hoặc theo chặng) | `09-tuyen-va-gia.png` |
+| Tài khoản | Admin | Thêm nhân viên, sửa họ tên/vai trò/tuyến của máy quẹt, khóa/mở, đặt lại mật khẩu; tài khoản hành khách chỉ khóa/mở ([AccountPanel.java](../desktop/src/main/java/com/buscard/desktop/ui/AccountPanel.java)) | chưa có |
 | Máy bán vé | Admin, Kiosk | Nạp tiền, mua vé tháng, đổi PIN, hồ sơ, lịch sử (mục 3) | `10`–`12` |
 | Máy quẹt trên xe | Admin, Terminal | Quẹt lên/xuống xe (mục 4) | `13`–`19` |
-| Hàng đợi và APDU | Mọi vai trò | Hàng đợi giao dịch ngoại tuyến, giao dịch bị từ chối (gửi lại), nhật ký APDU đã che PIN và hồ sơ | `17-hang-doi-va-apdu.png` |
+| Thẻ của tôi | Hành khách | Thẻ của mình: trạng thái, số dư đã đối soát kèm thời điểm, cảnh báo số dư thấp, vé tháng; lịch sử giao dịch và chuyến đi; *Báo mất thẻ này* (xác nhận bằng mật khẩu). Không có thanh khe thẻ ([PortalPanel.java](../desktop/src/main/java/com/buscard/desktop/ui/PortalPanel.java)) | chưa có |
+| Hàng đợi và APDU | Mọi vai trò nhân viên | Hàng đợi giao dịch ngoại tuyến, giao dịch bị từ chối (gửi lại), nhật ký APDU đã che PIN và hồ sơ | `17-hang-doi-va-apdu.png` |
 
 ## 3. Máy bán vé
 
-[KioskPanel.java](../desktop/src/main/java/com/buscard/desktop/ui/KioskPanel.java): bên trái là thẻ minh họa, bên phải là ba tab con.
+[KioskPanel.java](../desktop/src/main/java/com/buscard/desktop/ui/KioskPanel.java): bên trái là thẻ minh họa, bên phải là bốn tab con.
 
 - **Nạp tiền và vé tháng.** Người dùng nhập số tiền hoặc bấm các nút chọn nhanh, rồi bấm *Nạp tiền vào thẻ*. Thẻ hỏi PIN, sau đó trừ/cộng tiền nguyên tử trên chip. Nhãn đỏ *"Số dư thấp"* hiện khi số dư dưới ngưỡng. Phần vé tháng chọn loại (một tuyến hoặc liên tuyến) và tuyến, hiện giá do Backend báo cùng ngày hết hạn mới (cộng dồn nếu vé còn hạn). Nút *Đổi mã PIN* hỏi PIN cũ, PIN mới rồi nhập lại PIN mới để xác nhận.
 - **Hồ sơ hành khách.** Ban đầu chỉ có nút *Nhập PIN để xem hồ sơ*. PIN đúng thì hiện họ tên, ngày sinh, điện thoại, đối tượng và ảnh, giải mã AES ngay trên thẻ. Nút *Lưu hồ sơ (mã hóa AES trên thẻ)* ghi lên chip và Backend.
 - **Lịch sử giao dịch.** Sau khi nhập PIN, tab hiện hai bảng *Giao dịch* và *Chuyến đi*. Cột trạng thái cho biết *Đã đối soát*, *Chờ đồng bộ* hay *Chữ ký sai*.
+- **Tài khoản hành khách.** Nút *Nhập PIN để mở* cho biết hành khách đã có tài khoản chưa. Chưa có: hành khách tự nhập tên đăng nhập và mật khẩu rồi bấm *Tạo tài khoản*. Đã có (quên mật khẩu): nhập mật khẩu mới rồi bấm *Đặt lại mật khẩu*; các phiên đăng nhập cũ bị đăng xuất.
 
 ## 4. Máy quẹt trên xe
 
 [TerminalPanel.java](../desktop/src/main/java/com/buscard/desktop/ui/TerminalPanel.java):
 
-- **Cấu hình máy quẹt.** Chọn tuyến và trạm hiện tại; dòng giá vé tự hiện *"Đồng giá X"* hoặc *"Theo chặng: X + Y/trạm"*.
+- **Cấu hình máy quẹt.** Chọn tuyến và trạm hiện tại; dòng giá vé tự hiện *"Đồng giá X"* hoặc *"Theo chặng: X + Y/trạm"*. Tài khoản máy quẹt được Admin gán tuyến thì ô tuyến bị khóa ở tuyến đó.
 - Hai nút lớn **QUẸT LÊN XE** (xanh lá) và **QUẸT XUỐNG XE** (xanh dương). Lệnh quẹt **không hỏi PIN** để nhanh, nhưng thẻ phải ký chuỗi thử thách RSA để chứng minh là thẻ thật.
 - **Bảng kết quả lớn** đổi màu theo kết quả:
   - *Trắng, "MỜI QUẸT THẺ"*: đang chờ thẻ.

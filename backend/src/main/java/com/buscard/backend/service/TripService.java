@@ -15,6 +15,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -67,6 +68,14 @@ public class TripService {
         Specification<TripEntity> spec = Specs.between("boardTime", from, to);
         spec = spec.and(Specs.equal("cardId", cardId == null || cardId.isBlank() ? null : cardId))
                 .and(Specs.equal("routeId", routeId));
+        return trips.findAll(spec, Specs.page(page, size, Sort.by(Sort.Order.desc("boardTime"), Sort.Order.desc("id"))));
+    }
+
+    /** Chuyến của một nhóm thẻ (các thẻ của một hành khách). */
+    @Transactional(readOnly = true)
+    public Page<TripEntity> searchCards(Collection<String> cardIds, LocalDate from, LocalDate to, int page, int size) {
+        Specification<TripEntity> spec = Specs.<TripEntity>between("boardTime", from, to)
+                .and((root, cq, cb) -> cardIds.isEmpty() ? cb.disjunction() : root.get("cardId").in(cardIds));
         return trips.findAll(spec, Specs.page(page, size, Sort.by(Sort.Order.desc("boardTime"), Sort.Order.desc("id"))));
     }
 

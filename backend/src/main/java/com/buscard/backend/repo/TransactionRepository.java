@@ -35,6 +35,8 @@ public interface TransactionRepository extends JpaRepository<TransactionEntity, 
 
     List<TransactionEntity> findByCardIdOrderByTxCounterDesc(String cardId);
 
+    Optional<TransactionEntity> findFirstByCardIdOrderByTxCounterDesc(String cardId);
+
     List<TransactionEntity> findByCardIdOrderByTxCounterAsc(String cardId);
 
     /** Các thẻ có giao dịch từ trước khi có chức năng dựng chuyến đi. */

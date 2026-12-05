@@ -34,8 +34,10 @@ class BearerTokenFilter extends OncePerRequestFilter {
         if (token != null && !token.isEmpty()) {
             authService.authenticate(token).ifPresent(user -> {
                 SecurityContext context = SecurityContextHolder.createEmptyContext();
-                context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user, null,
-                        List.of(new SimpleGrantedAuthority("ROLE_" + user.role().name()))));
+                // Phải đổi mật khẩu: đã xác thực nhưng chưa có vai trò, nên chỉ gọi được các API "mọi tài khoản".
+                List<SimpleGrantedAuthority> roles = user.mustChangePassword() ? List.of()
+                        : List.of(new SimpleGrantedAuthority("ROLE_" + user.role().name()));
+                context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user, null, roles));
                 SecurityContextHolder.setContext(context);
             });
         }

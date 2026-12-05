@@ -28,7 +28,10 @@ import com.buscard.desktop.net.Api.AuditLog;
 import com.buscard.desktop.net.Api.BlacklistEntry;
 import com.buscard.desktop.net.Api.Card;
 import com.buscard.desktop.net.Api.Passenger;
+import com.buscard.desktop.net.Api.PortalCard;
+import com.buscard.desktop.net.Api.PortalMe;
 import com.buscard.desktop.net.Api.Revenue;
+import com.buscard.desktop.net.Api.Role;
 import com.buscard.desktop.net.Api.Ridership;
 import com.buscard.desktop.net.Api.Route;
 import com.buscard.desktop.net.Api.Summary;
@@ -918,6 +921,71 @@ class FullScenarioE2ETest {
                         assertTrue(nEntry != null && "FRAUD".equals(nEntry.source()), "N stays on the blacklist as FRAUD (reported online in f8, contract H4)");
                     }
                 });
+    }
+
+    // ================================================================== 1 + 11: tài khoản nhân viên và tài khoản hành khách
+
+    /**
+     * Admin tạo nhân viên quầy mới; nhân viên phải đổi mật khẩu trước khi máy làm được gì. Tại quầy, chủ thẻ X nhập
+     * PIN rồi tự mở tài khoản; trên máy riêng, hành khách thấy đúng số dư và lịch sử Backend đã đối soát, rồi tự báo
+     * mất: thẻ bị khóa và máy quẹt từ chối. Để cuối vì thẻ X bị khóa.
+     */
+    @Test
+    @Order(150)
+    void f11StaffAndPassengerAccounts() {
+        String staffName = "e2e.quay." + run.toLowerCase(Locale.ROOT);
+        String passengerName = "e2e.hk." + run.toLowerCase(Locale.ROOT);
+        AppContext counter = new AppContext(URL, dir.resolve("kiosk-2"));
+        AppContext phone = new AppContext(URL, dir.resolve("passenger-machine"));
+        try {
+            assertTrue(admin.accounts.create(staffName, "Nhân viên quầy " + run, Role.KIOSK, "TamThoi#2026",
+                    "TamThoi#2026", null).mustChangePassword());
+            assertTrue(counter.backend.login(staffName, "TamThoi#2026").mustChangePassword());
+            BackgroundSync.State locked = counter.sync.runOnce();
+            assertTrue(locked.online() && locked.problem() == null, "sync before the password change: " + locked);
+            assertEquals(403, assertThrows(BackendRejectedException.class, counter.backend::routes).status());
+            counter.accounts.changePassword("TamThoi#2026", "QuayMoi#2026", "QuayMoi#2026");
+            BackgroundSync.State ready = counter.sync.runOnce();
+            assertTrue(ready.online() && ready.problem() == null, "sync after the password change: " + ready);
+
+            BusCardClient x = cardX.insertInto(counter);
+            assertThrows(ServiceException.class, () -> counter.kiosk.createPortalAccount(x, passengerName,
+                    "HanhKhach#1", "HanhKhach#1"), "no account without the PIN");
+            counter.profiles.unlock(x, PIN_X);
+            assertNull(counter.kiosk.portalAccount(x));
+            assertEquals(passengerName, counter.kiosk.createPortalAccount(x, passengerName, "HanhKhach#1",
+                    "HanhKhach#1").username());
+            CardInfo chip = x.getInfo();
+            cardX.eject();
+
+            assertEquals(Role.PASSENGER, phone.backend.login(passengerName, "HanhKhach#1").role());
+            assertNull(phone.sync.runOnce().problem());
+            PortalMe me = phone.portal.overview();
+            assertEquals(p6, me.passengerId());
+            PortalCard mine = me.cards().stream().filter(c -> idX.equals(c.cardId())).findFirst().orElseThrow();
+            assertEquals(chip.balance(), mine.balance(), "balance as reconciled by the backend");
+            assertEquals(chip.txCounter(), phone.portal.transactions(idX, 0, 500).total());
+            assertTrue(mine.canReportLost());
+            assertThrows(BackendRejectedException.class, () -> phone.portal.reportLost(mine, "sai-mat-khau", null));
+            assertEquals("ACTIVE", admin.backend.card(idX).status());
+
+            assertEquals("LOST", phone.portal.reportLost(mine, "HanhKhach#1", "Rơi trên xe").status());
+            assertEquals("LOST", admin.backend.card(idX).status());
+            assertEquals("LOST", entry(idX).source());
+            terminal.sync.runOnce();
+            BusCardClient atTheDoor = cardX.insertInto(terminal);
+            TapResult r = tapIn(atTheDoor, R1, 101, at(T, 21, 0));
+            assertFalse(r.accepted(), "a card reported lost must be refused: " + r.message());
+            AuditLog log = admin.backend.auditLogs(idX, "CARD_REPORT_LOST", T, T, 0, 5).items().get(0);
+            assertEquals(passengerName, log.username());
+            assertEquals("PASSENGER", log.role());
+        } finally {
+            cardX.eject();
+            counter.backend.logout();
+            phone.backend.logout();
+            counter.close();
+            phone.close();
+        }
     }
 
     // ================================================================== hàm hỗ trợ

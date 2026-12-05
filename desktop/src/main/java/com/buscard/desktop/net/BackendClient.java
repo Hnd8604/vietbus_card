@@ -10,15 +10,21 @@ import com.buscard.desktop.net.Api.AuditLog;
 import com.buscard.desktop.net.Api.BlacklistEntry;
 import com.buscard.desktop.net.Api.Card;
 import com.buscard.desktop.net.Api.Login;
+import com.buscard.desktop.net.Api.Role;
 import com.buscard.desktop.net.Api.Page;
 import com.buscard.desktop.net.Api.PassQuote;
 import com.buscard.desktop.net.Api.Passenger;
+import com.buscard.desktop.net.Api.PortalAccount;
+import com.buscard.desktop.net.Api.PortalCard;
+import com.buscard.desktop.net.Api.PortalMe;
+import com.buscard.desktop.net.Api.PortalTx;
 import com.buscard.desktop.net.Api.Revenue;
 import com.buscard.desktop.net.Api.Ridership;
 import com.buscard.desktop.net.Api.Route;
 import com.buscard.desktop.net.Api.Summary;
 import com.buscard.desktop.net.Api.Trip;
 import com.buscard.desktop.net.Api.Tx;
+import com.buscard.desktop.net.Api.User;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JavaType;
@@ -37,6 +43,7 @@ import java.security.interfaces.RSAPublicKey;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -125,7 +132,9 @@ public class BackendClient {
             holder = null;
             return login;
         } catch (AuthRequiredException e) {
-            throw new BackendRejectedException(401, "Sai tên đăng nhập hoặc mật khẩu");
+            // giữ thông báo của Backend (ví dụ tài khoản bị vô hiệu hóa) nếu có
+            throw new BackendRejectedException(401, e.backendMessage() == null || e.backendMessage().isBlank()
+                    ? "Sai tên đăng nhập hoặc mật khẩu" : e.backendMessage());
         } catch (RateLimitedException e) {
             throw new BackendRejectedException(429, "Tài khoản tạm khóa do đăng nhập sai nhiều lần, "
                     + "vui lòng thử lại sau 5 phút");
@@ -143,6 +152,112 @@ public class BackendClient {
         } finally {
             session = null;
             holder = null;
+        }
+    }
+
+    /**
+     * Có thể chạy đồng bộ nền (gửi hàng đợi, tải danh sách đen, tuyến): đã đăng nhập bằng tài khoản nhân viên
+     * không còn phải đổi mật khẩu.
+     */
+    public boolean canSync() {
+        Login s = session;
+        return s != null && s.role() != null && s.role().isStaff() && !s.mustChangePassword();
+    }
+
+    /** Đổi mật khẩu của tài khoản đang đăng nhập; phiên hiện tại được giữ, cờ phải đổi mật khẩu được tắt. */
+    public void changePassword(String oldPassword, String newPassword) {
+        Login current = session;
+        try {
+            send("POST", "/api/auth/change-password", Map.of("oldPassword", oldPassword, "newPassword", newPassword),
+                    true);
+        } catch (RateLimitedException e) {
+            throw new BackendRejectedException(429, "Nhập sai mật khẩu quá nhiều lần, vui lòng thử lại sau 5 phút");
+        }
+        if (current != null && session == current) {
+            session = current.passwordChanged();
+        }
+    }
+
+    // ------------------------------------------------------------------ quản lý tài khoản (ADMIN)
+
+    public Page<User> users(String q, Role role, Boolean enabled, int page, int size) {
+        return page("/api/users", User.class, params("q", q, "role", role == null ? null : role.name(),
+                "enabled", enabled, "page", page, "size", size));
+    }
+
+    public User createUser(String username, String fullName, Role role, String password, Integer routeId) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("username", username);
+        body.put("fullName", fullName);
+        body.put("role", role.name());
+        body.put("password", password);
+        body.put("routeId", routeId);
+        return parse(send("POST", "/api/users", body, true), type(User.class));
+    }
+
+    public User updateUser(String username, String fullName, Role role, boolean enabled, Integer routeId) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("fullName", fullName);
+        body.put("role", role.name());
+        body.put("enabled", enabled);
+        body.put("routeId", routeId);
+        return parse(send("PUT", "/api/users/" + enc(username), body, true), type(User.class));
+    }
+
+    public User resetUserPassword(String username, String password) {
+        return parse(send("POST", "/api/users/" + enc(username) + "/reset-password", Map.of("password", password),
+                true), type(User.class));
+    }
+
+    // ------------------------------------------------------------------ tài khoản hành khách tại quầy
+
+    /** Tài khoản hành khách của chủ thẻ (cần phiên chủ thẻ), hoặc null nếu chưa có. */
+    public PortalAccount portalAccount(String cardId) {
+        try {
+            return parse(send("GET", "/api/cards/" + enc(cardId) + "/portal-account", null, true),
+                    type(PortalAccount.class));
+        } catch (BackendRejectedException e) {
+            if (e.status() == 404) {
+                return null;
+            }
+            throw e;
+        }
+    }
+
+    public PortalAccount createPortalAccount(String cardId, String username, String password) {
+        return parse(send("POST", "/api/cards/" + enc(cardId) + "/portal-account",
+                Map.of("username", username, "password", password), true), type(PortalAccount.class));
+    }
+
+    public PortalAccount resetPortalPassword(String cardId, String password) {
+        return parse(send("POST", "/api/cards/" + enc(cardId) + "/portal-account/reset-password",
+                Map.of("password", password), true), type(PortalAccount.class));
+    }
+
+    // ------------------------------------------------------------------ cổng hành khách (PASSENGER)
+
+    public PortalMe portalMe() {
+        return parse(send("GET", "/api/portal/me", null, true), type(PortalMe.class));
+    }
+
+    public Page<PortalTx> portalTransactions(String cardId, int page, int size) {
+        return page("/api/portal/cards/" + enc(cardId) + "/transactions", PortalTx.class,
+                params("page", page, "size", size));
+    }
+
+    public Page<Trip> portalTrips(String cardId, int page, int size) {
+        return page("/api/portal/trips", Trip.class, params("cardId", cardId, "page", page, "size", size));
+    }
+
+    public PortalCard portalReportLost(String cardId, String password, String reason) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("password", password);
+        body.put("reason", reason);
+        try {
+            return parse(send("POST", "/api/portal/cards/" + enc(cardId) + "/report-lost", body, true),
+                    type(PortalCard.class));
+        } catch (RateLimitedException e) {
+            throw new BackendRejectedException(429, "Nhập sai mật khẩu quá nhiều lần, vui lòng thử lại sau 5 phút");
         }
     }
 
@@ -484,7 +599,7 @@ public class BackendClient {
                 session = null;
                 onAuthRequired.run();
             }
-            throw new AuthRequiredException("Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại");
+            throw new AuthRequiredException("Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại", error);
         }
         if (status == 429) {
             throw new RateLimitedException("Backend đang từ chối tạm thời: " + error);
@@ -500,7 +615,8 @@ public class BackendClient {
     /** Các lời gọi trên dữ liệu cá nhân của một thẻ mà KIOSK chỉ được thực hiện trong phiên chủ thẻ. */
     private static boolean needsHolder(String path, String cardId) {
         return path.startsWith("/api/passengers/") || path.startsWith("/api/transactions/card/")
-                || path.startsWith("/api/trips?") || path.equals("/api/cards/" + enc(cardId));
+                || path.startsWith("/api/trips?") || path.equals("/api/cards/" + enc(cardId))
+                || path.startsWith("/api/cards/" + enc(cardId) + "/portal-account");
     }
 
     private String errorText(String body) {

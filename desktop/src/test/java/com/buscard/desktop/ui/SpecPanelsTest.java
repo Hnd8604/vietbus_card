@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.buscard.common.BusCardClient;
 import com.buscard.common.CardConstants.Category;
 import com.buscard.desktop.net.Api.Role;
+import com.buscard.desktop.support.FakeBackend;
 import com.buscard.desktop.support.FlakyProxy;
 import com.buscard.desktop.support.SpecSupport;
 import java.awt.Component;
@@ -25,6 +26,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.AbstractButton;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JLabel;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
@@ -130,6 +132,46 @@ class SpecPanelsTest extends SpecSupport {
         MainPanel t = main(Role.TERMINAL);
         assertNull(t.kiosk());
         assertNotNull(t.terminal());
+    }
+
+    /** Đặc tả 1 và 11: Admin có tab tài khoản, máy bán vé mở tài khoản hành khách, hành khách chỉ thấy cổng của mình. */
+    @Test
+    void accountScreensFollowTheRole() throws Exception {
+        MainPanel a = main(Role.ADMIN);
+        assertTrue(onEdt(() -> titles(a.tabs())).contains("Tài khoản"));
+        MainPanel k = main(Role.KIOSK);
+        assertFalse(onEdt(() -> titles(k.tabs())).contains("Tài khoản"));
+        assertFalse(enabled(k.kiosk(), "Tạo tài khoản"), "chưa có thẻ, chưa nhập PIN");
+        assertFalse(enabled(k.kiosk(), "Đặt lại mật khẩu"));
+
+        long pid = server.addPassenger("Trần Thị Cổng", Category.NORMAL, null);
+        var account = new FakeBackend.Account("hk.cong", "HanhKhach#1", "PASSENGER");
+        account.passengerId = pid;
+        server.accounts.put("hk.cong", account);
+        app.backend.login("hk.cong", "HanhKhach#1");
+        MainPanel p = main(Role.PASSENGER);
+        assertEquals(List.of("Thẻ của tôi"), onEdt(() -> titles(p.tabs())));
+        assertNull(p.kiosk());
+        assertNull(p.terminal());
+        assertTrue(onEdt(() -> buttons(p, "Đổi mật khẩu").size() == 1));
+        for (int i = 0; i < 100 && Async.isBusy(); i++) {
+            Thread.sleep(20);
+        }
+        settle();
+        assertTrue(onEdt(() -> labels(p).stream().anyMatch(t -> t.contains("Xin chào, Trần Thị Cổng"))));
+    }
+
+    private static List<String> labels(Container root) {
+        List<String> out = new ArrayList<>();
+        for (Component c : root.getComponents()) {
+            if (c instanceof JLabel l && l.getText() != null) {
+                out.add(l.getText());
+            }
+            if (c instanceof Container k) {
+                out.addAll(labels(k));
+            }
+        }
+        return out;
     }
 
     // ------------------------------------------------------------------ nút đi theo thẻ

@@ -98,6 +98,31 @@ public final class FakeBackend implements AutoCloseable {
     public final List<JsonNode> signRequests = Collections.synchronizedList(new ArrayList<>());
     public final List<JsonNode> syncBodies = Collections.synchronizedList(new ArrayList<>());
     public final Map<String, String> tokens = new HashMap<>();
+    /** Token -> tên đăng nhập. */
+    public final Map<String, String> tokenUsers = new HashMap<>();
+
+    /** Tài khoản đăng nhập (docs/API.md "Quản lý tài khoản"). */
+    public static final class Account {
+        public String username;
+        public String password;
+        public String role;
+        public String fullName;
+        public boolean enabled = true;
+        public boolean mustChangePassword;
+        public Integer routeId;
+        public Long passengerId;
+
+        public Account(String username, String password, String role) {
+            this.username = username;
+            this.password = password;
+            this.role = role;
+        }
+    }
+
+    public final Map<String, Account> accounts = new TreeMap<>(Map.of(
+            "admin", new Account("admin", "admin123", "ADMIN"),
+            "kiosk", new Account("kiosk", "kiosk123", "KIOSK"),
+            "terminal", new Account("terminal", "terminal123", "TERMINAL")));
     /** TOP_UP đã ký nhưng chưa được bản ghi nào dùng. */
     public final List<Ticket> tickets = Collections.synchronizedList(new ArrayList<>());
     public long interlinePrice = 280_000;
@@ -148,6 +173,7 @@ public final class FakeBackend implements AutoCloseable {
 
     public void expireTokens() {
         tokens.clear();
+        tokenUsers.clear();
     }
 
     public long addPassenger(String name, Category category, byte[] photo) {
@@ -223,6 +249,7 @@ public final class FakeBackend implements AutoCloseable {
                 body = Map.of("error", String.valueOf(e));
             }
             boolean noData = ex.getRequestMethod().equals("DELETE") || path.equals("/api/auth/logout")
+                    || path.equals("/api/auth/change-password")
                     || ex.getRequestMethod().equals("PUT") && path.endsWith("/photo");
             if (status == 200 && noData) {
                 ex.sendResponseHeaders(204, -1); // docs/API.md: lệnh không có dữ liệu trả 204
@@ -266,11 +293,25 @@ public final class FakeBackend implements AutoCloseable {
         String session = ex.getRequestHeaders().getFirst("X-Card-Session");
         holderCard = session == null ? null : holderSessions.get(session);
         String[] p = path.substring("/api/".length()).split("/");
-        return switch (p[0]) {
-            case "auth" -> {
-                tokens.remove(token);
-                yield Map.of();
+        Account me = accounts.get(tokenUsers.get(token));
+        if (me != null && me.mustChangePassword && !p[0].equals("auth")) {
+            throw new HttpError(403, "Cần đổi mật khẩu trước khi tiếp tục");
+        }
+        // hành khách chỉ vào được cổng hành khách; nhân viên không vào được cổng hành khách
+        if (role.equals("PASSENGER") != p[0].equals("portal") && !p[0].equals("auth")) {
+            throw new HttpError(403, "Không đủ quyền thực hiện thao tác này");
+        }
+        if (p[0].equals("cards") && p.length >= 3 && p[2].equals("portal-account")) {
+            CardRow c = cards.get(p[1]);
+            if (c == null) {
+                throw new HttpError(404, "Thẻ không tồn tại");
             }
+            return portalAccount(role, method, c, p, in);
+        }
+        return switch (p[0]) {
+            case "auth" -> auth(token, me, method, p, in);
+            case "users" -> users(role, method, p, q, in);
+            case "portal" -> portal(me, method, p, q, in);
             case "issuer" -> p[1].equals("sign") ? sign(role, in) : publicKey(role);
             case "passengers" -> passengers(role, method, p, q, in);
             case "cards" -> cards(role, method, p, q, in);
@@ -312,20 +353,257 @@ public final class FakeBackend implements AutoCloseable {
     public final Map<String, Integer> loginFailures = new HashMap<>();
 
     private Object login(JsonNode in) {
-        String user = in.path("username").asText();
+        String user = in.path("username").asText().trim().toLowerCase(java.util.Locale.ROOT);
         if (loginFailures.getOrDefault(user, 0) >= 5) {
             throw new HttpError(429, "Tài khoản tạm khóa");
         }
-        if (!List.of("admin", "kiosk", "terminal").contains(user)
-                || !in.path("password").asText().equals(user + "123")) {
+        Account a = accounts.get(user);
+        if (a == null || !in.path("password").asText().equals(a.password)) {
             loginFailures.merge(user, 1, Integer::sum);
-            throw new HttpError(401, "Sai tài khoản");
+            throw new HttpError(401, "Sai tên đăng nhập hoặc mật khẩu");
         }
         loginFailures.remove(user);
+        if (!a.enabled) {
+            throw new HttpError(401, "Tài khoản đã bị vô hiệu hóa, liên hệ quản trị viên");
+        }
         String token = "t-" + user + "-" + ids++;
-        tokens.put(token, user.toUpperCase());
-        return Map.of("token", token, "username", user, "role", user.toUpperCase(), "expiresAt",
-                "2099-01-01T00:00:00");
+        tokens.put(token, a.role);
+        tokenUsers.put(token, user);
+        Map<String, Object> m = me(a);
+        m.put("token", token);
+        m.put("expiresAt", "2099-01-01T00:00:00");
+        return m;
+    }
+
+    private static Map<String, Object> me(Account a) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("username", a.username);
+        m.put("role", a.role);
+        m.put("fullName", a.fullName);
+        m.put("mustChangePassword", a.mustChangePassword);
+        m.put("routeId", a.routeId);
+        m.put("passengerId", a.passengerId);
+        return m;
+    }
+
+    private Map<String, Object> userDto(Account a) {
+        Map<String, Object> m = me(a);
+        m.put("enabled", a.enabled);
+        m.put("createdAt", "2026-12-01T08:00:00");
+        m.put("updatedAt", "2026-12-01T08:00:00");
+        return m;
+    }
+
+    private void revoke(String username) {
+        tokenUsers.entrySet().removeIf(e -> {
+            if (e.getValue().equals(username)) {
+                tokens.remove(e.getKey());
+                return true;
+            }
+            return false;
+        });
+    }
+
+    private static void checkPassword(String username, String password) {
+        if (password == null || password.length() < 8 || password.length() > 200
+                || password.trim().equalsIgnoreCase(username)) {
+            throw new HttpError(400, "Mật khẩu phải dài từ 8 đến 200 ký tự");
+        }
+    }
+
+    private Object auth(String token, Account me, String method, String[] p, JsonNode in) {
+        switch (p.length < 2 ? "" : p[1]) {
+            case "logout" -> {
+                tokens.remove(token);
+                tokenUsers.remove(token);
+                return Map.of();
+            }
+            case "me" -> {
+                return me(me);
+            }
+            case "change-password" -> {
+                if (!in.path("oldPassword").asText().equals(me.password)) {
+                    throw new HttpError(400, "Mật khẩu hiện tại không đúng");
+                }
+                String fresh = in.path("newPassword").asText();
+                checkPassword(me.username, fresh);
+                if (fresh.equals(me.password)) {
+                    throw new HttpError(400, "Mật khẩu mới phải khác mật khẩu hiện tại");
+                }
+                me.password = fresh;
+                me.mustChangePassword = false;
+                tokenUsers.entrySet().removeIf(e -> {
+                    if (e.getValue().equals(me.username) && !e.getKey().equals(token)) {
+                        tokens.remove(e.getKey());
+                        return true;
+                    }
+                    return false;
+                });
+                return Map.of();
+            }
+            default -> throw new HttpError(404, "Không có đường dẫn");
+        }
+    }
+
+    private Object users(String role, String method, String[] p, Map<String, String> q, JsonNode in) {
+        require(role, "ADMIN");
+        if (p.length == 1 && method.equals("GET")) {
+            List<Object> items = accounts.values().stream()
+                    .filter(a -> q.get("role") == null || q.get("role").equals(a.role))
+                    .filter(a -> q.get("q") == null || a.username.contains(q.get("q")))
+                    .map(a -> (Object) userDto(a)).toList();
+            return Map.of("items", items, "total", items.size());
+        }
+        if (p.length == 1) {
+            String name = in.path("username").asText().toLowerCase(java.util.Locale.ROOT);
+            String newRole = in.path("role").asText();
+            if (newRole.equals("PASSENGER")) {
+                throw new HttpError(400, "Tài khoản hành khách được tạo tại quầy");
+            }
+            if (accounts.containsKey(name)) {
+                throw new HttpError(409, "Tên đăng nhập đã được dùng: " + name);
+            }
+            checkPassword(name, in.path("password").asText());
+            Account a = new Account(name, in.path("password").asText(), newRole);
+            a.fullName = in.path("fullName").asText();
+            a.mustChangePassword = true;
+            a.routeId = in.path("routeId").isNumber() ? in.path("routeId").asInt() : null;
+            accounts.put(name, a);
+            return userDto(a);
+        }
+        Account a = accounts.get(p[1]);
+        if (a == null) {
+            throw new HttpError(404, "Không tìm thấy tài khoản");
+        }
+        if (p.length == 3 && p[2].equals("reset-password")) {
+            if (a.role.equals("PASSENGER")) {
+                throw new HttpError(400, "Đặt lại tại quầy");
+            }
+            checkPassword(a.username, in.path("password").asText());
+            a.password = in.path("password").asText();
+            a.mustChangePassword = true;
+            revoke(a.username);
+            return userDto(a);
+        }
+        String newRole = in.path("role").asText();
+        if (!newRole.equals(a.role) && (newRole.equals("PASSENGER") || a.role.equals("PASSENGER"))) {
+            throw new HttpError(400, "Không thể chuyển giữa tài khoản hành khách và nhân viên");
+        }
+        Integer route = in.path("routeId").isNumber() ? in.path("routeId").asInt() : null;
+        boolean enabled = in.path("enabled").asBoolean();
+        boolean changed = !newRole.equals(a.role) || !enabled || !java.util.Objects.equals(route, a.routeId);
+        a.fullName = in.path("fullName").asText();
+        a.role = newRole;
+        a.enabled = enabled;
+        a.routeId = route;
+        if (changed) {
+            revoke(a.username);
+        }
+        return userDto(a);
+    }
+
+    private Object portalAccount(String role, String method, CardRow c, String[] p, JsonNode in) {
+        require(role, "ADMIN", "KIOSK");
+        if (!holds(c.cardId)) {
+            throw new HttpError(403, "Cần phiên chủ thẻ (nhập PIN trên thẻ) cho thẻ " + c.cardId);
+        }
+        Account existing = accounts.values().stream()
+                .filter(a -> c.passengerId != null && c.passengerId.equals(a.passengerId)).findFirst().orElse(null);
+        if (p.length == 4) { // reset-password
+            if (existing == null) {
+                throw new HttpError(404, "Hành khách chưa có tài khoản");
+            }
+            checkPassword(existing.username, in.path("password").asText());
+            existing.password = in.path("password").asText();
+            revoke(existing.username);
+            return portalAccountDto(existing);
+        }
+        if (method.equals("GET")) {
+            if (existing == null) {
+                throw new HttpError(404, "Hành khách chưa có tài khoản");
+            }
+            return portalAccountDto(existing);
+        }
+        if (existing != null) {
+            throw new HttpError(409, "Hành khách đã có tài khoản: " + existing.username);
+        }
+        String name = in.path("username").asText().toLowerCase(java.util.Locale.ROOT);
+        if (accounts.containsKey(name)) {
+            throw new HttpError(409, "Tên đăng nhập đã được dùng: " + name);
+        }
+        checkPassword(name, in.path("password").asText());
+        Account a = new Account(name, in.path("password").asText(), "PASSENGER");
+        a.passengerId = c.passengerId;
+        a.fullName = (String) passengers.get(c.passengerId).get("fullName");
+        accounts.put(name, a);
+        return portalAccountDto(a);
+    }
+
+    private static Map<String, Object> portalAccountDto(Account a) {
+        return Map.of("username", a.username, "enabled", a.enabled, "createdAt", "2026-12-01T08:00:00");
+    }
+
+    private Object portal(Account me, String method, String[] p, Map<String, String> q, JsonNode in) {
+        List<CardRow> mine = cards.values().stream()
+                .filter(c -> me.passengerId != null && me.passengerId.equals(c.passengerId)).toList();
+        if (p.length == 2 && p[1].equals("me")) {
+            Map<String, Object> passenger = passengers.get(me.passengerId);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("username", me.username);
+            m.put("fullName", passenger.get("fullName"));
+            m.put("passengerId", me.passengerId);
+            m.put("category", passenger.get("category"));
+            m.put("cards", mine.stream().map(this::portalCard).toList());
+            return m;
+        }
+        if (p.length == 2 && p[1].equals("trips")) {
+            List<Map<String, Object>> trips = sample("trips").stream()
+                    .filter(t -> mine.stream().anyMatch(c -> c.cardId.equals(t.get("cardId"))))
+                    .filter(t -> q.get("cardId") == null || q.get("cardId").equals(t.get("cardId")))
+                    .toList();
+            return Map.of("items", trips, "total", trips.size());
+        }
+        CardRow c = p.length >= 4 ? mine.stream().filter(x -> x.cardId.equals(p[2])).findFirst().orElse(null) : null;
+        if (c == null) {
+            throw new HttpError(404, "Không tìm thấy thẻ");
+        }
+        if (p[3].equals("transactions")) {
+            List<Object> items = accepted.values().stream().filter(t -> t.cardId().equals(c.cardId))
+                    .sorted((a, b) -> Long.compare(b.counter(), a.counter()))
+                    .map(t -> (Object) txDto(t)).toList();
+            return Map.of("items", items, "total", items.size());
+        }
+        if (!in.path("password").asText().equals(me.password)) {
+            throw new HttpError(400, "Mật khẩu hiện tại không đúng");
+        }
+        if (c.adminStatus.equals("LOST")) {
+            throw new HttpError(409, "Thẻ đã được báo mất");
+        }
+        c.adminStatus = "LOST";
+        block(c.cardId, "Hành khách tự báo mất qua tài khoản", "LOST");
+        return portalCard(c);
+    }
+
+    private Map<String, Object> portalCard(CardRow c) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        String status = status(c);
+        m.put("cardId", c.cardId);
+        m.put("status", status);
+        m.put("statusReason", null);
+        m.put("category", c.category);
+        m.put("cardExpiry", c.cardExpiry);
+        m.put("balance", c.balance);
+        m.put("lowBalance", c.balance < 20_000);
+        m.put("balanceAsOf", accepted.values().stream().filter(t -> t.cardId().equals(c.cardId))
+                .map(t -> t.time() + ":00").reduce((a, b) -> b).orElse(null));
+        m.put("passType", c.passType);
+        m.put("passRoute", c.passRoute);
+        m.put("passRouteCode", null);
+        m.put("passExpiry", c.passExpiry);
+        m.put("passActive", c.passExpiry != null && !LocalDate.parse(c.passExpiry).isBefore(LocalDate.now()));
+        m.put("replacedBy", c.replacedBy);
+        m.put("canReportLost", !List.of("LOST", "REVOKED", "REPLACED").contains(status));
+        return m;
     }
 
     private Object publicKey(String role) {

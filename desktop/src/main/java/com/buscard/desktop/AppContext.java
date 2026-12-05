@@ -4,12 +4,14 @@ import com.buscard.desktop.card.CardSlotManager;
 import com.buscard.desktop.net.BackendClient;
 import com.buscard.desktop.net.LocalCache;
 import com.buscard.desktop.net.OfflineTxQueue;
+import com.buscard.desktop.service.AccountService;
 import com.buscard.desktop.service.AdminService;
 import com.buscard.desktop.service.BackgroundSync;
 import com.buscard.desktop.service.BlacklistService;
 import com.buscard.desktop.service.CardVerifier;
 import com.buscard.desktop.service.CardWorkspace;
 import com.buscard.desktop.service.KioskService;
+import com.buscard.desktop.service.PortalService;
 import com.buscard.desktop.service.ProfileService;
 import com.buscard.desktop.service.RouteService;
 import com.buscard.desktop.service.TerminalService;
@@ -32,6 +34,8 @@ public final class AppContext implements AutoCloseable {
     public final TerminalService terminal;
     public final AdminService admin;
     public final BackgroundSync sync;
+    public final AccountService accounts;
+    public final PortalService portal;
 
     public AppContext(String backendUrl, Path dataDir) {
         backend = new BackendClient(backendUrl);
@@ -49,6 +53,8 @@ public final class AppContext implements AutoCloseable {
         terminal = new TerminalService(backend, verifier, transactions, routes);
         admin = new AdminService(backend, cache, verifier, transactions, profiles);
         sync = new BackgroundSync(backend, transactions, blacklist, routes, cache);
+        accounts = new AccountService(backend);
+        portal = new PortalService(backend);
     }
 
     @Override

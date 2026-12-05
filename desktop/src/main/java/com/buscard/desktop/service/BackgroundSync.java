@@ -56,7 +56,8 @@ public class BackgroundSync implements AutoCloseable {
         String problem = null;
         boolean online = backend.isOnline();
         try {
-            if (online && backend.isLoggedIn()) {
+            // tài khoản hành khách hoặc đang phải đổi mật khẩu không có quyền gọi các API đồng bộ
+            if (online && backend.canSync()) {
                 accepted = transactions.syncAll().accepted();
                 blacklist.refresh();
                 routes.refresh();
