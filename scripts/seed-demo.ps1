@@ -44,11 +44,19 @@ function Show-BackendLog {
     }
 }
 
+# Gọi lệnh ngoài (docker, mvn, java). PowerShell 5.1 với ErrorActionPreference = 'Stop' biến mỗi dòng stderr
+# bị chuyển hướng (2>$null, 2>&1) thành lỗi dừng script, mà docker compose in tiến trình ra stderr.
+function Invoke-Native([scriptblock]$Block) {
+    $saved = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & $Block } finally { $ErrorActionPreference = $saved }
+}
+
 # Chạy một câu SQL bằng psql trong container Postgres; trả về kết quả dạng văn bản.
 function Invoke-Psql([string]$Db, [string]$Sql) {
     Push-Location $root
     try {
-        $out = & docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -q -tA -U $dbUser -d $Db -c $Sql
+        $out = Invoke-Native { & docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -q -tA -U $dbUser -d $Db -c $Sql }
         if ($LASTEXITCODE -ne 0) { throw "psql thất bại: $Sql" }
         return "$out".Trim()
     } finally {
@@ -59,10 +67,10 @@ function Invoke-Psql([string]$Db, [string]$Sql) {
 function Start-Postgres {
     Push-Location $root
     try {
-        & docker compose up -d postgres
+        Invoke-Native { & docker compose up -d postgres }
         if ($LASTEXITCODE -ne 0) { throw 'Không bật được PostgreSQL. Đã cài và mở Docker Desktop chưa?' }
         for ($i = 0; $i -lt 60; $i++) {
-            & docker compose exec -T postgres pg_isready -q -h 127.0.0.1 -U $dbUser -d postgres 2>$null
+            Invoke-Native { & docker compose exec -T postgres pg_isready -q -h 127.0.0.1 -U $dbUser -d postgres 2>$null }
             if ($LASTEXITCODE -eq 0) { return }
             Start-Sleep -Seconds 1
         }
@@ -116,7 +124,7 @@ try {
         Push-Location $root
         try {
             # Gọi qua cmd để giữ nguyên byte UTF-8 của pg_dump (PowerShell 5.1 sẽ đổi mã khi chuyển hướng).
-            & cmd /c "docker compose exec -T postgres pg_dump -U $dbUser --no-owner $seedDb > `"$dump`""
+            Invoke-Native { & cmd /c "docker compose exec -T postgres pg_dump -U $dbUser --no-owner $seedDb > `"$dump`"" }
             if ($LASTEXITCODE -ne 0) { throw "Sao lưu database $seedDb thất bại" }
         } finally {
             Pop-Location
@@ -170,7 +178,7 @@ try {
     $ErrorActionPreference = 'Stop'
     if ($seedExit -ne 0) { throw "DemoSeeder kết thúc với mã $seedExit" }
 
-    Write-Host '== Seed xong. Chạy hệ thống: run-backend.bat rồi run-desktop.bat =='
+    Write-Host '== Seed xong. Chạy hệ thống: run-all.bat -SkipBuild =='
 } catch {
     Write-Host "[LỖI] $_"
     $failed = $true

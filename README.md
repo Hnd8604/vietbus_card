@@ -40,15 +40,25 @@ mvn -o -q -pl desktop test   # một module (sau khi đã install common, card-a
 
 Bảng truy vết test theo 10 tính năng: `docs/TEST_MATRIX.md`.
 
-## Chạy Backend
+## Chạy hệ thống
 
-CSDL là PostgreSQL 16 chạy bằng docker compose; `run-backend.sh`/`.bat` tự bật nó trước khi chạy Backend ở cổng 8080. Thư mục `./data/` (tính từ thư mục chạy) chỉ còn chứa `master.key` và log.
+Một lệnh chạy tất cả. CSDL là PostgreSQL 16 chạy bằng docker compose. Thư mục `./data/` chỉ còn chứa `master.key` và log Backend.
+
+```bash
+./run-all.sh                  # Windows: run-all.bat — build, bật PostgreSQL, Backend (cổng 8080) rồi mở Desktop
+./run-all.sh --skip-build     # Windows: run-all.bat -SkipBuild — dùng jar đã build
+./run-all.sh --keep-db        # Windows: -KeepDb — khi thoát vẫn để PostgreSQL chạy
+./run-all.sh --stop           # Windows: -Stop — từ cửa sổ khác: tắt mọi Desktop, Backend VietBus và PostgreSQL
+PORT=9090 ./run-all.sh        # Windows: set PORT=9090 rồi run-all.bat — đổi cổng Backend
+```
+
+Đóng Desktop hoặc Ctrl+C thì Backend và PostgreSQL cũng tắt (dữ liệu vẫn giữ trong volume Docker). Nếu cổng đã có Backend chạy sẵn, script dùng luôn Backend đó và khi thoát không tắt nó cũng như PostgreSQL. Khi cần tắt riêng Backend trong lúc Desktop vẫn mở (phần 9 của kịch bản test/demo), chạy hai cửa sổ: `./run-all.sh --backend-only` (Ctrl+C để tắt) và `./run-all.sh --desktop-only` (Windows: `-BackendOnly`, `-DesktopOnly`).
+
+Biến môi trường đặt trước khi chạy (xem dưới):
 
 ```bash
 export BUSCARD_MASTER_KEY="$(head -c 32 /dev/urandom | base64)"   # giữ lại giá trị này!
 export BUSCARD_ADMIN_PASSWORD=... BUSCARD_KIOSK_PASSWORD=... BUSCARD_TERMINAL_PASSWORD=...
-./run-backend.sh                       # Windows: run-backend.bat
-./run-backend.sh --server.port=9090    # tham số thêm chuyển cho Spring
 ```
 
 Kết nối đọc `BUSCARD_DB_URL`, `BUSCARD_DB_USER`, `BUSCARD_DB_PASSWORD` (mặc định `jdbc:postgresql://localhost:5432/buscard`, `buscard` / `buscard_dev`). Đặt `BUSCARD_DB_URL` thì script không bật Docker. Xem và quản lý CSDL:
@@ -63,13 +73,9 @@ scripts/db.sh reset     # sao lưu rồi làm trống database (tắt Backend tr
 
 **Tài khoản dev** `admin`, `kiosk`, `terminal` được tạo khi CSDL còn trống, mật khẩu lấy từ `BUSCARD_ADMIN_PASSWORD`, `BUSCARD_KIOSK_PASSWORD`, `BUSCARD_TERMINAL_PASSWORD`; không đặt thì là `admin123`, `kiosk123`, `terminal123` và Backend ghi cảnh báo. Mật khẩu mặc định chỉ dùng để demo: đặt biến môi trường trước lần chạy đầu tiên. Đăng nhập sai 5 lần liên tiếp khóa tài khoản đó 5 phút. Phiên đăng nhập có hạn 12 giờ.
 
-## Chạy Desktop
+## Desktop
 
-```bash
-BACKEND_URL=http://localhost:8080 ./run-desktop.sh     # Windows: set BACKEND_URL=... rồi run-desktop.bat
-```
-
-Script build `desktop/target/vietbus-desktop.jar` nếu chưa có và chạy với các cờ `--add-opens` mà JCardSim cần trên Java 21. Địa chỉ máy chủ cũng sửa được ở màn hình đăng nhập.
+`run-all` chạy Desktop với các cờ `--add-opens` mà JCardSim cần trên Java 21. `--desktop-only` nối tới `BACKEND_URL` (mặc định `http://localhost:8080`); địa chỉ máy chủ cũng sửa được ở màn hình đăng nhập.
 
 Ứng dụng lưu dữ liệu trong thư mục `cards/` ở gốc repo (đã có trong `.gitignore`): ảnh thẻ ảo `slot_1..3` và các khe khác, hàng đợi giao dịch ngoại tuyến (`pending_tx_queue.json`), danh sách giao dịch bị Backend từ chối (`rejected_tx.json`), bộ đệm tuyến, thẻ, danh sách đen, phiếu phát hành dở. Không xóa tệp hàng đợi khi còn giao dịch chưa đồng bộ.
 

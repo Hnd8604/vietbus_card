@@ -62,6 +62,7 @@
 ## Hoàn thiện
 - [x] H1. Test E2E: Backend thật + JCardSim chạy kịch bản đầy đủ (`scripts/e2e.sh`)
 - [x] H2. Ứng dụng desktop khởi động được, có ảnh chụp từng màn hình
-- [x] H3. Script chạy Linux (`run-backend.sh`, `run-desktop.sh`) và Windows; README đúng thực tế
+- [x] H3. Script chạy Linux một lệnh `run-all.sh` (cả `--backend-only`, `--desktop-only`, `--stop`); README đúng thực tế
+- [ ] H5. Chạy thử thật trên Windows `run-all.bat` (cả `-BackendOnly`, `-DesktopOnly`, `-Stop`) và `scripts\seed-demo.bat` sau khi chuyển sang PostgreSQL (2026-12-05: chưa có máy Windows để chạy)
 - [x] H4. Agent kiểm định độc lập rà lại 10 tính năng, không còn lỗi mức cao
   - Vòng 7 (sau d7cc224): không còn lỗi cao/trung bình; verify 1154 test, E2E 22/22. Lỗi thấp còn lại (chưa sửa, cần người quyết có làm không): N7-1 applet `passValidOn` không so ngày mua vé, nên chuyến lên trước khi mua vé được miễn phạt (a) hoặc quẹt xuống miễn phí rồi Backend FRAUD (b, cần hai lỗi thao tác liên tiếp); L1–L5 vòng 4; luật số dư qua khoảng trống không xét khi bản ghi sau khoảng trống là TAP_OUT; máy quẹt nhanh giờ quá 24 giờ vào ngày cuối vé vẫn làm thẻ trung thực bị FRAUD. Xem thêm "Giới hạn đã biết" trong `docs/API.md`.

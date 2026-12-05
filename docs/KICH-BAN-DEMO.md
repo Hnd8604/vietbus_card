@@ -23,16 +23,18 @@ Seed thành công khi dòng cuối có `Đối soát: 0 bất thường`. Hai l�
 
 ### 0.2. Khởi động
 
-Mở hai terminal riêng (phần 9 cần tắt riêng Backend, nên không dùng `run-all.sh`):
+Mở hai terminal riêng (phần 9 cần tắt riêng Backend):
 
 ```bash
-# Terminal 1
-./run-backend.sh
-# Chờ: curl http://localhost:8080/api/health  →  {"status":"UP"}
+# Terminal 1 (Windows: run-all.bat -BackendOnly)
+./run-all.sh --backend-only
+# Chờ dòng "Backend sẵn sàng ở http://localhost:8080"
 
-# Terminal 2
-./run-desktop.sh
+# Terminal 2 (Windows: run-all.bat -DesktopOnly)
+./run-all.sh --desktop-only --skip-build
 ```
+
+Không cần trình diễn phần 9 thì chỉ cần `./run-all.sh` (Windows: `run-all.bat`).
 
 Đăng nhập `admin / admin123`. Cắm/rút thẻ: ô **Khe cắm** ở đầu mỗi tab → chọn khe → **Cắm thẻ** / **Rút thẻ**. Mỗi lúc chỉ cắm một thẻ.
 
@@ -177,7 +179,7 @@ Tab **Máy bán vé**.
 | D-9.1 | Terminal 1: **Ctrl+C** tắt Backend, chờ khoảng 20 giây | Thanh trạng thái Desktop chuyển sang Ngoại tuyến | [ ] |
 | D-9.2 | **Máy quẹt**, tuyến 01, cắm *Slot 1* → **QUẸT LÊN XE** | "LÊN XE THÀNH CÔNG (NGOẠI TUYẾN)", trừ 3.500 đ; Chờ đồng bộ 1 | [ ] |
 | D-9.3 | **Máy bán vé**, cắm *Slot 1* → nạp tiền | Báo cần kết nối Backend; không nạp được ngoại tuyến | [ ] |
-| D-9.4 | Bật lại `./run-backend.sh`, bấm **Đồng bộ ngay** | Chờ đồng bộ về 0, bị từ chối 0; **Chuyến đi** của VB26000001 có thêm chuyến ngoại tuyến | [ ] |
+| D-9.4 | Bật lại `./run-all.sh --backend-only --skip-build`, bấm **Đồng bộ ngay** | Chờ đồng bộ về 0, bị từ chối 0; **Chuyến đi** của VB26000001 có thêm chuyến ngoại tuyến | [ ] |
 
 ## 10. Quản trị trạng thái, cấp lại và thu hồi (chức năng 1) · 3 phút
 

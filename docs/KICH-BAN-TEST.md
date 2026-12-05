@@ -28,15 +28,15 @@ Chuẩn bị thêm 2–3 ảnh chân dung bất kỳ (JPEG/PNG; ứng dụng t�
 
 ### 0.2. Khởi động
 
-Chạy Backend và Desktop ở **hai cửa sổ terminal riêng** (cần tắt riêng Backend ở phần 9, nên không dùng `run-all.sh`):
+Chạy Backend và Desktop ở **hai cửa sổ terminal riêng** (phần 9 cần tắt riêng Backend):
 
 ```bash
-# Terminal 1
-./run-backend.sh
-# Chờ: curl http://localhost:8080/api/health  →  {"status":"UP"}
+# Terminal 1 (Windows: run-all.bat -BackendOnly)
+./run-all.sh --backend-only
+# Chờ dòng "Backend sẵn sàng ở http://localhost:8080"
 
-# Terminal 2
-BACKEND_URL=http://localhost:8080 ./run-desktop.sh
+# Terminal 2 (Windows: run-all.bat -DesktopOnly)
+./run-all.sh --desktop-only --skip-build
 ```
 
 Tài khoản mặc định khi CSDL trống: `admin / admin123`, `kiosk / kiosk123`, `terminal / terminal123`. Kịch bản dùng `admin` (thấy mọi tab).
@@ -192,7 +192,7 @@ Làm ngay sau phần 5, trước khi quẹt thêm. Mọi số liệu dưới đ�
 | TC-9.4 | Tuyến 01, cắm *Thẻ ảo: ban_sao_B* (nhãn hiện VB0002, 50.000 đ) → **QUẸT LÊN XE** | **TỪ CHỐI** cả khi ngoại tuyến: "Phát hiện thẻ sao chép hoặc bị quay lui dữ liệu: bộ đếm ..." (máy đã thấy bộ đếm mới hơn của VB0002). Không trừ tiền | [ ] | |
 | TC-9.5 | **Máy bán vé**, cắm B → nạp tiền | Báo cần kết nối Backend, không nạp; số dư không đổi | [ ] | |
 | TC-9.6 | **Hàng đợi và APDU** → *Hàng đợi giao dịch* | 3 giao dịch của VB0002 chờ đồng bộ, đúng thứ tự bộ đếm | [ ] | |
-| TC-9.7 | Bật lại Backend (`./run-backend.sh`), bấm **Đồng bộ ngay** | Chờ đồng bộ về 0, bị từ chối 0 | [ ] | |
+| TC-9.7 | Bật lại Backend (`./run-all.sh --backend-only --skip-build`), bấm **Đồng bộ ngay** | Chờ đồng bộ về 0, bị từ chối 0 | [ ] | |
 | TC-9.8 | **Chuyến đi**, mã `VB0002` | Có thêm 2 chuyến ngoại tuyến (01: 3.500; 86 Ga Hà Nội → Bờ Hồ: 3.750). **Cảnh báo gian lận**: không có bất thường cho VB0002 | [ ] | |
 
 ## 10. Cấp lại và thu hồi (chức năng 1)

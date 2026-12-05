@@ -45,8 +45,7 @@ Nhóm làm ứng dụng Desktop bằng **Java Swing + FlatLaf**. Ứng dụng m�
 ### Demo
 
 ```bash
-./run-backend.sh      # cửa sổ 1
-./run-desktop.sh      # cửa sổ 2, đăng nhập admin / admin123
+./run-all.sh          # Windows: run-all.bat; đăng nhập admin / admin123
 ```
 
 ### Câu hỏi có thể gặp

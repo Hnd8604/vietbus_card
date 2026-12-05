@@ -49,30 +49,28 @@ mvn -o -q -pl desktop test
 Bảng truy vết test theo 10 tính năng: [TEST_MATRIX.md](TEST_MATRIX.md).
 Kịch bản kiểm thử thủ công qua giao diện (CSDL trống): [KICH-BAN-TEST.md](KICH-BAN-TEST.md). Kịch bản demo trên dữ liệu seed: [KICH-BAN-DEMO.md](KICH-BAN-DEMO.md).
 
-## 4. Chạy Backend
+## 4. Chạy hệ thống
 
 ### 4.1. Khởi động
 
-Dữ liệu lưu trong PostgreSQL 16 chạy bằng docker compose (container `buscard-db`, volume `buscard-pgdata`, cổng 5432 chỉ trên `127.0.0.1`). Thư mục `./data/` (tính từ thư mục chạy) chỉ còn chứa `master.key` và log. Backend chạy cổng 8080.
+Dữ liệu lưu trong PostgreSQL 16 chạy bằng docker compose (container `buscard-db`, volume `buscard-pgdata`, cổng 5432 chỉ trên `127.0.0.1`). Thư mục `./data/` (tính từ thư mục chạy) chỉ còn chứa `master.key` và log. Backend chạy cổng 8080, log ở `data/backend.log`.
 
 ```bash
 export BUSCARD_MASTER_KEY="$(head -c 32 /dev/urandom | base64)"   # lưu giá trị này lại!
 export BUSCARD_ADMIN_PASSWORD=...  BUSCARD_KIOSK_PASSWORD=...  BUSCARD_TERMINAL_PASSWORD=...
-./run-backend.sh                       # Windows: run-backend.bat
-./run-backend.sh --server.port=9090    # tham số thêm được chuyển cho Spring
 ```
-
-`run-backend.sh` (và `run-backend.bat`) tự bật PostgreSQL bằng docker compose, chờ sẵn sàng, rồi build `backend/target/backend-1.0.0-SNAPSHOT.jar` nếu chưa có. Đã đặt `BUSCARD_DB_URL` thì script không đụng đến Docker. Kiểm tra: `curl http://localhost:8080/api/health` → `{"status":"UP"}`.
-
-Chạy cả hệ thống bằng một lệnh (PostgreSQL → Backend → Desktop):
 
 ```bash
-./run-all.sh               # đóng Desktop hoặc Ctrl+C: tắt Backend và PostgreSQL (dữ liệu vẫn giữ trong volume)
-./run-all.sh --keep-db     # khi thoát vẫn để PostgreSQL chạy
-./run-all.sh --stop        # từ terminal khác: tắt mọi Desktop, Backend VietBus và PostgreSQL đang chạy
+./run-all.sh                  # Windows: run-all.bat — build, bật PostgreSQL, Backend (cổng 8080) rồi mở Desktop
+./run-all.sh --skip-build     # Windows: run-all.bat -SkipBuild — dùng jar đã build
+./run-all.sh --keep-db        # Windows: -KeepDb — khi thoát vẫn để PostgreSQL chạy
+./run-all.sh --stop           # Windows: -Stop — từ cửa sổ khác: tắt mọi Desktop, Backend VietBus và PostgreSQL
+PORT=9090 ./run-all.sh        # Windows: set PORT=9090 rồi run-all.bat — đổi cổng Backend
 ```
 
-Nếu cổng 8080 đã có Backend chạy sẵn, `run-all.sh` dùng luôn Backend đó và khi thoát không tắt nó cũng như PostgreSQL.
+Đóng Desktop hoặc Ctrl+C thì Backend và PostgreSQL cũng tắt (dữ liệu vẫn giữ trong volume Docker). Nếu cổng đã có Backend chạy sẵn, script dùng luôn Backend đó và khi thoát không tắt nó cũng như PostgreSQL. Khi cần tắt riêng Backend trong lúc Desktop vẫn mở (phần 9 của kịch bản test/demo), chạy hai cửa sổ: `./run-all.sh --backend-only` (Ctrl+C để tắt) và `./run-all.sh --desktop-only` (Windows: `-BackendOnly`, `-DesktopOnly`).
+
+`run-all` tự bật PostgreSQL bằng docker compose và chờ sẵn sàng; đã đặt `BUSCARD_DB_URL` thì không đụng đến Docker. Kiểm tra Backend: `curl http://localhost:8080/api/health` → `{"status":"UP"}`.
 
 ### 4.2. Xem và quản lý CSDL
 
@@ -100,14 +98,9 @@ Lưu ý:
 - Ba tài khoản dev chỉ được tạo khi CSDL trống: đặt mật khẩu **trước** lần chạy đầu tiên.
 - Đăng nhập sai 5 lần liên tiếp khóa tài khoản 5 phút. Phiên đăng nhập có hạn 12 giờ.
 
-## 5. Chạy Desktop
+## 5. Desktop
 
-```bash
-BACKEND_URL=http://localhost:8080 ./run-desktop.sh
-# Windows:  set BACKEND_URL=http://localhost:8080  rồi  run-desktop.bat
-```
-
-Script build `desktop/target/vietbus-desktop.jar` nếu chưa có và chạy kèm các cờ `--add-opens` mà JCardSim cần trên Java 21. Địa chỉ Backend cũng sửa được ở màn hình đăng nhập.
+`run-all` mở Desktop kèm các cờ `--add-opens` mà JCardSim cần trên Java 21. Chỉ mở Desktop tới một Backend khác: `BACKEND_URL=http://may-chu:8080 ./run-all.sh --desktop-only` (Windows: `set BACKEND_URL=...` rồi `run-all.bat -DesktopOnly`). Địa chỉ Backend cũng sửa được ở màn hình đăng nhập.
 
 Đăng nhập bằng một trong ba tài khoản; vai trò quyết định các tab hiện ra:
 
@@ -154,7 +147,7 @@ Tuyến mặc định (tạo khi CSDL trống):
 | Hiện tượng | Cách xử lý |
 |---|---|
 | Maven không tìm thấy `com.licel:jcardsim:3.0.5-vietbus` | Chạy `scripts/setup-jcardsim.sh` |
-| Desktop báo lỗi `InaccessibleObjectException` | Chạy bằng `run-desktop.sh` (có cờ `--add-opens`), không chạy `java -jar` trực tiếp |
+| Desktop báo lỗi `InaccessibleObjectException` | Chạy bằng `run-all.sh` / `run-all.bat` (có cờ `--add-opens`), không chạy `java -jar` trực tiếp |
 | Test hoặc build cho kết quả lạ sau khi sửa trong VS Code | IDE ghi đè `target/classes`; dùng `scripts/verify.sh` (luôn build sạch) hoặc tắt `java.autobuild.enabled` |
 | Thẻ ảo không đọc được sau khi đổi applet | Làm trắng khe (Reset) rồi phát hành lại |
 | Máy quẹt ngoại tuyến từ chối thẻ mới | Thẻ phải được quẹt online ở máy đó ít nhất một lần |
